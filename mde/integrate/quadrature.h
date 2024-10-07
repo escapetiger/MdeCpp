@@ -176,11 +176,11 @@ class QuadratureRule : public UnitCubeRule<_T, _Dimension> {
     for (iter.Reset(); !iter.Exhausted(); iter.Increment()) {
       std::array<int, _Dimension> &index = iter.Index();
       int i = iter.Count();
+      this->points_[i][_Dimension] = 1.0;
       for (int j = 0; j < _Dimension; ++j) {
         this->points_[i][j] = x_1d[index[j]] + center;
+        this->points_[i][_Dimension] *= w_1d[index[j]];
       }
-      this->points_[i][_Dimension] =
-          std::accumulate(w_1d.begin(), w_1d.end(), 1., std::multiplies<_T>());
     }
   }
 
