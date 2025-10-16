@@ -7,7 +7,7 @@ MdeCpp is a lightweight parallel C++ library for solving multiscale differential
 
 The project is under development. 
 
-2025/10/25: Design compilation framework, enable CUDA support.
+2025/10/25: Design project layout, enable CUDA support.
 
 
 
