@@ -1,0 +1,2 @@
+/usr/bin/ar qc libmde.a CMakeFiles/mde.dir/core/globals.cc.o CMakeFiles/mde.dir/core/error.cc.o CMakeFiles/mde.dir/core/casts.cc.o CMakeFiles/mde.dir/core/optparser.cc.o CMakeFiles/mde.dir/core/timer.cc.o CMakeFiles/mde.dir/core/cuda.cc.o CMakeFiles/mde.dir/core/memory.cc.o CMakeFiles/mde.dir/core/device.cc.o CMakeFiles/mde.dir/core/uarray.cc.o CMakeFiles/mde.dir/algebra/marray.cc.o
+/usr/bin/ranlib libmde.a

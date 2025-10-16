@@ -1,15 +1,24 @@
-# MDECPP Library
-MDECPP is a modular C++ library for numerical algorithms to solve differential equations. Its initial goal is to provide a unified programming framework for writing modern fluid dynamic simulators. This library is under developed.
+# MdeCpp
+MdeCpp is a lightweight parallel C++ library for solving multiscale differential equations. Its goal is to enable high-performance, scalable, multiscale physical simulation research on a wide variety of devices. 
 
 
 
-## Developers
+## **Status**
 
-- Yi Cai, yicaim@xmu.stu.edu.cn
+The project is under development. 
 
-- Liang Pan
-
-
+2025/10/25: Design compilation framework, enable CUDA support.
 
 
 
+## Contributors
+
+Yi CAI (yicaim@stu.xmu.edu.cn)
+
+Liang PAN
+
+
+
+## References
+
+[1] [MFEM](https://github.com/mfem/mfem): a modular parallel C++ library for finite element methods.

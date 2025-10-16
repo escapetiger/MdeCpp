@@ -1,0 +1,57 @@
+# ============================================================================
+# Copyright (C) 2025, Xiamen University, School of Mathematical Sciences. 
+# All rights reserved. See files LICENSE for details.
+#
+# File: config/config.mk.in
+# Author: Yi Cai
+# ============================================================================
+
+# Variables corresponding to defines in config.hpp (YES, NO, or value)
+MDE_VERSION          = @MDE_VERSION@
+MDE_VERSION_STRING   = @MDE_VERSION_STRING@
+MDE_SOURCE_DIR       = @MDE_SOURCE_DIR@
+MDE_INSTALL_DIR      = @MDE_INSTALL_DIR@
+MDE_GIT_STRING       = @MDE_GIT_STRING@
+MDE_USE_DOUBLE       = @MDE_USE_DOUBLE@
+MDE_USE_SINGLE       = @MDE_USE_SINGLE@
+MDE_DEBUG            = @MDE_DEBUG@
+MDE_USE_EXCEPTIONS   = @MDE_USE_EXCEPTIONS@
+MDE_USE_GTEST        = @MDE_USE_GTEST@
+MDE_USE_EIGEN        = @MDE_USE_EIGEN@
+MDE_USE_MKL          = @MDE_USE_MKL@
+MDE_USE_OPENMP       = @MDE_USE_OPENMP@
+MDE_USE_MPI          = @MDE_USE_MPI@
+MDE_USE_CUDA         = @MDE_USE_CUDA@
+
+# Compiler, compile options, and link options
+MDE_CXX       = @MDE_CXX@
+MDE_HOST_CXX  = @MDE_HOST_CXX@
+MDE_CPPFLAGS  = @MDE_CPPFLAGS@
+MDE_CXXFLAGS  = @MDE_CXXFLAGS@
+MDE_TPLFLAGS  = @MDE_TPLFLAGS@
+MDE_INCFLAGS  = @MDE_INCFLAGS@
+MDE_PICFLAG   = @MDE_PICFLAG@
+MDE_FLAGS     = @MDE_FLAGS@
+MDE_EXT_LIBS  = @MDE_EXT_LIBS@
+MDE_LIBS      = @MDE_LIBS@
+MDE_LIB_FILE  = @MDE_LIB_FILE@
+MDE_STATIC    = @MDE_STATIC@
+MDE_SHARED    = @MDE_SHARED@
+MDE_BUILD_TAG = @MDE_BUILD_TAG@
+MDE_PREFIX    = @MDE_PREFIX@
+MDE_INC_DIR   = @MDE_INC_DIR@
+MDE_LIB_DIR   = @MDE_LIB_DIR@
+
+# Location of test.mk
+MDE_TEST_MK = @MDE_TEST_MK@
+
+# Command used to launch MPI jobs
+MDE_MPIEXEC    = @MDE_MPIEXEC@
+MDE_MPIEXEC_NP = @MDE_MPIEXEC_NP@
+MDE_MPI_NP     = @MDE_MPI_NP@
+
+# The NVCC compiler cannot link with -x=cu
+MDE_LINK_FLAGS := $(filter-out -x=cu -xhip, $(MDE_FLAGS))
+
+# Optional extra configuration
+@MDE_CONFIG_EXTRA@
