@@ -1,1 +1,0 @@
-/usr/bin/c++ @CMakeFiles/ex2p.cu.dir/objects1.rsp CMakeFiles/ex2p.cu.dir/cmake_device_link.o -o ex2p.cu @CMakeFiles/ex2p.cu.dir/linkLibs.rsp -L"/usr/local/cuda-12.9/targets/x86_64-linux/lib/stubs" -L"/usr/local/cuda-12.9/targets/x86_64-linux/lib"
