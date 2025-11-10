@@ -1,7 +1,7 @@
-# MdeCpp Coding Standard
+# MdeCppCpp Coding Standard
 
 **Scope.**  
-This standard specifies coding, naming, documentation, and project structure rules for the **MdeCpp** codebase.  
+This standard specifies coding, naming, documentation, and project structure rules for the **MdeCppCpp** codebase.  
 It is normative for all modules and contributions.
 
 **Philosophy.**  
@@ -16,7 +16,7 @@ The codebase follows a **strictly layered architecture**, where each layer depen
 
 | Layer | Purpose | Directory |
 | :---- | :------- | :--------- |
-| **0 (Foundation)** | Base utilities: logging, memory, config, and error handling | `core/` |
+| **0 (Foundation)** | Base utilities: logging, memory, config, and error handling | `generic/` |
 | **1 (Algebra)** | Multilinear algebra toolkits | `algebra/` |
 | **2 (Geometry)** | Computational geometry toolkits | `geometry/` |
 | **3 (Approximation)** | Function approximation toolkits | `approx/` |
@@ -41,7 +41,7 @@ Follow the [Google C++ Style Guide](https://google.github.io/styleguide/cppguide
 ### Naming Rule
 
 * The **`internal`** namespace follows the ISO/Boost convention (lowercase only).  
-* All other symbols follow the unified **MdeCpp naming convention** as below.
+* All other symbols follow the unified **MdeCppCpp naming convention** as below.
 
 | Object                      | Style                                 | Example               |
 | ---------------------------- | ------------------------------------- | --------------------- |
@@ -75,7 +75,7 @@ Use a **4-level inclusion hierarchy** with blank lines between groups:
 1. **Corresponding header:** `"discrete_spectrum.h"`
 2. **C++ standard library headers:** `<vector>`, `<cmath>`
 3. **Third-party headers:** `<Eigen/Dense>`
-4. **Project headers:** `"mde/geometry/..."`
+4. **Project headers:** `"mdecpp/geometry/..."`
 
 Do **not** use wildcard or relative includes that escape the module directory.
 

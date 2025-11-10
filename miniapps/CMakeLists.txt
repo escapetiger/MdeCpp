@@ -1,16 +1,16 @@
 # ============================================================================
-# Copyright (C) 2025, Xiamen University, School of Mathematical Sciences.
+# Copyright (C) 2025, MdeCpp team.
 # All rights reserved. See files LICENSE for details.
 #
-# File: mde/miniapps/CMakeLists.txt
+# File: miniapps/CMakeLists.txt
 # Author: Yi Cai
-# Date: 2025-07-05
+# E-mail: yicaim@stu.xmu.edu.cn
 # ============================================================================
 
-# Include the source directory where mde.h is. 
+# Include the source directory where mdecpp.h is. 
 include_directories(BEFORE ${PROJECT_BINARY_DIR})
 
 set(MINIAPPS_COMMON_SOURCES "")
 set(MINIAPPS_COMMON_HEADERS "")
 
-# add_subdirectory(lrte)
+add_subdirectory(vpfp)

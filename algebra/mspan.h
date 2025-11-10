@@ -12,9 +12,9 @@
 #include <cstddef>
 #include <type_traits>
 
-#include "core/error.h"
+#include "generic/error.h"
 
-namespace mde {
+namespace mdecpp {
 
 constexpr int kDynamicExtent = -1;
 
@@ -38,7 +38,7 @@ class Shape {
   }
 
   constexpr int Extent(int r) const {
-    MDE_ASSERT(r < Rank(), "extent index out of bounds");
+    MDECPP_ASSERT(r < Rank(), "extent index out of bounds");
     return GetExtent(r);
   }
 
@@ -104,7 +104,7 @@ struct LayoutLeft {
     }
 
     constexpr int Stride(int r) const {
-      MDE_ASSERT(r < shape_type::Rank(), "stride index out of bounds");
+      MDECPP_ASSERT(r < shape_type::Rank(), "stride index out of bounds");
       return strides_[r];
     }
 
@@ -125,14 +125,14 @@ struct LayoutLeft {
 
     template <typename Index>
     constexpr int ComputeOffset(int dim, Index idx) const {
-      MDE_ASSERT(static_cast<int>(idx) < shape_.Extent(dim),
+      MDECPP_ASSERT(static_cast<int>(idx) < shape_.Extent(dim),
                  "index out of bounds");
       return static_cast<int>(idx) * strides_[dim];
     }
 
     template <typename Index, typename... Indices>
     constexpr int ComputeOffset(int dim, Index idx, Indices... rest) const {
-      MDE_ASSERT(static_cast<int>(idx) < shape_.Extent(dim),
+      MDECPP_ASSERT(static_cast<int>(idx) < shape_.Extent(dim),
                  "index out of bounds");
       return static_cast<int>(idx) * strides_[dim] +
              ComputeOffset(dim + 1, rest...);
@@ -160,7 +160,7 @@ struct LayoutRight {
     }
 
     constexpr int Stride(int r) const {
-      MDE_ASSERT(r < shape_type::Rank(), "stride index out of bounds");
+      MDECPP_ASSERT(r < shape_type::Rank(), "stride index out of bounds");
       return strides_[r];
     }
 
@@ -182,14 +182,14 @@ struct LayoutRight {
 
     template <typename Index>
     constexpr int ComputeOffset(int dim, Index idx) const {
-      MDE_ASSERT(static_cast<int>(idx) < shape_.Extent(dim),
+      MDECPP_ASSERT(static_cast<int>(idx) < shape_.Extent(dim),
                  "index out of bounds");
       return static_cast<int>(idx) * strides_[dim];
     }
 
     template <typename Index, typename... Indices>
     constexpr int ComputeOffset(int dim, Index idx, Indices... rest) const {
-      MDE_ASSERT(static_cast<int>(idx) < shape_.Extent(dim),
+      MDECPP_ASSERT(static_cast<int>(idx) < shape_.Extent(dim),
                  "index out of bounds");
       return static_cast<int>(idx) * strides_[dim] +
              ComputeOffset(dim + 1, rest...);
@@ -208,7 +208,7 @@ struct LayoutStride {
     template <typename Strides>
     constexpr Mapping(const shape_type& shape, const Strides& strides)
         : shape_(shape) {
-      MDE_ASSERT(strides.size() == shape_type::Rank(),
+      MDECPP_ASSERT(strides.size() == shape_type::Rank(),
                  "strides size must match rank");
       for (int i = 0; i < shape_type::Rank(); ++i) {
         strides_[i] = strides[i];
@@ -224,7 +224,7 @@ struct LayoutStride {
     }
 
     constexpr int Stride(int r) const {
-      MDE_ASSERT(r < shape_type::Rank(), "stride index out of bounds");
+      MDECPP_ASSERT(r < shape_type::Rank(), "stride index out of bounds");
       return strides_[r];
     }
 
@@ -244,14 +244,14 @@ struct LayoutStride {
 
     template <typename Index>
     constexpr int ComputeOffset(int dim, Index idx) const {
-      MDE_ASSERT(static_cast<int>(idx) < shape_.Extent(dim),
+      MDECPP_ASSERT(static_cast<int>(idx) < shape_.Extent(dim),
                  "index out of bounds");
       return static_cast<int>(idx) * strides_[dim];
     }
 
     template <typename Index, typename... Indices>
     constexpr int ComputeOffset(int dim, Index idx, Indices... rest) const {
-      MDE_ASSERT(static_cast<int>(idx) < shape_.Extent(dim),
+      MDECPP_ASSERT(static_cast<int>(idx) < shape_.Extent(dim),
                  "index out of bounds");
       return static_cast<int>(idx) * strides_[dim] +
              ComputeOffset(dim + 1, rest...);
@@ -299,6 +299,6 @@ class MSpan {
   mapping_type map_;
 };
 
-}  // namespace mde
+}  // namespace mdecpp
 
 #endif  // ALGEBRA_MSPAN_H_

@@ -1,0 +1,45 @@
+# ============================================================================
+# Copyright (C) 2025, MdeCpp team.
+# All rights reserved. See files LICENSE for details.
+#
+# File: config/cmake/MdeCppConfig.cmake.in
+# Author: Yi Cai
+# E-mail: yicaim@stu.xmu.edu.cn
+# ============================================================================
+
+include(${CMAKE_CURRENT_LIST_DIR}/MDECPPConfigVersion.cmake)
+
+set(MDECPP_VERSION ${PACKAGE_VERSION})
+set(MDECPP_VERSION_INT @MDECPP_VERSION@)
+
+set(MDECPP_USE_DOUBLE @MDECPP_USE_DOUBLE@)
+set(MDECPP_USE_SINGLE @MDECPP_USE_SINGLE@)
+set(MDECPP_GIT_STRING @MDECPP_GIT_STRING@)
+set(MDECPP_DEBUG @MDECPP_DEBUG@)
+set(MDECPP_USE_EXCEPTION @MDECPP_USE_EXCEPTION@)
+set(MDECPP_USE_GTEST @MDECPP_USE_GTEST@)
+set(MDECPP_USE_EIGEN @MDECPP_USE_EIGEN@)
+set(MDECPP_USE_MKL @MDECPP_USE_MKL@)
+set(MDECPP_USE_OPENMP @MDECPP_USE_OPENMP@)
+set(MDECPP_USE_MPI @MDECPP_USE_MPI@)
+set(MDECPP_USE_CUDA @MDECPP_USE_CUDA@)
+
+set(MDECPP_CXX_COMPILER "@CMAKE_CXX_COMPILER@")
+set(MDECPP_CXX_FLAGS "@CMAKE_CXX_FLAGS@")
+
+@PACKAGE_INIT@
+
+set(MDECPP_INCLUDE_DIRS "@PACKAGE_INCLUDE_INSTALL_DIRS@")
+foreach (dir ${MDECPP_INCLUDE_DIRS})
+  set_and_check(MDECPP_INCLUDE_DIR "${dir}")
+endforeach (dir "${MDECPP_INCLUDE_DIRS}")
+
+set_and_check(MDECPP_LIBRARY_DIR "@PACKAGE_LIB_INSTALL_DIR@")
+
+check_required_components(MDECPP)
+
+if (NOT TARGET mdecpp)
+  include(${CMAKE_CURRENT_LIST_DIR}/MDECPPTargets.cmake)
+endif (NOT TARGET mdecpp)
+
+set(MDECPP_LIBRARIES mdecpp)

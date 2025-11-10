@@ -1,18 +1,21 @@
 # ============================================================================
-# Copyright (C) 2025, Xiamen University, School of Mathematical Sciences. 
+# Copyright (C) 2025, MdeCpp team.
 # All rights reserved. See files LICENSE for details.
-# 
+#
 # File: algebra/CMakeLists.txt
 # Author: Yi Cai
+# E-mail: yicaim@stu.xmu.edu.cn
 # ============================================================================
 
 list(APPEND SRCS 
-    marray.cc
+    lup.cc
+    # marray.cc
 )
 
 list(APPEND HDRS 
-    mspan.h
-    marray.h
+    lup.h
+    # mspan.h
+    # marray.h
 )
 
 convert_filenames_to_full_paths(SRCS)

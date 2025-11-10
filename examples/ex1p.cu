@@ -1,7 +1,7 @@
 #include <iostream>
-#include "mde.h"
+#include "mdecpp.h"
 
-using namespace mde;
+using namespace mdecpp;
 
 int main() {
   // Example 1: Static 3x4 matrix (12 elements)
@@ -90,8 +90,8 @@ int main() {
     }
   }
 
-  // Example 4: Integration with MDE_FORALL
-  mout << "\n=== Example 4: Using with MDE_FORALL ===" << std::endl;
+  // Example 4: Integration with MDECPP_FORALL
+  mout << "\n=== Example 4: Using with MDECPP_FORALL ===" << std::endl;
 
   Memory<double> parallel_data(6);
   double* parallel_ptr = parallel_data.ReadWrite(MemoryClass::kHost, 6);
@@ -101,7 +101,7 @@ int main() {
 
   // Initialize matrix using parallel loop
   Forall(parallel_matrix.Size(),
-         [=] MDE_HOST_DEVICE(int idx) { parallel_ptr[idx] = idx * 2.0; });
+         [=] MDECPP_HOST_DEVICE(int idx) { parallel_ptr[idx] = idx * 2.0; });
 
   // Access using matrix indexing
   mout << "Matrix filled using Forall:" << std::endl;

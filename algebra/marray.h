@@ -15,12 +15,12 @@
 #include <utility>
 #include <algorithm>
 
-#include "core/error.h"
-#include "core/memory.h"
-#include "core/device.h"
+#include "generic/error.h"
+#include "generic/memory.h"
+#include "generic/device.h"
 #include "algebra/mspan.h"
 
-namespace mde {
+namespace mdecpp {
 
 template <typename T, typename ShapeType, typename LayoutPolicy = LayoutLeft>
 class MArray;
@@ -119,25 +119,25 @@ class MArray {
   inline void UseDevice(bool use_dev) { return memory_.UseDevice(use_dev); }
 
   inline const T* Read(bool on_dev = true) const {
-    return mde::Read(memory_, span_.Size(), on_dev);
+    return mdecpp::Read(memory_, span_.Size(), on_dev);
   }
 
   inline const T* HostRead() const {
-    return mde::Read(memory_, span_.Size(), false);
+    return mdecpp::Read(memory_, span_.Size(), false);
   }
 
   inline T* Write(bool on_dev = true) {
-    return mde::Write(memory_, span_.Size(), on_dev);
+    return mdecpp::Write(memory_, span_.Size(), on_dev);
   }
 
-  inline T* HostWrite() { return mde::Write(memory_, span_.Size(), false); }
+  inline T* HostWrite() { return mdecpp::Write(memory_, span_.Size(), false); }
 
   inline T* ReadWrite(bool on_dev = true) {
-    return mde::ReadWrite(memory_, span_.Size(), on_dev);
+    return mdecpp::ReadWrite(memory_, span_.Size(), on_dev);
   }
 
   inline T* HostReadWrite() {
-    return mde::ReadWrite(memory_, span_.Size(), false);
+    return mdecpp::ReadWrite(memory_, span_.Size(), false);
   }
 
   inline void CopyFrom(const MArray& src);
@@ -167,7 +167,7 @@ class MArray {
   inline const T* begin() const { return memory_; }
   inline const T* end() const { return memory_ + Size(); }
 
-  void Print(std::ostream& os = mde::mout) const { PrintImpl(os, 0, 0, 0); }
+  void Print(std::ostream& os = mdecpp::mout) const { PrintImpl(os, 0, 0, 0); }
   void Save(std::ostream& os, int fmt = 0) const;
   void Load(std::istream& in, int fmt = 0);
   inline void Load(const shape_type& new_shape, std::istream& in);
@@ -185,7 +185,7 @@ class MArray {
   template <typename... Indices>
   inline void CheckBounds(Indices... indices) const;
 
-  MDE_STATIC_ASSERT_TRIVIAL_TYPE(T);
+  MDECPP_STATIC_ASSERT_TRIVIAL_TYPE(T);
 };
 
 // Inline function implementations
@@ -382,7 +382,7 @@ template <typename T, typename ShapeType, typename LayoutPolicy>
 template <typename... Indices>
 inline typename MArray<T, ShapeType, LayoutPolicy>::reference
 MArray<T, ShapeType, LayoutPolicy>::operator()(Indices... indices) {
-  MDE_ASSERT(sizeof...(indices) == Rank(), "incorrect number of indices");
+  MDECPP_ASSERT(sizeof...(indices) == Rank(), "incorrect number of indices");
   CheckBounds(indices...);
   return memory_[span_.Offset(indices...)];
 }
@@ -391,7 +391,7 @@ template <typename T, typename ShapeType, typename LayoutPolicy>
 template <typename... Indices>
 inline typename MArray<T, ShapeType, LayoutPolicy>::const_reference
 MArray<T, ShapeType, LayoutPolicy>::operator()(Indices... indices) const {
-  MDE_ASSERT(sizeof...(indices) == Rank(), "incorrect number of indices");
+  MDECPP_ASSERT(sizeof...(indices) == Rank(), "incorrect number of indices");
   CheckBounds(indices...);
   return memory_[span_.Offset(indices...)];
 }
@@ -412,7 +412,7 @@ MArray<T, ShapeType, LayoutPolicy>::operator[](int linear_index) const {
 
 template <typename T, typename ShapeType, typename LayoutPolicy>
 inline void MArray<T, ShapeType, LayoutPolicy>::CopyFrom(const MArray& src) {
-  MDE_ASSERT(src.span_.Size() <= span_.Size(), "source too large");
+  MDECPP_ASSERT(src.span_.Size() <= span_.Size(), "source too large");
   if (span_.Size() == 0) return;
   memory_.CopyFrom(src.memory_, src.span_.Size());
 }
@@ -501,7 +501,7 @@ inline void MArray<T, ShapeType, LayoutPolicy>::GrowMemory(int min_size) {
 template <typename T, typename ShapeType, typename LayoutPolicy>
 inline void MArray<T, ShapeType, LayoutPolicy>::CheckBounds(
     int linear_index) const {
-  MDE_ASSERT(
+  MDECPP_ASSERT(
       linear_index >= 0 && linear_index < span_.Size(),
       "index " << linear_index << " out of bounds [0, " << span_.Size() << ")");
 }
@@ -513,38 +513,38 @@ inline void MArray<T, ShapeType, LayoutPolicy>::CheckBounds(
   static_assert(sizeof...(indices) == Rank(), "incorrect number of indices");
   int index_array[] = {static_cast<int>(indices)...};
   for (int i = 0; i < Rank(); ++i) {
-    MDE_ASSERT(index_array[i] >= 0 && index_array[i] < Extent(i),
+    MDECPP_ASSERT(index_array[i] >= 0 && index_array[i] < Extent(i),
                "index " << index_array[i] << " out of bounds for dimension "
                         << i << " [0, " << Extent(i) << ")");
   }
 }
 
 // Macro for dynamic-size arrays
-#define MDE_MAKE_DYNAMIC_MARRAY_ALIASES(Type, Suffix)                        \
+#define MDECPP_MAKE_DYNAMIC_MARRAY_ALIASES(Type, Suffix)                        \
   extern template class MArray<Type, Shape<kDynamicExtent>>;                 \
   extern template class MArray<Type, Shape<kDynamicExtent, kDynamicExtent>>; \
   using VectorN##Suffix = MArray<Type, Shape<kDynamicExtent>>;               \
   using MatrixN##Suffix = MArray<Type, Shape<kDynamicExtent, kDynamicExtent>>;
 
 // Macro for static-size arrays
-#define MDE_MAKE_STATIC_MARRAY_ALIASES(Type, Suffix, Size) \
+#define MDECPP_MAKE_STATIC_MARRAY_ALIASES(Type, Suffix, Size) \
   extern template class MArray<Type, Shape<Size>>;         \
   extern template class MArray<Type, Shape<Size, Size>>;   \
   using Vector##Size##Suffix = MArray<Type, Shape<Size>>;  \
   using Matrix##Size##Suffix = MArray<Type, Shape<Size, Size>>;
 
 // Generate aliases of dynamic-size arrays
-MDE_MAKE_DYNAMIC_MARRAY_ALIASES(int, i)
-MDE_MAKE_DYNAMIC_MARRAY_ALIASES(real_t, r)
+MDECPP_MAKE_DYNAMIC_MARRAY_ALIASES(int, i)
+MDECPP_MAKE_DYNAMIC_MARRAY_ALIASES(real_t, r)
 
 // Generate aliases of static-size arrays
-MDE_MAKE_STATIC_MARRAY_ALIASES(int, i, 1)
-MDE_MAKE_STATIC_MARRAY_ALIASES(int, i, 2)
-MDE_MAKE_STATIC_MARRAY_ALIASES(int, i, 3)
-MDE_MAKE_STATIC_MARRAY_ALIASES(real_t, r, 1)
-MDE_MAKE_STATIC_MARRAY_ALIASES(real_t, r, 2)
-MDE_MAKE_STATIC_MARRAY_ALIASES(real_t, r, 3)
+MDECPP_MAKE_STATIC_MARRAY_ALIASES(int, i, 1)
+MDECPP_MAKE_STATIC_MARRAY_ALIASES(int, i, 2)
+MDECPP_MAKE_STATIC_MARRAY_ALIASES(int, i, 3)
+MDECPP_MAKE_STATIC_MARRAY_ALIASES(real_t, r, 1)
+MDECPP_MAKE_STATIC_MARRAY_ALIASES(real_t, r, 2)
+MDECPP_MAKE_STATIC_MARRAY_ALIASES(real_t, r, 3)
 
-}  // namespace mde
+}  // namespace mdecpp
 
 #endif  // ALGEBRA_MARRAY_H_

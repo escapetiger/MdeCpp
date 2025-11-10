@@ -1,9 +1,10 @@
 # ============================================================================
-# Copyright (C) 2025, Xiamen University, School of Mathematical Sciences. 
+# Copyright (C) 2025, MdeCpp team.
 # All rights reserved. See files LICENSE for details.
-# 
+#
 # File: config/CMakeLists.txt
 # Author: Yi Cai
+# E-mail: yicaim@stu.xmu.edu.cn
 # ============================================================================
 
 set(HDRS config.h)

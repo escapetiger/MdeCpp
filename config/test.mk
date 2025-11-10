@@ -2,10 +2,10 @@
 # at the Lawrence Livermore National Laboratory. All Rights reserved. See files
 # LICENSE and NOTICE for details. LLNL-CODE-806117.
 #
-# This file is part of the MDE library. For more information and source code
-# availability visit https://mde.org.
+# This file is part of the MDECPP library. For more information and source code
+# availability visit https://mdecpp.org.
 #
-# MDE is free software; you can redistribute it and/or modify it under the
+# MDECPP is free software; you can redistribute it and/or modify it under the
 # terms of the BSD-3 license. We welcome feedback and contributions, see file
 # CONTRIBUTING.md for details.
 
@@ -59,7 +59,7 @@ ifneq (,$(filter test%,$(MAKECMDGOALS)))
 endif
 # Test runs of the examples/miniapps with parameters - check exit code:
 # 0 means success, 242 means the test was skipped, anything else means error
-mde-test = \
+mdecpp-test = \
    printf "   $(3) [$(2) $(1) ... ]: "; \
    $(call $(TIMEFUN),$(TIMECMD),$(2) ./$(1) $(if $(5),,-no-vis )$(4) \
      > $(1).stderr 2>&1); \
@@ -70,8 +70,8 @@ mde-test = \
    rm -f $(1).stderr; exit $$err
 
 # Test runs of the examples/miniapps - check exit code and if a file exists
-# See mde-test for the interpretation of the error code
-mde-test-file = \
+# See mdecpp-test for the interpretation of the error code
+mdecpp-test-file = \
    printf "   $(3) [$(2) $(1) ... ]: "; \
    $(call $(TIMEFUN),$(TIMECMD),$(2) ./$(1) -no-vis > $(1).stderr 2>&1); \
    err="$$3"; \
@@ -83,39 +83,39 @@ mde-test-file = \
 .PHONY: test test-par-YES test-par-NO test-ser test-par test-clean test-print
 
 # What sets of tests to run in serial and parallel
-test-par-YES: $(PAR_$(MDE_TESTS):=-test-par) $(SEQ_$(MDE_TESTS):=-test-seq)
-test-par-NO:  $(SEQ_$(MDE_TESTS):=-test-seq)
-ifeq ($(MDE_USE_CUDA),YES)
+test-par-YES: $(PAR_$(MDECPP_TESTS):=-test-par) $(SEQ_$(MDECPP_TESTS):=-test-seq)
+test-par-NO:  $(SEQ_$(MDECPP_TESTS):=-test-seq)
+ifeq ($(MDECPP_USE_CUDA),YES)
 .PHONY: test-par-YES-cuda test-par-NO-cuda test-ser-cuda test-par-cuda test-cuda
 test-par-YES: test-par-YES-cuda
 test-par-NO:  test-par-NO-cuda
 test-par-YES-cuda: test-par-cuda test-ser-cuda
 test-par-NO-cuda:  test-ser-cuda
-test-ser-cuda: $(SEQ_DEVICE_$(MDE_TESTS):=-test-seq-cuda)
-test-par-cuda: $(PAR_DEVICE_$(MDE_TESTS):=-test-par-cuda)
-test-cuda: test-par-$(MDE_USE_MPI)-cuda clean-exec
+test-ser-cuda: $(SEQ_DEVICE_$(MDECPP_TESTS):=-test-seq-cuda)
+test-par-cuda: $(PAR_DEVICE_$(MDECPP_TESTS):=-test-par-cuda)
+test-cuda: test-par-$(MDECPP_USE_MPI)-cuda clean-exec
 endif
-ifeq ($(MDE_USE_HIP),YES)
+ifeq ($(MDECPP_USE_HIP),YES)
 .PHONY: test-par-YES-hip test-par-NO-hip test-ser-hip test-par-hip test-hip
 test-par-YES: test-par-YES-hip
 test-par-NO:  test-par-NO-hip
 test-par-YES-hip: test-par-hip test-ser-hip
 test-par-NO-hip:  test-ser-hip
-test-ser-hip: $(SEQ_DEVICE_$(MDE_TESTS):=-test-seq-hip)
-test-par-hip: $(PAR_DEVICE_$(MDE_TESTS):=-test-par-hip)
-test-hip: test-par-$(MDE_USE_MPI)-hip clean-exec
+test-ser-hip: $(SEQ_DEVICE_$(MDECPP_TESTS):=-test-seq-hip)
+test-par-hip: $(PAR_DEVICE_$(MDECPP_TESTS):=-test-par-hip)
+test-hip: test-par-$(MDECPP_USE_MPI)-hip clean-exec
 endif
 test-ser:     test-par-NO
 test-par:     test-par-YES
-test:         all test-par-$(MDE_USE_MPI) clean-exec
-test-noclean: all test-par-$(MDE_USE_MPI)
+test:         all test-par-$(MDECPP_USE_MPI) clean-exec
+test-noclean: all test-par-$(MDECPP_USE_MPI)
 test-clean: ; @rm -f *.stderr
 test-print: \
- mde-test=printf "   $(3) [$(2) ./$(1) $(if $(5),,-no-vis )$(if $(4),$(4) )]\n"
-test-print: mde-test-file=printf "   $(3) [$(2) ./$(1) -no-vis ]\n"
-test-print: test-par-$(MDE_USE_MPI)
+ mdecpp-test=printf "   $(3) [$(2) ./$(1) $(if $(5),,-no-vis )$(if $(4),$(4) )]\n"
+test-print: mdecpp-test-file=printf "   $(3) [$(2) ./$(1) -no-vis ]\n"
+test-print: test-par-$(MDECPP_USE_MPI)
 ifeq ($(MAKECMDGOALS),test-print)
-.PHONY: $(PAR_$(MDE_TESTS)) $(SEQ_$(MDE_TESTS))
+.PHONY: $(PAR_$(MDECPP_TESTS)) $(SEQ_$(MDECPP_TESTS))
 endif
 
 clean-exec: test-clean

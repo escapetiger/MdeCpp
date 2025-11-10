@@ -1,7 +1,7 @@
 #include <iostream>
-#include "mde.h"
+#include "mdecpp.h"
 
-using namespace mde;
+using namespace mdecpp;
 
 void HostExample() {
   std::cout << "=== Host Example ===" << std::endl;

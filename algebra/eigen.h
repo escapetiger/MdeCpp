@@ -2,24 +2,28 @@
 // Copyright (C) 2025, Xiamen University, School of Mathematical Sciences.
 // All rights reserved. See files LICENSE for details.
 //
-// File: algebra/eigen_api.h
+// File: MdeCpp/algebra/eigen.h
 // Author: Yi Cai
+// E-mail: yicaim@stu.xmu.edu.cn
 // ============================================================================
 
-#ifndef ALGEBRA_EIGEN_H_
-#define ALGEBRA_EIGEN_H_
+#ifndef MDECPP_ALGEBRA_EIGEN_H_
+#define MDECPP_ALGEBRA_EIGEN_H_
 
 #include <fstream>
 #include <iostream>
 #include <memory>
 #include <random>
 #include <string>
+#include <string_view>
 #include <utility>
+#include "../generic/globals.h"
+#include "../generic/error.h"
 
-#ifdef USE_EIGEN_MKL
+#ifdef MDECPP_USE_MKL
 #define EIGEN_USE_MKL_ALL
 #include "mkl.h"
-#ifdef USE_EIGEN_MKL_PARDISO
+#ifdef MDECPP_MKL_USE_parallel
 #include <Eigen/PardisoSupport>
 #endif
 #endif
@@ -28,46 +32,47 @@
 
 // Eigen Matrix/SparseMatrix IO (binary version)
 namespace Eigen {
+
 // https://stackoverflow.com/a/25389481/11927397
-template <typename Matrix>
-void WriteDenseMatrix(std::string filename, const Matrix &matrix) {
+template <class Matrix>
+void WriteDenseMatrix(std::string_view filename, const Matrix& matrix) {
   std::ofstream out(filename,
                     std::ios::out | std::ios::binary | std::ios::trunc);
   if (out.is_open()) {
     typename Matrix::Index rows = matrix.rows(), cols = matrix.cols();
-    out.write(reinterpret_cast<char *>(&rows), sizeof(typename Matrix::Index));
-    out.write(reinterpret_cast<char *>(&cols), sizeof(typename Matrix::Index));
-    out.write(reinterpret_cast<const char *>(matrix.data()),
+    out.write(reinterpret_cast<char*>(&rows), sizeof(typename Matrix::Index));
+    out.write(reinterpret_cast<char*>(&cols), sizeof(typename Matrix::Index));
+    out.write(reinterpret_cast<const char*>(matrix.data()),
               rows * cols *
                   static_cast<typename Matrix::Index>(
                       sizeof(typename Matrix::Scalar)));
     out.close();
   } else {
-    std::cout << "Can not write to file: " << filename << std::endl;
+    MDECPP_ABORT("Can not write to file: " << filename);
   }
 }
 
-template <typename Matrix>
-void ReadDenseMatrix(std::string filename, Matrix &matrix) {
+template <class Matrix>
+void ReadDenseMatrix(std::string_view filename, Matrix& matrix) {
   std::ifstream in(filename, std::ios::in | std::ios::binary);
   if (in.is_open()) {
     typename Matrix::Index rows = 0, cols = 0;
-    in.read(reinterpret_cast<char *>(&rows), sizeof(typename Matrix::Index));
-    in.read(reinterpret_cast<char *>(&cols), sizeof(typename Matrix::Index));
+    in.read(reinterpret_cast<char*>(&rows), sizeof(typename Matrix::Index));
+    in.read(reinterpret_cast<char*>(&cols), sizeof(typename Matrix::Index));
     matrix->resize(rows, cols);
-    in.read(reinterpret_cast<char *>(matrix.data()),
+    in.read(reinterpret_cast<char*>(matrix.data()),
             rows * cols *
                 static_cast<typename Matrix::Index>(
                     sizeof(typename Matrix::Scalar)));
     in.close();
   } else {
-    std::cout << "Can not open binary matrix file: " << filename << std::endl;
+    MDECPP_ABORT("Can not open binary matrix file: " << filename);
   }
 }
 
 // https://scicomp.stackexchange.com/a/21438
 template <class SparseMatrix>
-void WriteSparseMatrix(std::string filename, const SparseMatrix &matrix) {
+void WriteSparseMatrix(std::string_view filename, const SparseMatrix& matrix) {
   assert(matrix.isCompressed() == true);
 
   std::ofstream out(filename,
@@ -90,26 +95,26 @@ void WriteSparseMatrix(std::string filename, const SparseMatrix &matrix) {
     outS = matrix.outerSize();
     innS = matrix.innerSize();
 
-    out.write(reinterpret_cast<const char *>(&rows), size_index);
-    out.write(reinterpret_cast<const char *>(&cols), size_index);
-    out.write(reinterpret_cast<const char *>(&nnzs), size_index);
-    out.write(reinterpret_cast<const char *>(&outS), size_index);
-    out.write(reinterpret_cast<const char *>(&innS), size_index);
-    out.write(reinterpret_cast<const char *>(matrix.valuePtr()),
+    out.write(reinterpret_cast<const char*>(&rows), size_index);
+    out.write(reinterpret_cast<const char*>(&cols), size_index);
+    out.write(reinterpret_cast<const char*>(&nnzs), size_index);
+    out.write(reinterpret_cast<const char*>(&outS), size_index);
+    out.write(reinterpret_cast<const char*>(&innS), size_index);
+    out.write(reinterpret_cast<const char*>(matrix.valuePtr()),
               size_scalar * nnzs);
-    out.write(reinterpret_cast<const char *>(matrix.outerIndexPtr()),
+    out.write(reinterpret_cast<const char*>(matrix.outerIndexPtr()),
               size_storage_index * (outS + 1));
-    out.write(reinterpret_cast<const char *>(matrix.innerIndexPtr()),
+    out.write(reinterpret_cast<const char*>(matrix.innerIndexPtr()),
               size_storage_index * nnzs);
 
     out.close();
   } else {
-    std::cout << "Can not write to file: " << filename << std::endl;
+    MDECPP_ABORT("Can not write to file: " << filename);
   }
 }
 
 template <class SparseMatrix>
-void ReadSparseMatrix(std::string filename, SparseMatrix &matrix) {
+void ReadSparseMatrix(std::string_view filename, SparseMatrix& matrix) {
   // Bug: When the number of nonzero is 1,
   //      and it locates at the right bottom corner of the matrix, this routine
   //      fails!!!
@@ -126,32 +131,32 @@ void ReadSparseMatrix(std::string filename, SparseMatrix &matrix) {
         static_cast<typename SparseMatrix::Index>(
             sizeof(typename SparseMatrix::StorageIndex));
 
-    in.read(reinterpret_cast<char *>(&rows), size_index);
-    in.read(reinterpret_cast<char *>(&cols), size_index);
-    in.read(reinterpret_cast<char *>(&nnz), size_index);
-    in.read(reinterpret_cast<char *>(&outS), size_index);
-    in.read(reinterpret_cast<char *>(&innS), size_index);
+    in.read(reinterpret_cast<char*>(&rows), size_index);
+    in.read(reinterpret_cast<char*>(&cols), size_index);
+    in.read(reinterpret_cast<char*>(&nnz), size_index);
+    in.read(reinterpret_cast<char*>(&outS), size_index);
+    in.read(reinterpret_cast<char*>(&innS), size_index);
 
     matrix.resize(rows, cols);
     matrix.makeCompressed();
     matrix.resizeNonZeros(nnz);
 
-    in.read(reinterpret_cast<char *>(matrix.valuePtr()), size_scalar * nnz);
-    in.read(reinterpret_cast<char *>(matrix.outerIndexPtr()),
+    in.read(reinterpret_cast<char*>(matrix.valuePtr()), size_scalar * nnz);
+    in.read(reinterpret_cast<char*>(matrix.outerIndexPtr()),
             size_scalar_index * (outS + 1));
-    in.read(reinterpret_cast<char *>(matrix.innerIndexPtr()),
+    in.read(reinterpret_cast<char*>(matrix.innerIndexPtr()),
             size_scalar_index * nnz);
 
     matrix.finalize();
     in.close();
   } else {
-    std::cout << "Can not open binary sparse matrix file: " << filename
-              << std::endl;
+    MDECPP_ABORT("Can not open binary sparse matrix file: " << filename);
   }
 }
+
 }  // namespace Eigen
 
-namespace mde {
+namespace mdecpp {
 
 template <typename Scalar, int Options = Eigen::ColMajor>
 using DenseVector = Eigen::Matrix<Scalar, Eigen::Dynamic, 1, Options>;
@@ -163,8 +168,8 @@ template <typename Scalar, int Options = Eigen::ColMajor>
 using DenseMatrix =
     Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic, Options>;
 
-template <typename Scalar, int _Row, int _Col, int Options = Eigen::ColMajor>
-using StaticDenseMatrix = Eigen::Matrix<Scalar, _Row, _Col, Options>;
+template <typename Scalar, int Row, int Col, int Options = Eigen::ColMajor>
+using StaticDenseMatrix = Eigen::Matrix<Scalar, Row, Col, Options>;
 
 template <typename Scalar, int Options = Eigen::ColMajor>
 using SparseMatrix = Eigen::SparseMatrix<Scalar, Options>;
@@ -186,7 +191,7 @@ template <typename Scalar>
 using SparseBiCGStab =
     Eigen::BiCGSTAB<SparseMatrix<Scalar>, Eigen::IdentityPreconditioner>;
 
-#ifdef USE_EIGEN_MKL_PARDISO
+#ifdef MKL_USE_parallel
 
 template <typename Scalar>
 using SparsePardisoLU = Eigen::PardisoLU<SparseMatrix<Scalar>>;
@@ -206,7 +211,7 @@ enum SparseLinearSolverType {
   kLDLT = 3,      ///< Eigen built-in, SPD
   kCG = 4,        ///< Eigen built-in: conjugate gradient, SPD
   kBiCGStab = 5,  ///< Eigen built-in: stabilized bi-conjugate gradient, Square
-#ifdef USE_EIGEN_MKL_PARDISO
+#ifdef MKL_USE_parallel
   kPardisoLU = 6,    ///< Intel MKL Pardiso: LU, Square
   kPardisoLLT = 7,   ///< Intel MKL Pardiso: LLt, SPD
   kPardisoLDLT = 8,  ///< Intel MKL Pardiso: LDLt, SPD
@@ -241,10 +246,10 @@ class SparseLinearSolver {
   void SaveLHS() { Eigen::WriteSparseMatrix(lhs_tmp_file_.c_str(), &lhs_); }
   void SaveRHS() { Eigen::WriteDenseMatrix(rhs_tmp_file_.c_str(), &rhs_); }
 
-  virtual void SetType() = 0;
-  virtual void Init() = 0;
-  virtual void Compute() = 0;
-  virtual void Solve() = 0;
+  virtual void SetType() { throw std::runtime_error("undefined"); }
+  virtual void Init() { throw std::runtime_error("undefined"); }
+  virtual void Compute() { throw std::runtime_error("undefined"); }
+  virtual void Solve() { throw std::runtime_error("undefined"); }
 
  protected:
   bool CheckSymmetric() { return lhs_.isApprox(lhs_.transpose()); }
@@ -254,7 +259,7 @@ class SparseLinearSolver {
       return false;
     }
     // try cholesky decomposition
-#ifndef USE_EIGEN_MKL_PARDISO
+#ifndef MKL_USE_parallel
     SparseLDLT<Scalar> check;
 #else
     SparsePardisoLDLT<Scalar> check;
@@ -268,17 +273,23 @@ class SparseLinearSolver {
 template <typename Scalar>
 class SparseDirect : public SparseLinearSolver<Scalar> {
  public:
-  std::unique_ptr<SparseLU<Scalar>> lu_;
-  std::unique_ptr<SparseLLT<Scalar>> llt_;
-  std::unique_ptr<SparseLDLT<Scalar>> ldlt_;
+  SparseLU<Scalar> *lu_;
+  SparseLLT<Scalar> *llt_;
+  SparseLDLT<Scalar> *ldlt_;
+  bool is_initialized_;
 
   explicit SparseDirect(const int size)
       : SparseLinearSolver<Scalar>(size),
         lu_(nullptr),
         llt_(nullptr),
-        ldlt_(nullptr) {}
+        ldlt_(nullptr),
+        is_initialized_(false) {}
 
-  virtual ~SparseDirect() = default;
+  virtual ~SparseDirect() {
+    delete lu_;
+    delete llt_;
+    delete ldlt_;
+  }
 
   void SetType() override;
   void Init() override;
@@ -292,35 +303,36 @@ class SparseDirect : public SparseLinearSolver<Scalar> {
 };
 
 template <typename Scalar>
-inline void SparseDirect<Scalar>::SetType() {
+void SparseDirect<Scalar>::SetType() {
   bool spd = (!this->CheckSymmetric()) ? false : this->CheckPostiveDefinite();
   this->type_ = (spd) ? kLDLT : kLU;
 }
-
 template <typename Scalar>
 void SparseDirect<Scalar>::Init() {
+  if (is_initialized_) {
+    return;
+  }
   this->status_ = 0;
   switch (this->type_) {
     case kLU:
-      lu_.reset(new SparseLU<Scalar>);
+      lu_ = new SparseLU<Scalar>;
       break;
     case kLLT:
-      llt_.reset(new SparseLLT<Scalar>);
+      llt_ = new SparseLLT<Scalar>;
       break;
     case kLDLT:
-      ldlt_.reset(new SparseLDLT<Scalar>);
+      ldlt_ = new SparseLDLT<Scalar>;
       break;
     default:
-      throw std::runtime_error("invalid sparse linear solver type");
+      MDECPP_ABORT("invalid sparse linear solver type");
   }
+  is_initialized_ = true;
 }
-
 template <typename Scalar>
 void SparseDirect<Scalar>::Compute() {
   if (1 == this->status_) {
     return;
   }
-
   switch (this->type_) {
     case kLU:
       ComputeLU();
@@ -350,43 +362,42 @@ void SparseDirect<Scalar>::Solve() {
 }
 
 template <typename Scalar>
-inline void SparseDirect<Scalar>::ComputeLU() {
+void SparseDirect<Scalar>::ComputeLU() {
   this->status_ = 1;
   lu_->compute(this->lhs_);
-  if (lu_->info() != Eigen::Success) {
-    throw std::runtime_error("precomputation failed");
-  }
+
+  MDECPP_VERIFY(lu_->info() == Eigen::Success, "precomputation failed");
 }
 
 template <typename Scalar>
-inline void SparseDirect<Scalar>::ComputeLLT() {
+void SparseDirect<Scalar>::ComputeLLT() {
   this->status_ = 1;
   llt_->compute(this->lhs_);
-  if (llt_->info() != Eigen::Success) {
-    throw std::runtime_error("precomputation failed");
-  }
+  MDECPP_VERIFY(llt_->info() == Eigen::Success, "precomputation failed");
 }
 
 template <typename Scalar>
-inline void SparseDirect<Scalar>::ComputeLDLT() {
+void SparseDirect<Scalar>::ComputeLDLT() {
   this->status_ = 1;
   ldlt_->compute(this->lhs_);
-  if (ldlt_->info() != Eigen::Success) {
-    throw std::runtime_error("precomputation failed");
-  }
+  MDECPP_VERIFY(ldlt_->info() == Eigen::Success, "precomputation failed");
 }
 
 // Krylov subspace method
 template <typename Scalar>
 class SparseKrylov : public SparseLinearSolver<Scalar> {
  public:
-  std::unique_ptr<SparseCG<Scalar>> cg_;
-  std::unique_ptr<SparseBiCGStab<Scalar>> bicg_;
+  SparseCG<Scalar> *cg_;
+  SparseBiCGStab<Scalar> *bicg_;
+  bool is_initialized_;
 
   explicit SparseKrylov(const int size)
-      : SparseLinearSolver<Scalar>(size), cg_(nullptr), bicg_(nullptr) {}
+      : SparseLinearSolver<Scalar>(size), cg_(nullptr), bicg_(nullptr), is_initialized_(false) {}
 
-  virtual ~SparseKrylov() = default;
+  virtual ~SparseKrylov() {
+    delete cg_;
+    delete bicg_;
+  }
 
   void SetType() override;
   void Init() override;
@@ -397,33 +408,35 @@ class SparseKrylov : public SparseLinearSolver<Scalar> {
   void ComputeCG();
   void ComputeBiCGStab();
 };
-
 template <typename Scalar>
-inline void SparseKrylov<Scalar>::SetType() {
+void SparseKrylov<Scalar>::SetType() {
   bool spd = (!this->CheckSymmetric()) ? false : this->CheckPostiveDefinite();
   this->type_ = (spd) ? kCG : kBiCGStab;
 }
-
 template <typename Scalar>
 void SparseKrylov<Scalar>::Init() {
+  if (is_initialized_) {
+    return;
+  }
   this->status_ = 0;
   switch (this->type_) {
     case kCG:
-      cg_.reset(new SparseCG<Scalar>);
+      cg_ = new SparseCG<Scalar>;
       break;
     case kBiCGStab:
-      bicg_.reset(new SparseBiCGStab<Scalar>);
+      bicg_ = new SparseBiCGStab<Scalar>;
       break;
     default:
-      throw std::runtime_error("invalid sparse linear solver type");
+      MDECPP_ABORT("invalid sparse linear solver type");
   }
+  is_initialized_ = true;
 }
-
 template <typename Scalar>
 void SparseKrylov<Scalar>::Compute() {
   if (1 == this->status_) {
     return;
   }
+
   switch (this->type_) {
     case kCG:
       ComputeCG();
@@ -433,7 +446,6 @@ void SparseKrylov<Scalar>::Compute() {
       return;
   }
 }
-
 template <typename Scalar>
 void SparseKrylov<Scalar>::Solve() {
   switch (this->type_) {
@@ -445,41 +457,43 @@ void SparseKrylov<Scalar>::Solve() {
       return;
   }
 }
-
 template <typename Scalar>
-inline void SparseKrylov<Scalar>::ComputeCG() {
+void SparseKrylov<Scalar>::ComputeCG() {
   this->status_ = 1;
   cg_->compute(this->lhs_);
   if (cg_->info() != Eigen::Success) {
     throw std::runtime_error("precomputation failed");
   }
 }
-
 template <typename Scalar>
-inline void SparseKrylov<Scalar>::ComputeBiCGStab() {
+void SparseKrylov<Scalar>::ComputeBiCGStab() {
   this->status_ = 1;
   bicg_->compute(this->lhs_);
-  if (bicg_->info() != Eigen::Success) {
-    throw std::runtime_error("precomputation failed");
-  }
+  MDECPP_VERIFY(bicg_->info() == Eigen::Success, "precomputation failed");
 }
 
 // parallelized direct method
-#ifdef USE_EIGEN_MKL_PARDISO
+#ifdef MKL_USE_parallel
 template <typename Scalar>
 class SparsePardisoDirect : public SparseLinearSolver<Scalar> {
  public:
-  std::unique_ptr<SparsePardisoLU<Scalar>> plu_;
-  std::unique_ptr<SparsePardisoLLT<Scalar>> pllt_;
-  std::unique_ptr<SparsePardisoLDLT<Scalar>> pldlt_;
+  SparsePardisoLU<Scalar> *plu_;
+  SparsePardisoLLT<Scalar> *pllt_;
+  SparsePardisoLDLT<Scalar> *pldlt_;
+  bool is_initialized_;
 
   explicit SparsePardisoDirect(const int size)
       : SparseLinearSolver<Scalar>(size),
         plu_(nullptr),
         pllt_(nullptr),
-        pldlt_(nullptr) {}
+        pldlt_(nullptr),
+        is_initialized_(false) {}
 
-  virtual ~SparsePardisoDirect() = default;
+  virtual ~SparsePardisoDirect() {
+    delete plu_;
+    delete pllt_;
+    delete pldlt_;
+  }
 
   void SetType() override;
   void Init() override;
@@ -493,27 +507,31 @@ class SparsePardisoDirect : public SparseLinearSolver<Scalar> {
 };
 
 template <typename Scalar>
-inline void SparsePardisoDirect<Scalar>::SetType() {
+void SparsePardisoDirect<Scalar>::SetType() {
   bool spd = (!this->CheckSymmetric()) ? false : this->CheckPostiveDefinite();
   this->type_ = (spd) ? kPardisoLDLT : kPardisoLU;
 }
 
 template <typename Scalar>
 void SparsePardisoDirect<Scalar>::Init() {
+  if (is_initialized_) {
+    return;
+  }
   this->status_ = 0;
   switch (this->type_) {
     case kPardisoLU:
-      plu_.reset(new SparsePardisoLU<Scalar>);
+      plu_ = new SparsePardisoLU<Scalar>;
       break;
     case kPardisoLLT:
-      pllt_.reset(new SparsePardisoLLT<Scalar>);
+      pllt_ = new SparsePardisoLLT<Scalar>;
       break;
     case kPardisoLDLT:
-      pldlt_.reset(new SparsePardisoLDLT<Scalar>);
+      pldlt_ = new SparsePardisoLDLT<Scalar>;
       break;
     default:
-      throw std::runtime_error("invalid sparse linear solver type");
+      MDECPP_ABORT("invalid sparse linear solver type");
   }
+  is_initialized_ = true;
 }
 
 template <typename Scalar>
@@ -550,54 +568,40 @@ void SparsePardisoDirect<Scalar>::Solve() {
 }
 
 template <typename Scalar>
-inline void SparsePardisoDirect<Scalar>::ComputeLU() {
+void SparsePardisoDirect<Scalar>::ComputeLU() {
   this->status_ = 1;
   plu_->compute(this->lhs_);
-  if (plu_->info() != Eigen::Success) {
-    throw std::runtime_error("precomputation failed");
-  }
+  MDECPP_VERIFY(plu_->info() == Eigen::Success, "precomputation failed");
 }
-
 template <typename Scalar>
-inline void SparsePardisoDirect<Scalar>::ComputeLLT() {
+void SparsePardisoDirect<Scalar>::ComputeLLT() {
   this->status_ = 1;
   pllt_->compute(this->lhs_);
-  if (pllt_->info() != Eigen::Success) {
-    throw std::runtime_error("precomputation failed");
-  }
+  MDECPP_VERIFY(pllt_->info() == Eigen::Success, "precomputation failed");
 }
 
 template <typename Scalar>
-inline void SparsePardisoDirect<Scalar>::ComputeLDLT() {
+void SparsePardisoDirect<Scalar>::ComputeLDLT() {
   this->status_ = 1;
   pldlt_->compute(this->lhs_);
-  if (pldlt_->info() != Eigen::Success) {
-    throw std::runtime_error("precomputation failed");
-  }
+  MDECPP_VERIFY(pldlt_->info() == Eigen::Success, "precomputation failed");
 }
+
 #endif
 
-template <typename Scalar>
-void CArrayToDenseVector(const int size, const Scalar *src,
-                         DenseVector<Scalar> &dest) {
-  dest.resize(size);
-  dest = Eigen::Map<DenseVector<Scalar>>(src, size);
-}
-
 template <typename Scalar, int Size>
-void CArrayToDenseVector(Scalar (&src)[Size], DenseVector<Scalar> &dest) {
+void ArrayToVector(Scalar (&src)[Size], DenseVector<Scalar>& dest) {
   dest.resize(Size);
   dest = Eigen::Map<DenseVector<Scalar>>(src, Size);
 }
 
 template <typename Scalar, int Size>
-void CArrayToStaticDenseVector(Scalar (&src)[Size],
-                               StaticDenseVector<Scalar, Size> &dest) {
+void ArrayToVector(Scalar (&src)[Size], StaticDenseVector<Scalar, Size>& dest) {
   dest = Eigen::Map<StaticDenseVector<Scalar, Size>>(src, Size);
 }
 
 template <typename Scalar, int Rows, int Cols>
-void CArrayToDenseMatrix(Scalar (&src)[Rows][Cols], DenseMatrix<Scalar> &dest) {
+void ArrayToMatrix(Scalar (&src)[Rows][Cols], DenseMatrix<Scalar>& dest) {
   dest.resize(Rows, Cols);
   for (int i = 0; i < Rows; ++i) {
     dest.row(i) = Eigen::Map<DenseVector<Scalar>>(src[i], Cols);
@@ -605,45 +609,43 @@ void CArrayToDenseMatrix(Scalar (&src)[Rows][Cols], DenseMatrix<Scalar> &dest) {
 }
 
 template <typename Scalar, int Rows, int Cols>
-void CArrayToStaticDenseMatrix(Scalar (&src)[Rows][Cols],
-                               StaticDenseMatrix<Scalar, Rows, Cols> &dest) {
+void ArrayToMatrix(Scalar (&src)[Rows][Cols],
+                   StaticDenseMatrix<Scalar, Rows, Cols>& dest) {
   for (int i = 0; i < Rows; ++i) {
     dest.row(i) = Eigen::Map<StaticDenseVector<Scalar, Cols>>(src[i], Cols);
   }
 }
 
-template <typename Scalar>
-void DenseVectorToCArray(const int size, DenseVector<Scalar> &src,
-                         Scalar *dest) {
-  Eigen::Map<DenseVector<Scalar>>(dest, size) = src;
-}
-
 template <typename Scalar, int Size>
-void DenseVectorToCArray(DenseVector<Scalar> &src, Scalar (&dest)[Size]) {
+void VectorToArray(DenseVector<Scalar>& src, Scalar (&dest)[Size]) {
+  MDECPP_VERIFY(src.size() >= Size,
+                "invalid copy from eigen vector to plain array");
   Eigen::Map<DenseVector<Scalar>>(dest, Size) = src;
 }
 
+// Eigen Matrix/Vector to C array or C++ STL vectors/arrays
 template <typename Scalar, int Size>
-void StaticDenseVectorToCArray(StaticDenseVector<Scalar, Size> &src,
-                               Scalar (&dest)[Size]) {
+void VectorToArray(StaticDenseVector<Scalar, Size>& src, Scalar (&dest)[Size]) {
   Eigen::Map<StaticDenseVector<Scalar, Size>>(dest, Size) = src;
 }
 
 template <typename Scalar, int Rows, int Cols>
-void DenseMatrixToCArray(DenseMatrix<Scalar> &src, Scalar (&dest)[Rows][Cols]) {
+void MatrixToArray(DenseMatrix<Scalar>& src, Scalar (&dest)[Rows][Cols]) {
+  MDECPP_VERIFY(src.rows() >= Rows && src.cols() >= Cols,
+                "invalid copy from eigen matrix to nested plain array");
   for (int i = 0; i < Rows; ++i) {
     Eigen::Map<DenseVector<Scalar>>(dest[i], Cols) = src.row(i);
   }
 }
 
 template <typename Scalar, int Rows, int Cols>
-void StaticDenseMatrixToCArray(StaticDenseMatrix<Scalar, Rows, Cols> &src,
-                               Scalar (&dest)[Rows][Cols]) {
+void MatrixToArray(StaticDenseMatrix<Scalar, Rows, Cols>& src,
+                   Scalar (&dest)[Rows][Cols]) {
   for (int i = 0; i < Rows; ++i) {
     Eigen::Map<StaticDenseVector<Scalar, Cols>>(dest[i], Cols) = src.row(i);
   }
 }
 
-}  // namespace mde
+}  // namespace mdecpp
 
-#endif  // ALGEBRA_EIGEN_H_
+#endif  // MDECPP_ALGEBRA_EIGEN_H_

@@ -1,12 +1,12 @@
 # ============================================================================
-# Copyright (C) 2025, Xiamen University, School of Mathematical Sciences.
+# Copyright (C) 2025, MdeCpp team.
 # All rights reserved. See files LICENSE for details.
 #
-# File: mde/CMakeLists.txt
+# File: MdeCpp/CMakeLists.txt
 # Author: Yi Cai
+# E-mail: yicaim@stu.xmu.edu.cn
 #
-# This file is modified from
-# https://github.com/mde/mde/blob/master/CMakeLists.txt
+# Modified from https://github.com/mfem/mfem/blob/master/CMakeLists.txt
 # ============================================================================
 
 cmake_minimum_required(VERSION 3.25.2)
@@ -35,7 +35,7 @@ if (NOT CMAKE_CXX_COMPILER)
     unset(CXX)
     unset(CXX CACHE)
   endif()
-  if (MDE_USE_MPI AND MPICXX)
+  if (MDECPP_USE_MPI AND MPICXX)
     # In parallel MPICXX takes precedence, if defined.
     set(CMAKE_CXX_COMPILER ${MPICXX})
     # Setting the variables below circumvents autodetection, see FindMPI.cmake.
@@ -47,15 +47,15 @@ endif()
 #-------------------------------------------------------------------------------
 # Project name and version
 #-------------------------------------------------------------------------------
-project(mde NONE)
-# Current version of MDE, see also `makefile`.
-#   mde_VERSION = (string)
-#   MDE_VERSION = (int)   [automatically derived from mde_VERSION]
+project(mdecpp NONE)
+# Current version of MDECPP, see also `makefile`.
+#   MDECPP_VERSION = (string)
+#   MDECPP_VERSION = (int)   [automatically derived from MDECPP_VERSION]
 set(${PROJECT_NAME}_VERSION 1.0.0)
 
 # Prohibit in-source build
 if (${PROJECT_SOURCE_DIR} STREQUAL ${PROJECT_BINARY_DIR})
-    message(FATAL_ERROR "MDE does not support in-source CMake builds at this time.")
+    message(FATAL_ERROR "MDECPP does not support in-source CMake builds at this time.")
 endif()
 
 # Enable languages.
@@ -68,13 +68,13 @@ if (MINGW)
 endif()
 
 # CMake needs to know where to find things
-set(MDE_CMAKE_PATH ${PROJECT_SOURCE_DIR}/config)
-set(CMAKE_MODULE_PATH ${MDE_CMAKE_PATH}/cmake/modules)
+set(MDECPP_CMAKE_PATH ${PROJECT_SOURCE_DIR}/config)
+set(CMAKE_MODULE_PATH ${MDECPP_CMAKE_PATH}/cmake/modules)
 
-# Load MDE CMake utilities.
-include(MdeCmakeUtilities)
+# Load MDECPP CMake utilities.
+include(MdeCppCmakeUtilities)
 
-if (MDE_USE_CUDA)
+if (MDECPP_USE_CUDA)
    # CUDAToolkit was added in CMake 3.17, so we require at least CMake 3.17 when
    # CUDA is enabled:
    if (CMAKE_VERSION VERSION_LESS 3.17.0)
@@ -102,13 +102,13 @@ if (MDE_USE_CUDA)
      # backup try to detect if this is clang or nvcc
      if(CMAKE_CUDA_COMPILER MATCHES "nvcc$")
        # nvcc
-       set(MDE_CUDA_COMPILER_IS_NVCC ON)
+       set(MDECPP_CUDA_COMPILER_IS_NVCC ON)
        set(CUDA_FLAGS "${CUDA_FLAGS} --expt-extended-lambda --expt-relaxed-constexpr")
      endif()
    else()
      if (CMAKE_CUDA_COMPILER_ID STREQUAL "NVIDIA")
        # nvcc
-       set(MDE_CUDA_COMPILER_IS_NVCC ON)
+       set(MDECPP_CUDA_COMPILER_IS_NVCC ON)
        set(CUDA_FLAGS "${CUDA_FLAGS} --expt-extended-lambda --expt-relaxed-constexpr")
      endif()
    endif()
@@ -122,12 +122,12 @@ if (MDE_USE_CUDA)
    set(CUSPARSE_FOUND TRUE)
    set(CUBLAS_FOUND TRUE)
    # Initialize CUSPARSE_LIBRARIES and CUBLAS_LIBRARIES:
-   mde_culib_set_libraries(CUSPARSE cusparse)
-   mde_culib_set_libraries(CUBLAS cublas)
+   mdecpp_culib_set_libraries(CUSPARSE cusparse)
+   mdecpp_culib_set_libraries(CUBLAS cublas)
 endif()
 
 string(TOUPPER "${PROJECT_NAME}" PROJECT_NAME_UC)
-mde_version_to_int(${${PROJECT_NAME}_VERSION} ${PROJECT_NAME_UC}_VERSION)
+mdecpp_version_to_int(${${PROJECT_NAME}_VERSION} ${PROJECT_NAME_UC}_VERSION)
 set(${PROJECT_NAME_UC}_VERSION_STRING ${${PROJECT_NAME}_VERSION})
 if (EXISTS ${PROJECT_SOURCE_DIR}/.git)
    execute_process(
@@ -144,18 +144,18 @@ endif()
 # Process configuration options
 #-------------------------------------------------------------------------------
 
-# MDE_PRECISION -> MDE_USE_SINGLE, MDE_USE_DOUBLE
-if (MDE_PRECISION MATCHES "^(double|Double|DOUBLE)$")
-  set(MDE_USE_SINGLE OFF)
-  set(MDE_USE_DOUBLE ON)
-elseif (MDE_PRECISION MATCHES "^(single|Single|SINGLE)$")
-  set(MDE_USE_SINGLE ON)
-  set(MDE_USE_DOUBLE OFF)
+# MDECPP_PRECISION -> MDECPP_USE_SINGLE, MDECPP_USE_DOUBLE
+if (MDECPP_PRECISION MATCHES "^(double|Double|DOUBLE)$")
+  set(MDECPP_USE_SINGLE OFF)
+  set(MDECPP_USE_DOUBLE ON)
+elseif (MDECPP_PRECISION MATCHES "^(single|Single|SINGLE)$")
+  set(MDECPP_USE_SINGLE ON)
+  set(MDECPP_USE_DOUBLE OFF)
 else()
   message(FATAL_ERROR " *** Invalid floating-point precision: "
-    "MDE_PRECISION = ${MDE_PRECISION}")
+    "MDECPP_PRECISION = ${MDECPP_PRECISION}")
 endif()
-message(STATUS "Floating-point precision: MDE_PRECISION = ${MDE_PRECISION}")
+message(STATUS "Floating-point precision: MDECPP_PRECISION = ${MDECPP_PRECISION}")
 
 # Debugging mode
 if (CMAKE_BUILD_TYPE MATCHES "Debug|debug|DEBUG")
@@ -180,7 +180,7 @@ if (WIN32 AND BUILD_SHARED_LIBS)
 endif()
 
 # OpenMP
-if (MDE_USE_OPENMP)
+if (MDECPP_USE_OPENMP)
   find_package(OpenMP REQUIRED)
   set(OPENMP_LIBRARIES ${OpenMP_CXX_LIBRARIES})
   if(APPLE)
@@ -194,12 +194,12 @@ if (MDE_USE_OPENMP)
 endif()
 
 # Eigen
-if (MDE_USE_EIGEN)
+if (MDECPP_USE_EIGEN)
   find_package(Eigen REQUIRED)
 endif()
 
 # MKL
-if (MDE_USE_MKL)
+if (MDECPP_USE_MKL)
   set(BLA_DEFINITIONS)
   if ("$ENV{MKLROOT}" STREQUAL "")
       message(FATAL_ERROR "MKLROOT is not set. Please source the Intel MKL mklvars.sh file.")
@@ -233,19 +233,19 @@ if (MDE_USE_MKL)
 endif()
 
 # GoogleTest
-if (MDE_USE_GTEST)
+if (MDECPP_USE_GTEST)
   find_package(GTest REQUIRED)
 endif()
 
 # List all possible libraries in order of dependencies.
-set(MDE_TPLS OPENMP EIGEN MKL GTEST)
+set(MDECPP_TPLS OPENMP EIGEN MKL GTEST)
 
 # Add all *_FOUND libraries in the variable TPL_LIBRARIES.
 set(TPL_LIBRARIES "")
 set(TPL_INCLUDE_DIRS "")
-foreach(TPL IN LISTS MDE_TPLS)
+foreach(TPL IN LISTS MDECPP_TPLS)
   if (${TPL}_FOUND)
-    message(STATUS "MDE: using package ${TPL}")
+    message(STATUS "MDECPP: using package ${TPL}")
     list(APPEND TPL_LIBRARIES ${${TPL}_LIBRARIES})
     list(APPEND TPL_INCLUDE_DIRS ${${TPL}_INCLUDE_DIRS})
   endif()
@@ -256,84 +256,84 @@ list(REVERSE TPL_LIBRARIES)
 list(REMOVE_DUPLICATES TPL_INCLUDE_DIRS)
 # message(STATUS "TPL_INCLUDE_DIRS = ${TPL_INCLUDE_DIRS}")
 
-message(STATUS "MDE shared library: BUILD_SHARED_LIBS = ${BUILD_SHARED_LIBS}")
-message(STATUS "MDE build type: CMAKE_BUILD_TYPE = ${CMAKE_BUILD_TYPE}")
-message(STATUS "MDE version: v${MDE_VERSION_STRING}")
-message(STATUS "MDE git string: ${MDE_GIT_STRING}")
+message(STATUS "MDECPP shared library: BUILD_SHARED_LIBS = ${BUILD_SHARED_LIBS}")
+message(STATUS "MDECPP build type: CMAKE_BUILD_TYPE = ${CMAKE_BUILD_TYPE}")
+message(STATUS "MDECPP version: v${MDECPP_VERSION_STRING}")
+message(STATUS "MDECPP git string: ${MDECPP_GIT_STRING}")
 
 #-------------------------------------------------------------------------------
-# Define and configure the MDE library
+# Define and configure the MDECPP library
 #-------------------------------------------------------------------------------
 
 # Headers and sources
 set(SOURCES "")
 set(HEADERS "")
-set(MDE_SOURCE_DIRS core algebra geometry approx physics)
+set(MDECPP_SOURCE_DIRS generic algebra random)
 
-foreach(DIR IN LISTS MDE_SOURCE_DIRS)
+foreach(DIR IN LISTS MDECPP_SOURCE_DIRS)
   add_subdirectory(${DIR})
 endforeach()
 
-if (MDE_USE_CUDA)
+if (MDECPP_USE_CUDA)
   set_source_files_properties(${SOURCES} PROPERTIES LANGUAGE CUDA)
 endif()
 
 add_subdirectory(config)
-set(MASTER_HEADERS ${PROJECT_SOURCE_DIR}/mde.h)
+set(MASTER_HEADERS ${PROJECT_SOURCE_DIR}/mdecpp.h)
 
 set(_lib_path "${CMAKE_INSTALL_PREFIX}/lib")
 set(CMAKE_INSTALL_RPATH_USE_LINK_PATH ON CACHE BOOL "")
 set(CMAKE_INSTALL_RPATH "${_lib_path}" CACHE PATH "")
 set(CMAKE_INSTALL_NAME_DIR "${_lib_path}" CACHE PATH "")
 
-set(MDE_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR} CACHE PATH
-    "The MDE source directory" FORCE)
-set(MDE_INSTALL_DIR ${CMAKE_INSTALL_PREFIX} CACHE PATH
-    "The MDE install directory" FORCE)
+set(MDECPP_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR} CACHE PATH
+    "The MDECPP source directory" FORCE)
+set(MDECPP_INSTALL_DIR ${CMAKE_INSTALL_PREFIX} CACHE PATH
+    "The MDECPP install directory" FORCE)
 
 # Declaring the library
-mde_add_library(mde ${SOURCES} ${HEADERS} ${MASTER_HEADERS})
+mdecpp_add_library(mdecpp ${SOURCES} ${HEADERS} ${MASTER_HEADERS})
 # message(STATUS "TPL_LIBRARIES = ${TPL_LIBRARIES}")
-target_link_libraries(mde PUBLIC ${TPL_LIBRARIES})
+target_link_libraries(mdecpp PUBLIC ${TPL_LIBRARIES})
 if (MINGW)
-  target_link_libraries(mde PRIVATE ws2_32)
+  target_link_libraries(mdecpp PRIVATE ws2_32)
 endif()
 if (MSVC)
-  target_compile_options(mde PUBLIC "/wd4819")
+  target_compile_options(mdecpp PUBLIC "/wd4819")
 endif()
 message(STATUS "TPL_INCLUDE_DIRS = ${TPL_INCLUDE_DIRS}")
-target_include_directories(mde
+target_include_directories(mdecpp
   PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
     # The INSTALL_INTERFACE is handled below
     ${TPL_INCLUDE_DIRS})
 
-set_target_properties(mde PROPERTIES VERSION "${mde_VERSION}")
-set_target_properties(mde PROPERTIES SOVERSION "${mde_VERSION}")
+set_target_properties(mdecpp PROPERTIES VERSION "${MDECPP_VERSION}")
+set_target_properties(mdecpp PROPERTIES SOVERSION "${MDECPP_VERSION}")
 
-# If building out-of-source, define MDE_CONFIG_FILE to point to the config file
+# If building out-of-source, define MDECPP_CONFIG_FILE to point to the config file
 # inside the build directory.
 if (NOT ("${PROJECT_SOURCE_DIR}" STREQUAL "${PROJECT_BINARY_DIR}"))
-  target_compile_definitions(mde PRIVATE
-    "MDE_CONFIG_FILE=\"${PROJECT_BINARY_DIR}/config/_config.h\"")
+  target_compile_definitions(mdecpp PRIVATE
+    "MDECPP_CONFIG_FILE=\"${PROJECT_BINARY_DIR}/config/_config.h\"")
 endif()
 
 # Generate configuration file in the build directory: config/_config.h.
-set(MDE_SHARED_BUILD ${BUILD_SHARED_LIBS})
+set(MDECPP_SHARED_BUILD ${BUILD_SHARED_LIBS})
 configure_file(
   "${PROJECT_SOURCE_DIR}/config/cmake/config.h.in"
   "${PROJECT_BINARY_DIR}/config/_config.h")
 
-# Create substitute mde.h in the build directory,
+# Create substitute mdecpp.h in the build directory,
 # if it is different from the source directory.
 if (NOT ("${PROJECT_SOURCE_DIR}" STREQUAL "${PROJECT_BINARY_DIR}"))
-  foreach(Header mde.h)
+  foreach(Header mdecpp.h)
     message(STATUS
       "Writing substitute header --> \"${Header}\"")
     file(WRITE "${PROJECT_BINARY_DIR}/${Header}.tmp"
 "// Auto-generated file.
-#define MDE_CONFIG_FILE \"${PROJECT_BINARY_DIR}/config/_config.h\"
+#define MDECPP_CONFIG_FILE \"${PROJECT_BINARY_DIR}/config/_config.h\"
 #include \"${PROJECT_SOURCE_DIR}/${Header}\"
 ")
 
@@ -348,7 +348,7 @@ if (NOT ("${PROJECT_SOURCE_DIR}" STREQUAL "${PROJECT_BINARY_DIR}"))
     # This version will be installed in the top include directory:
     file(WRITE "${PROJECT_BINARY_DIR}/InstallHeaders/${Header}.tmp"
 "// Auto-generated file.
-#include \"mde/${Header}\"
+#include \"mdecpp/${Header}\"
 ")
 
     execute_process(COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -362,37 +362,37 @@ if (NOT ("${PROJECT_SOURCE_DIR}" STREQUAL "${PROJECT_BINARY_DIR}"))
   endforeach()
 endif()
 
-set(MDE_CUSTOM_TARGET_PREFIX CACHE STRING "")
+set(MDECPP_CUSTOM_TARGET_PREFIX CACHE STRING "")
 
 #-------------------------------------------------------------------------------
 # Examples, miniapps and unit tests
 #-------------------------------------------------------------------------------
 
 # Enable testing if required
-if (MDE_USE_TESTING)
+if (MDECPP_USE_TESTING)
   enable_testing()
-  set(MDE_ALL_TESTS_TARGET_NAME tests)
-  add_mde_target(${MDE_ALL_TESTS_TARGET_NAME} OFF)
+  set(MDECPP_ALL_TESTS_TARGET_NAME tests)
+  add_mdecpp_target(${MDECPP_ALL_TESTS_TARGET_NAME} ON)
   add_subdirectory(tests EXCLUDE_FROM_ALL)
 endif()
 
 # Define a target that all examples and miniapps will depend on.
-set(MDE_EXEC_PREREQUISITES_TARGET_NAME exec_prerequisites)
-add_custom_target(${MDE_EXEC_PREREQUISITES_TARGET_NAME})
+set(MDECPP_EXEC_PREREQUISITES_TARGET_NAME exec_prerequisites)
+add_custom_target(${MDECPP_EXEC_PREREQUISITES_TARGET_NAME})
 
 # Create a target for all examples and, optionally, enable it.
-set(MDE_ALL_EXAMPLES_TARGET_NAME examples)
-add_mde_target(${MDE_ALL_EXAMPLES_TARGET_NAME} ${MDE_USE_EXAMPLES})
-if (MDE_USE_EXAMPLES)
+set(MDECPP_ALL_EXAMPLES_TARGET_NAME examples)
+add_mdecpp_target(${MDECPP_ALL_EXAMPLES_TARGET_NAME} ${MDECPP_USE_EXAMPLES})
+if (MDECPP_USE_EXAMPLES)
   add_subdirectory(examples) #install examples if enabled
 else()
   add_subdirectory(examples EXCLUDE_FROM_ALL)
 endif()
 
 # Create a target for all miniapps and, optionally, enable it.
-set(MDE_ALL_MINIAPPS_TARGET_NAME miniapps)
-add_mde_target(${MDE_ALL_MINIAPPS_TARGET_NAME} ${MDE_USE_MINIAPPS})
-if (MDE_USE_MINIAPPS)
+set(MDECPP_ALL_MINIAPPS_TARGET_NAME miniapps)
+add_mdecpp_target(${MDECPP_ALL_MINIAPPS_TARGET_NAME} ${MDECPP_USE_MINIAPPS})
+if (MDECPP_USE_MINIAPPS)
   add_subdirectory(miniapps) #install miniapps if enabled
 else()
   add_subdirectory(miniapps EXCLUDE_FROM_ALL)
@@ -401,9 +401,9 @@ endif()
 # Target to build all executables, i.e. everything.
 add_custom_target(exec)
 add_dependencies(exec
-  ${MDE_ALL_TESTS_TARGET_NAME}
-  ${MDE_ALL_EXAMPLES_TARGET_NAME}
-  ${MDE_ALL_MINIAPPS_TARGET_NAME})
+  ${MDECPP_ALL_TESTS_TARGET_NAME}
+  ${MDECPP_ALL_EXAMPLES_TARGET_NAME}
+  ${MDECPP_ALL_MINIAPPS_TARGET_NAME})
 # Here, we want to "add_dependencies(test exec)". However, dependencies for
 # 'test' (and other built-in targets) can not be added with add_dependencies():
 #  - https://gitlab.kitware.com/cmake/cmake/issues/8438
@@ -425,11 +425,11 @@ set(INSTALL_BIN_DIR bin
   CACHE PATH "Relative path for installing the binaries.")
 set(INSTALL_LIB_DIR lib
   CACHE PATH "Relative path for installing the library.")
-# other options: "share/mde/cmake", "lib/mde/cmake"
-set(INSTALL_CMAKE_DIR lib/cmake/mde
+# other options: "share/mdecpp/cmake", "lib/mdecpp/cmake"
+set(INSTALL_CMAKE_DIR lib/cmake/mdecpp
   CACHE PATH "Relative path for installing cmake config files.")
 
-target_include_directories(mde BEFORE
+target_include_directories(mdecpp BEFORE
   PUBLIC
     $<INSTALL_INTERFACE:${INSTALL_INCLUDE_DIR}>)
 
@@ -446,15 +446,15 @@ install(TARGETS ${PROJECT_NAME}
   ARCHIVE DESTINATION ${INSTALL_LIB_DIR})
 
 # Install the master headers
-foreach(Header mde.h)
+foreach(Header mdecpp.h)
   install(FILES ${PROJECT_BINARY_DIR}/InstallHeaders/${Header}
     DESTINATION ${INSTALL_INCLUDE_DIR})
 endforeach()
-install(FILES ${MASTER_HEADERS} DESTINATION ${INSTALL_INCLUDE_DIR}/mde)
+install(FILES ${MASTER_HEADERS} DESTINATION ${INSTALL_INCLUDE_DIR}/mdecpp)
 
 # Install the headers; currently, the miniapps headers are excluded
-install(DIRECTORY ${MDE_SOURCE_DIRS}
-  DESTINATION ${INSTALL_INCLUDE_DIR}/mde
+install(DIRECTORY ${MDECPP_SOURCE_DIRS}
+  DESTINATION ${INSTALL_INCLUDE_DIR}/mdecpp
   FILES_MATCHING PATTERN "*.h")
 
 # Install ${HEADERS}
@@ -468,14 +468,14 @@ install(DIRECTORY ${MDE_SOURCE_DIRS}
 # Install the configuration header files
 install(FILES ${PROJECT_BINARY_DIR}/config/_config.h
   ${PROJECT_SOURCE_DIR}/config/config.h
-  DESTINATION ${INSTALL_INCLUDE_DIR}/mde/config)
+  DESTINATION ${INSTALL_INCLUDE_DIR}/mdecpp/config)
 
 # Package the whole thing up nicely
 include(CMakePackageConfigHelpers)
 
 # Add all targets to the build-tree export set
 export(TARGETS ${PROJECT_NAME}
-  FILE "${PROJECT_BINARY_DIR}/MDETargets.cmake")
+  FILE "${PROJECT_BINARY_DIR}/MDECPPTargets.cmake")
 
 # Export the package for use from the build-tree (this registers the build-tree
 # with the CMake user package registry.)
@@ -485,29 +485,29 @@ export(PACKAGE ${PROJECT_NAME})
 # This is the build-tree version
 set(INCLUDE_INSTALL_DIRS ${PROJECT_BINARY_DIR} ${TPL_INCLUDE_DIRS})
 set(LIB_INSTALL_DIR ${PROJECT_BINARY_DIR})
-configure_package_config_file(config/cmake/MdeConfig.cmake.in
-  ${CMAKE_CURRENT_BINARY_DIR}/MdeConfig.cmake
+configure_package_config_file(config/cmake/MdeCppConfig.cmake.in
+  ${CMAKE_CURRENT_BINARY_DIR}/MdeCppConfig.cmake
   INSTALL_DESTINATION ${CMAKE_CURRENT_BINARY_DIR}
   PATH_VARS INCLUDE_INSTALL_DIRS LIB_INSTALL_DIR)
 
 # This is the version that will be installed
 set(INCLUDE_INSTALL_DIRS ${INSTALL_INCLUDE_DIR}  ${TPL_INCLUDE_DIRS})
 set(LIB_INSTALL_DIR ${INSTALL_LIB_DIR})
-configure_package_config_file(config/cmake/MdeConfig.cmake.in
-  ${CMAKE_CURRENT_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/MdeConfig.cmake
+configure_package_config_file(config/cmake/MdeCppConfig.cmake.in
+  ${CMAKE_CURRENT_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/MdeCppConfig.cmake
   INSTALL_DESTINATION ${INSTALL_CMAKE_DIR}
   PATH_VARS INCLUDE_INSTALL_DIRS LIB_INSTALL_DIR)
 
 # Write the version file (same for build and install tree)
 write_basic_package_version_file(
-  ${CMAKE_CURRENT_BINARY_DIR}/MdeConfigVersion.cmake
+  ${CMAKE_CURRENT_BINARY_DIR}/MdeCppConfigVersion.cmake
   VERSION ${${PROJECT_NAME}_VERSION}
   COMPATIBILITY SameMajorVersion )
 
 # Install the config files
 install(FILES
-  ${CMAKE_CURRENT_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/MdeConfig.cmake
-  ${CMAKE_CURRENT_BINARY_DIR}/MdeConfigVersion.cmake
+  ${CMAKE_CURRENT_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/MdeCppConfig.cmake
+  ${CMAKE_CURRENT_BINARY_DIR}/MdeCppConfigVersion.cmake
   DESTINATION ${INSTALL_CMAKE_DIR})
 
 # Install the export set for use with the install-tree
@@ -518,4 +518,4 @@ install(EXPORT ${PROJECT_NAME_UC}Targets
 # Create 'config.mk' from 'config.mk.in' for the build and install locations and
 # define install rules for 'config.mk' and 'test.mk'
 #-------------------------------------------------------------------------------
-mde_export_mk_files()
+mdecpp_export_mk_files()

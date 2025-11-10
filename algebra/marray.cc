@@ -8,7 +8,7 @@
 
 #include "algebra/marray.h"
 
-namespace mde {
+namespace mdecpp {
 
 template <typename T, typename ShapeType, typename LayoutPolicy>
 void MArray<T, ShapeType, LayoutPolicy>::PrintImpl(std::ostream& os, int axis,
@@ -25,7 +25,7 @@ void MArray<T, ShapeType, LayoutPolicy>::PrintImpl(std::ostream& os, int axis,
         os << "...";
         i = ellipsis_end - 1;
       } else {
-        MdePrint(os, memory_[offset + i]);
+        MdeCppPrint(os, memory_[offset + i]);
         if (i < size - 1) os << ", ";
       }
     }
@@ -88,7 +88,7 @@ void MArray<T, ShapeType, LayoutPolicy>::Load(std::istream& in, int fmt) {
   if (fmt == 0) {
     int rank;
     in >> rank;
-    MDE_ASSERT(rank == Rank(), "rank mismatch");
+    MDECPP_ASSERT(rank == Rank(), "rank mismatch");
 
     if constexpr (ShapeType::DynamicRank() > 0) {
       int extents[Rank()];
@@ -112,24 +112,24 @@ void MArray<T, ShapeType, LayoutPolicy>::Load(std::istream& in, int fmt) {
 }
 
 // Explicit template instantiations for common types
-#define MDE_MAKE_DYNAMIC_MARRAY_INSTANTIATIONS(Type, Suffix) \
+#define MDECPP_MAKE_DYNAMIC_MARRAY_INSTANTIATIONS(Type, Suffix) \
   template class MArray<Type, Shape<kDynamicExtent>>;        \
   template class MArray<Type, Shape<kDynamicExtent, kDynamicExtent>>;
 
-#define MDE_MAKE_STATIC_MARRAY_INSTANTIATIONS(Type, Suffix, Size) \
+#define MDECPP_MAKE_STATIC_MARRAY_INSTANTIATIONS(Type, Suffix, Size) \
   template class MArray<Type, Shape<Size>>;                       \
   template class MArray<Type, Shape<Size, Size>>;
 
 // Generate instantiations of dynamic-size arrays
-MDE_MAKE_DYNAMIC_MARRAY_INSTANTIATIONS(int, i)
-MDE_MAKE_DYNAMIC_MARRAY_INSTANTIATIONS(real_t, r)
+MDECPP_MAKE_DYNAMIC_MARRAY_INSTANTIATIONS(int, i)
+MDECPP_MAKE_DYNAMIC_MARRAY_INSTANTIATIONS(real_t, r)
 
 // Generate instantiations of static-size arrays
-MDE_MAKE_STATIC_MARRAY_INSTANTIATIONS(int, i, 1)
-MDE_MAKE_STATIC_MARRAY_INSTANTIATIONS(int, i, 2)
-MDE_MAKE_STATIC_MARRAY_INSTANTIATIONS(int, i, 3)
-MDE_MAKE_STATIC_MARRAY_INSTANTIATIONS(real_t, r, 1)
-MDE_MAKE_STATIC_MARRAY_INSTANTIATIONS(real_t, r, 2)
-MDE_MAKE_STATIC_MARRAY_INSTANTIATIONS(real_t, r, 3)
+MDECPP_MAKE_STATIC_MARRAY_INSTANTIATIONS(int, i, 1)
+MDECPP_MAKE_STATIC_MARRAY_INSTANTIATIONS(int, i, 2)
+MDECPP_MAKE_STATIC_MARRAY_INSTANTIATIONS(int, i, 3)
+MDECPP_MAKE_STATIC_MARRAY_INSTANTIATIONS(real_t, r, 1)
+MDECPP_MAKE_STATIC_MARRAY_INSTANTIATIONS(real_t, r, 2)
+MDECPP_MAKE_STATIC_MARRAY_INSTANTIATIONS(real_t, r, 3)
 
-}  // namespace mde
+}  // namespace mdecpp

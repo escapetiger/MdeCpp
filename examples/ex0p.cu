@@ -1,23 +1,15 @@
-// ============================================================================
-// Copyright (C) 2025, Xiamen University, School of Mathematical Sciences.
-// All rights reserved. See files LICENSE for details.
-//
-// File: examples/ex0.cc
-// Author: Yi Cai
-// ============================================================================
-
 #include <iostream>
 
-#include "mde.h"
+#include "mdecpp.h"
 
-int main(int argc, char const *argv[]) {
-  // 1. Set the MDE device
-  mde::Device device("cpu");  // Try "cpu", "omp", "cuda"
+int main(int argc, char const* argv[]) {
+  // 1. Set the MDECPP device
+  mdecpp::Device device("cpu");  // Try "cpu", "omp", "cuda"
   device.Print();
 
-  // 2. Create an mde::Array of doubles
+  // 2. Create an mdecpp::Array of doubles
   const int N = 10;
-  mde::UArray<double> data(N);
+  mdecpp::UArray<double> data(N);
 
   // 3. Initialize the array on the host
   for (int i = 0; i < N; i++) {
@@ -27,12 +19,12 @@ int main(int argc, char const *argv[]) {
   data.Print();
 
   // Access device memory for writing
-  double *d_ptr = data.ReadWrite(true);
-  mde::Forall(N, [=] MDE_HOST_DEVICE(int i) { d_ptr[i] *= 2.0; });
+  double* d_ptr = data.ReadWrite(true);
+  mdecpp::Forall(N, [=] MDECPP_HOST_DEVICE(int i) { d_ptr[i] *= 2.0; });
   data.GetMemory().PrintFlags();
 
   // Access host data (implicitly synchronizes)
-  const double *h_ptr = data.Read(false);  // host pointer, now synchronized
+  const double* h_ptr = data.Read(false);  // host pointer, now synchronized
   data.GetMemory().PrintFlags();
   data.Print();
   return 0;

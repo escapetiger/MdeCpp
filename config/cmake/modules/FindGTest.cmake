@@ -1,10 +1,12 @@
 # ============================================================================
-# Copyright (C) 2025, Xiamen University, School of Mathematical Sciences. 
+# Copyright (C) 2025, MdeCpp team.
 # All rights reserved. See files LICENSE for details.
-# 
+#
 # File: modules/FindGTest.cmake
 # Author: Yi Cai
+# E-mail: yicaim@stu.xmu.edu.cn
 # ============================================================================
+
 
 # Main directories and suffixes to search for GTest
 set(GTest_DIR_VAR "GTEST_ROOT")  # Environment variable, typically GTEST_ROOT
@@ -14,14 +16,14 @@ set(GTest_LibSuffixes "lib" "lib64")
 # gtest header
 set(GTest_Header "gtest/gtest.h")
 
-# Define the core gtest library to locate
+# Define the generic gtest library to locate
 set(GTest_Lib "gtest")
 
 # Documentation strings for the library
 set(GTest_LibDoc "GoogleTest library")
 
-include(MdeCmakeUtilities)
-mde_find_package(
+include(MdeCppCmakeUtilities)
+mdecpp_find_package(
     "GTest"                 # Package name
     "GTEST"                 # Prefix
     "${GTest_DIR_VAR}"      # Include directory
