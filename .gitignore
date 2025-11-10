@@ -1,2 +1,29 @@
-build/
-dev/
+# ------------------------------------------------------------------------------
+# Ignore files that are generated from the repository sources by either building
+# the code or running it.
+#
+# Also ignore OS-specific files like .DS_Store on Mac
+# ------------------------------------------------------------------------------
+
+# VsCode settings
+/.vscode/
+
+# Typical build directory
+/build/
+
+# Development directory
+/dev/
+
+# config
+config/user.cmake
+
+# docs
+docs/std.md
+
+# examples
+
+# miniapps
+miniapps/vpfp/vpfp1d
+
+# Claude
+CLAUDE.md
