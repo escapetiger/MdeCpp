@@ -6,8 +6,9 @@ MdeCpp is a comprehensive C++ library for solving differential equations. Its go
 
 The project is under development.
 
-- 10/11/2025: Design project layout, add unit tests on CPU.
-- 11/11/2025: Design project layout, add unit tests on GPU.
+- 09/11/2025: Design project layout.
+- 10/11/2025: Add unit tests on CPU.
+- 11/11/2025: Add unit tests on GPU.
 
 ## Team
 
@@ -17,5 +18,5 @@ Liang PAN
 
 ## References
 
-[1] [MFEM](https://github.com/mfem/mfem): a modular parallel C++ library for finite element methods.
-[2] [RSM](https://github.com/Nadrin/rsm.git>): a header-only random libarary.
+- [MFEM](https://github.com/mfem/mfem): a modular parallel C++ library for finite element methods.
+- [RSM](https://github.com/Nadrin/rsm.git>): a header-only random libarary.
