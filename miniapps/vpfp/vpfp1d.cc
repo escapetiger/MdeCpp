@@ -22,12 +22,12 @@ int main(int argc, char const* argv[]) {
   int n_steps;
   double n_units, tfreq;
   OptionParser parser;
-  parser.Add<Variable<std::string>>("F", "config_file", "Configuration file path",
+  parser.AddOption<Variable<std::string>>("F", "config_file", "Configuration file path",
                      "config.ini", &config_file);
-  parser.Add<Variable<int>>("tc", "testcase", "Test case number", 0, &testcase);
-  parser.Add<Variable<int>>("nt", "n_steps", "Number of steps per unit", 1, &n_steps);
-  parser.Add<Variable<double>>("nb", "n_units", "Number of time units", 1.0, &n_units);
-  parser.Add<Variable<double>>("tfreq", "tfreq", "Frequency of diagnostic", 0.25, &tfreq);
+  parser.AddOption<Variable<int>>("tc", "testcase", "Test case number", 0, &testcase);
+  parser.AddOption<Variable<int>>("nt", "n_steps", "Number of steps per unit", 1, &n_steps);
+  parser.AddOption<Variable<double>>("nb", "n_units", "Number of time units", 1.0, &n_units);
+  parser.AddOption<Variable<double>>("tfreq", "tfreq", "Frequency of diagnostic", 0.25, &tfreq);
   try {
     parser.Parse(argc, argv);
   } catch (const std::exception& e) {

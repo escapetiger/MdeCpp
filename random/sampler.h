@@ -316,9 +316,9 @@ class StratifiedSampler : public RandomSampler<T, UniformGenerator<T>> {
                              const UArray<int>& strata, bool jitter = false)
       : Base(generator),
         strata_(strata),
-        delta_(strata.Size()),
+        delta_(strata.GetSize()),
         jitter_(jitter) {
-    for (int i = 0; i < strata.Size(); ++i) {
+    for (int i = 0; i < strata.GetSize(); ++i) {
       delta_[i] = 1. / static_cast<T>(strata_[i]);
     }
   }
@@ -336,11 +336,11 @@ class StratifiedSampler : public RandomSampler<T, UniformGenerator<T>> {
                   "strata size and sample number mismatched");
 
     IndexIterator<> it(strata_);
-    for (it.Reset(); !it.Exhausted(); ++it) {
-      int i = it.Count();
+    for (it.Reset(); !it.IsExhausted(); ++it) {
+      int i = it.GetCount();
       T p = (jitter_) ? this->generator_->Next() : 0.5;
       for (int j = 0; j < n; ++j) {
-        buffer[i * n + j] = Variate<T>((it.Index()[j] + p) * delta_[j]);
+        buffer[i * n + j] = Variate<T>((it.GetIndex()[j] + p) * delta_[j]);
       }
       std::random_shuffle(&buffer[i * n], &buffer[(i + 1) * n]);
     }
@@ -350,11 +350,11 @@ class StratifiedSampler : public RandomSampler<T, UniformGenerator<T>> {
     MDECPP_VERIFY(m == TotalStrata(n),
                   "strata size and sample number mismatched");
     IndexIterator<> it(strata_);
-    for (it.Reset(); !it.Exhausted(); ++it) {
-      int i = it.Count();
+    for (it.Reset(); !it.IsExhausted(); ++it) {
+      int i = it.GetCount();
       T p = (jitter_) ? this->generator_->Next() : 0.5;
       for (int j = 0; j < n; ++j) {
-        buffer[i][j] = Variate<T>((it.Index()[j] + p) * delta_[j]);
+        buffer[i][j] = Variate<T>((it.GetIndex()[j] + p) * delta_[j]);
       }
       std::random_shuffle(&buffer[i], &buffer[i] + n);
     }

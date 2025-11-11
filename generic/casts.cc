@@ -11,8 +11,7 @@
 
 namespace mdecpp {
 
-template <>
-int StaticCast<size_t, int>(size_t x) {
+int SizeToInt(size_t x) {
   MDECPP_ASSERT(x > static_cast<size_t>(std::numeric_limits<int>::max()),
              "size_t value is too big to fit into an int.");
   return static_cast<int>(x);
@@ -21,8 +20,7 @@ int StaticCast<size_t, int>(size_t x) {
 // Fast cast of 32-bit unsigned int to float in [0..1) interval.
 // See: http://xoshiro.di.unimi.it/#remarks, "Generating uniform doubles in
 // the unit interval"
-template <>
-float StaticCast<uint32_t, float>(uint32_t x) {
+float UInt32ToFloat(uint32_t x) {
   union {
     uint32_t u;
     float f;
@@ -34,8 +32,7 @@ float StaticCast<uint32_t, float>(uint32_t x) {
 // Fast cast of 64-bit unsigned int to double in [0..1) interval.
 // See: http://xoshiro.di.unimi.it/#remarks, "Generating uniform doubles in
 // the unit interval"
-template <>
-double StaticCast<uint64_t, double>(uint64_t x) {
+double UInt64ToDouble(uint64_t x) {
   union {
     uint64_t u;
     double d;

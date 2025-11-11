@@ -19,7 +19,7 @@ void UArray<T>::Print(std::ostream& os, int width) const {
   os << '[';
   for (int i = 0; i < size_; i++) {
     PPrint(os, data_[i]);
-    if (i != Size() - 1) os << ", ";
+    if (i != GetSize() - 1) os << ", ";
   }
   os << ']' << '\n';
 }

@@ -8,13 +8,12 @@
 # ============================================================================
 
 list(APPEND ALL_EXE_SRCS 
+    ex0.cc
 )
 if (MDECPP_USE_CUDA)
-list(APPEND ALL_EXE_SRCS 
-    ex0p.cu
-    ex1p.cu
-    ex2p.cu
-)
+    list(APPEND ALL_EXE_SRCS 
+        ex0p.cu
+    )
 endif()
 
 # Include the source directory where mdecpp.h is.

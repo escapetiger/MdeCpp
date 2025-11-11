@@ -4,7 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-MdeCppCpp is a performance-oriented scientific C++ library for multilinear algebra and computational geometry, designed with a strictly layered architecture. The library supports CPU and CUDA backends with optional dependencies on Eigen, MKL, OpenMP, and MPI.
+MdeCpp is a performance-oriented scientific C++ library for solving differential equations, designed with a strictly layered architecture. The library supports CPU and CUDA backends with optional dependencies on Eigen, MKL, OpenMP, and CGAL. Its goal is to enable high-performance, scalable, multiscale physical simulation research on a wide variety of devices.
+
+**Inspiration**: Based on MFEM (modular parallel C++ library for finite element methods).
 
 ## Build System
 
@@ -30,36 +32,68 @@ Key CMake options (set via `-D` flags or in `config/user.cmake`):
 
 ### Building
 
-Out-of-source builds are required:
+Out-of-source builds are required. The project includes a root-level Makefile with convenient shortcuts:
 
 ```bash
-# Configure and build
+# Quick build (recommended)
+make all              # Configure and compile
+make compile          # Build library only
+
+# Build specific components
+make examples         # Build all examples
+make miniapps         # Build all miniapps
+make tests            # Build all tests
+
+# Or use CMake directly
 mkdir -p build && cd build
 cmake ..
 make -j$(nproc)
 
-# Build specific targets
+# Build specific targets with CMake
+cd build
 make mdecpp           # Build the library only
-make examples      # Build all examples
-make miniapps      # Build all miniapps
-make tests         # Build all tests
-make exec          # Build everything (tests + examples + miniapps)
+make examples         # Build all examples
+make miniapps         # Build all miniapps
+make tests            # Build all tests
+```
+
+**Clean commands**:
+
+```bash
+make clean            # Clean build artifacts
+make destroy          # Remove entire build/ directory
 ```
 
 ### Testing
 
+The project uses GoogleTest for unit testing with separate executables for CPU and GPU tests.
+
 ```bash
-# Run all tests
+# Build and run all tests (using Makefile shortcut)
+make tests            # Build tests
+make unit_tests       # Run tests with ctest
+
+# Or manually
 cd build
-ctest
+ctest                 # Run all tests
+ctest --output-on-failure  # Show output only for failures
 
-# Run specific test
-ctest -R unit_tests -V
+# Run specific test by name
+ctest -R unit_tests -V        # Verbose output
+ctest -R gpu_unit_tests -V    # GPU tests only
 
-# Build and run tests
-make tests
-ctest
+# Run tests directly
+./build/tests/unit_tests              # CPU tests
+./build/tests/gpu_unit_tests          # GPU tests (if CUDA enabled)
 ```
+
+**Test organization**:
+
+- `/tests/generic/`: Tests for foundation layer components
+  - `unit_test_*.cc`: CPU test files
+  - `gpu_unit_test_*.cc`: GPU-specific test files
+- Tests are organized by component (carray, uarray, marray, optparser, etc.)
+- Each test file uses GoogleTest macros (`TEST()`, `EXPECT_EQ()`, etc.)
 
 ### Installing
 
@@ -75,43 +109,61 @@ The codebase follows a **strictly layered architecture** where each layer depend
 
 | Layer | Purpose | Directory |
 |-------|---------|-----------|
-| **0 (Foundation)** | Core utilities: memory management, error handling, device abstraction, timers, option parsing | `generic/` |
-| **1 (Algebra)** | Multilinear algebra: multi-dimensional arrays (MArray), array views (MSpan), Eigen integration | `algebra/` |
+| **0 (Foundation)** | Core utilities: memory management, error handling, device abstraction, timers, option parsing, multi-dimensional arrays | `generic/` |
+| **1 (Algebra)** | Multilinear algebra operations, Eigen integration, linear solvers | `algebra/` |
 | **2 (Geometry)** | Computational geometry toolkits (in development) | `geometry/` |
 | **3 (Approximation)** | Function approximation toolkits (in development) | `approx/` |
 | **4 (Physics)** | High-level physical simulators (in development) | `physics/` |
 
-The `dev/` directory contains experimental/work-in-progress modules (fem, integrate, mesh, random, etc.) not yet integrated into the main library.
+**Important architectural rules**:
+
+- Each layer may **only include headers** from itself or lower layers
+- Higher layers cannot be included in lower layers (prevents circular dependencies)
+- The `dev/` directory contains experimental/work-in-progress modules not yet integrated into the main library
 
 ### Core Components
 
-**Memory Management (`generic/memory.h`)**: Unified memory abstraction supporting host and device (CUDA) memory with automatic synchronization. The `Memory<T>` class handles allocation, deallocation, and data movement between host and device.
+**Memory Management (`generic/memory.h`)**: Unified memory abstraction supporting host and device (CUDA) memory with automatic synchronization. The `Memory<T>` class handles allocation, deallocation, and data movement between host and device. Supports multiple memory types: Host, Host32/64 (aligned), Managed (unified), and Device (GPU).
 
-**Multi-dimensional Arrays (`algebra/marray.h`, `algebra/mspan.h`)**:
+**Multi-dimensional Arrays (`generic/marray.h`, `generic/mspan.h`)**:
 
 - `MArray`: Owning container for multi-dimensional data with compile-time or runtime shape
 - `MSpan`: Non-owning view with layout policies (LayoutLeft for column-major, LayoutRight for row-major)
 - Both support heterogeneous computing (CPU/GPU) and integrate with the Memory layer
+- Common type aliases: `VectorNr` (1D), `MatrixNr` (2D), `Vector3r` (3D static), `Matrix3r` (3x3 static)
 
-**Device Abstraction (`generic/device.h`, `generic/cuda.h`)**: Abstracts CPU/CUDA execution with unified device configuration and kernel launch interfaces.
+**Device Abstraction (`generic/device.h`, `generic/cuda.h`)**: Abstracts CPU/CUDA execution with unified device configuration and kernel launch interfaces. Supports device types: cpu, omp, cuda.
 
-**Error Handling (`generic/error.h`)**: MDECPP_ASSERT macro for runtime checks in debug builds, MDECPP_VERIFY for release builds.
+**Error Handling (`generic/error.h`)**:
+
+- `MDECPP_ASSERT`: Runtime checks in debug builds only
+- `MDECPP_VERIFY`: Runtime checks in both debug and release builds
+
+**Other Utilities**:
+
+- `CArray` (`generic/carray.h`): C-style array wrapper
+- `UArray` (`generic/uarray.h`): Utility array with memory management
+- `Forall` (`generic/forall.h`): Parallel loop abstraction
+- `OptParser` (`generic/optparser.h`): Command-line option parsing
+- `Timer` (`generic/timer.h`): Performance timing
 
 ## Coding Standards
 
-This project strictly follows the [Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html) with specific modifications documented in `doc/std.md`:
+This project strictly follows the [Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html) with specific modifications documented in `docs/std.md`:
 
 ### Naming Conventions
 
-- **Files**: snake_case (e.g., `my_header.h`, `my_source.cc`)
-- **Types/Classes**: PascalCase (e.g., `MyClassName`)
-- **Functions (actions)**: PascalCase (e.g., `ComputeValue()`)
-- **Functions (accessors/mutators)**: snake_case (e.g., `value()`, `set_value()`)
-- **Variables**: snake_case (e.g., `my_variable`)
-- **Constants**: PascalCase with `k` prefix (e.g., `kMyConstant`)
-- **Class data members**: snake_case with `_` suffix (e.g., `my_member_`)
-- **Struct data members**: snake_case without suffix (e.g., `my_member`)
-- **Macros**: UPPER_CASE (e.g., `MY_MACRO`)
+| Object | Style | Example |
+|--------|-------|---------|
+| **Files** | snake_case | `my_header.h`, `my_source.cc` |
+| **Types/Classes** | PascalCase | `MyClassName` |
+| **Functions (actions)** | PascalCase | `ComputeValue()` |
+| **Functions (accessors/mutators)** | snake_case | `value()`, `set_value()` |
+| **Variables** | snake_case | `my_variable` |
+| **Constants** | PascalCase with `k` prefix | `kMyConstant` |
+| **Class data members** | snake_case with `_` suffix | `my_member_` |
+| **Struct data members** | snake_case without suffix | `my_member` |
+| **Macros** | UPPER_CASE | `MY_MACRO` |
 
 ### Header Hygiene
 
@@ -126,7 +178,15 @@ This project strictly follows the [Google C++ Style Guide](https://google.github
 - **C++ Standard**: C++20 required
 - **Integer types**: Use `int` by default; `size_t` only when necessary for STL compatibility
 - **Floating-point**: Use `real_t` (configured via `MDECPP_PRECISION` as float or double)
+  - Use `_r` suffix for literals: `3.14_r` for portable real literals
 - **Assertions**: Use `MDECPP_ASSERT` for debug-only checks, `MDECPP_VERIFY` for release checks
+
+### Documentation
+
+- Use Doxygen-style comments for all public APIs
+- Multi-line: `/** ... */`
+- Single-line: `///`
+- Every public class, function, and constant must have a Doxygen block
 
 ## Code Linting
 
@@ -173,6 +233,40 @@ When `MDECPP_USE_CUDA` is enabled:
 - **MKL**: Requires sourcing Intel's `mklvars.sh` before building; provides BLAS/LAPACK and optionally Eigen-MKL-Pardiso integration
 - **OpenMP**: Enabled via `MDECPP_USE_OPENMP` for parallel CPU execution
 
+## Git Workflow
+
+The root Makefile includes convenient git shortcuts for common operations:
+
+```bash
+# Quick save: add, commit, and push
+make git-save MSG="your commit message"
+make save MSG="your commit message"      # Alias for git-save
+
+# Status and information
+make git-status       # Show repository status
+make git-log          # Show commit history (last 10)
+make git-diff         # Show diff of changes
+make git-info         # Show branch and remote info
+
+# Common operations
+make git-add          # Stage all changes
+make git-commit MSG="message"   # Commit with message
+make git-ac MSG="message"       # Add and commit
+make git-push         # Push to remote
+make git-pull         # Pull from remote
+
+# Branch management
+make git-branch-create BRANCH=name
+make git-branch-switch BRANCH=name
+
+# User configuration
+make git-whoami       # Show current git user config
+make git-login NAME="Your Name" EMAIL="you@example.com"
+
+# See all git shortcuts
+make git-help
+```
+
 ## File Structure Notes
 
 - `mdecpp.h`: Master header that includes all public APIs
@@ -180,4 +274,5 @@ When `MDECPP_USE_CUDA` is enabled:
 - `build/`: Out-of-source build directory (not tracked in git)
 - `examples/`: Example programs demonstrating library usage
 - `tests/`: Unit tests using GoogleTest (when `MDECPP_USE_GTEST` is enabled)
-- `miniapps/`: Mini-applications for specific use cases
+- `miniapps/`: Mini-applications for specific use cases (e.g., `vpfp/` for Vlasov-Poisson-Fokker-Planck)
+- `dev/`: Experimental modules not yet integrated (fem, integrate, mesh, random, etc.)

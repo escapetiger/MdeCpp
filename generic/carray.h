@@ -412,6 +412,29 @@ void Print(std::ostream& os, const CArray<T, Sizes...>& a) {
   details::CArrayManager<T, N, Sizes...>::Print(os, a);
 }
 
+// Generate templates for vector and matrix
+template <typename T, int N = kDynamicExtent>
+struct CVectorTraits {
+  static_assert(N >= 0 || N == kDynamicExtent, "N must be >= 0 or kDynamic (-1).");
+  using type = std::conditional_t<(N >= 0), CArray<T, 1, N>, CPointer<T, 1>>;
+};
+
+template <typename T, int M = kDynamicExtent, int N = kDynamicExtent>
+struct CMatrixTraits {
+  static_assert((M >= 0 || M == kDynamicExtent) && (N >= 0 || N == kDynamicExtent),
+                "Extents must be >= 0 or kDynamic (-1).");
+  // If both static => CArray; otherwise fallback to pointer representation
+  using type = std::conditional_t<(M >= 0 && N >= 0), CArray<T, 2, M, N>,
+                                  CPointer<T, 2>>;
+};
+
+// Public aliases
+template <typename T, int N = kDynamicExtent>
+using CVector = typename CVectorTraits<T, N>::type;
+
+template <typename T, int M = kDynamicExtent, int N = kDynamicExtent>
+using CMatrix = typename CMatrixTraits<T, M, N>::type;
+
 }  // namespace mdecpp
 
 #endif  // MDECPP_CARRAY_H_

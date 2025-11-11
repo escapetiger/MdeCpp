@@ -19,10 +19,10 @@
 #include "generic/forall.h"
 #include "generic/carray.h"
 #include "generic/uarray.h"
+#include "generic/mspan.h"
+#include "generic/marray.h"
 
 #include "algebra/lup.h"
-// #include "algebra/mspan.h"
-// #include "algebra/marray.h"
 
 #ifdef MDECPP_USE_EIGEN
 #include "algebra/eigen.h"

@@ -44,6 +44,7 @@
 #include <cmath>
 #include <limits>
 #include "generic/error.h"
+#include "generic/casts.h"
 
 namespace mdecpp {
 

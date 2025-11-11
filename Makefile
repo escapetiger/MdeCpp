@@ -10,16 +10,37 @@
 # directories
 ROOT_DIR = $(PWD)
 
-all: build
+all: build compile 
 
-.PHONY: build
 build:
 	@cmake -S . -B build
+
+.PHONY: compile
+compile: build
 	@cmake --build build -j
 
-.PHONY: test
-test:
-	@ctest --test-dir build --output-on-failure
+.PHONY: examples
+examples: 
+	@cmake --build build --target examples -j
+
+.PHONY: miniapps
+miniapps: 
+	@cmake --build build --target miniapps -j
+
+.PHONY: tests
+tests: 
+	@cmake --build build --target tests -j
+
+.PHONY: unit-test_all
+unit-test_all: unit-test-generic unit-test-algebra
+
+.PHONY: unit-test-generic
+unit-test-generic:
+	@ctest --test-dir build -R generic.* --output-on-failure
+
+.PHONY: unit-test-algebra
+unit-test-algebra:
+	@ctest --test-dir build -R algebra.* --output-on-failure
 
 .PHONY: clean
 clean:

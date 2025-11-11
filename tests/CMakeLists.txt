@@ -9,71 +9,54 @@
 
 project(mdecpp_unit_tests NONE)
 
+# Include the source directory for the unit tests
+include_directories(BEFORE ${CMAKE_CURRENT_SOURCE_DIR})
+
 set(TESTS_ROOT "${CMAKE_CURRENT_LIST_DIR}")
 
-# Find recursively (relative paths to TESTS_ROOT)
-file(GLOB_RECURSE _FOUND_UNIT_TESTS
-     RELATIVE "${TESTS_ROOT}"
-     "${TESTS_ROOT}/**/unit_test_*.cc")
+# =============================================================================
+# Build Tests
+# =============================================================================
 
-# Merge with any pre-declared manual list from your original file
-set(UNIT_TESTSSRCOURCES ${UNIT_TESTSSRCOURCES} ${_FOUND_UNIT_TESTS})
-list(REMOVE_DUPLICATES UNIT_TESTSSRCOURCES)
+# =============================================================================
+# CPU Tests (C++)
+# =============================================================================
 
-set(TOP_DIRS)
-foreach(SRC ${UNIT_TESTSSRCOURCES})
-  # Extract top-level folder name of the relative path
-  string(REGEX MATCH "^[^/\\]+" TOP "${SRC}")
-  if(NOT TOP)
-    # File is directly under tests/ (no subfolder); group name "root"
-    set(TOP "root")
-  endif()
+# Group CPU test files by top-level directory
+mdecpp_group_files_by_dir("${TESTS_ROOT}" "unit_test_*.cc" CPU_TEST_DIRS CPU_TEST_SOURCES)
 
-  # Collect unique groups
-  list(FIND TOP_DIRS "${TOP}" IDX)
-  if(IDX EQUAL -1)
-    list(APPEND TOP_DIRS "${TOP}")
-  endif()
+# Build one CPU test executable per directory group
+foreach(DIR ${CPU_TEST_DIRS})
+  string(MAKE_C_IDENTIFIER "${DIR}" DIR_ID)
 
-  # Make a safe identifier for the variable name
-  string(MAKE_C_IDENTIFIER "${TOP}" TOP_ID)
-  set(SOURCES_${TOP_ID} ${SOURCES_${TOP_ID}} "${SRC}")
+  add_mdecpp_unit_test(
+    "unit_test_${DIR}"                  # Target name
+    "unit_test_main.cc"                 # CPU main file
+    "${CPU_TEST_SOURCES_${DIR_ID}}"     # CPU test source files
+    "${DIR}."                           # CTest prefix
+    ${MDECPP_USE_CUDA}                  # Use CUDA if enabled
+    "${TESTS_ROOT}"                     # Tests root directory
+  )
 endforeach()
 
-foreach(TOP ${TOP_DIRS})
-  string(MAKE_C_IDENTIFIER "${TOP}" TOP_ID)
-  set(TEST_TARGET "unit_test_${TOP}")
+# =============================================================================
+# GPU Tests (CUDA)
+# =============================================================================
+if(MDECPP_USE_CUDA)
+  # Group GPU-specific test files by top-level directory
+  mdecpp_group_files_by_dir("${TESTS_ROOT}" "gpu_unit_test_*.cc" GPU_TEST_DIRS GPU_TEST_SOURCES)
 
-  # Prefix collected sources with absolute paths
-  set(GROUP_SOURCES)
-  foreach(S ${SOURCES_${TOP_ID}})
-    list(APPEND GROUP_SOURCES "${TESTS_ROOT}/${S}")
-  endforeach()
-  message("${GROUP_SOURCES}")
+  # Build one GPU test executable per directory group
+  foreach(DIR ${GPU_TEST_DIRS})
+    string(MAKE_C_IDENTIFIER "${DIR}" DIR_ID)
 
-  # Build the executable with main + test file
-  mdecpp_add_executable(${TEST_TARGET} unit_test_main.cc ${GROUP_SOURCES})
-
-  # Link GoogleTest using old-style variables set by custom FindGTest.cmake
-  if (GTEST_FOUND)
-    target_link_libraries(${TEST_TARGET} mdecpp ${GTEST_LIBRARIES})
-    target_include_directories(${TEST_TARGET} PRIVATE ${GTEST_INCLUDE_DIRS})
-  else()
-    target_link_libraries(${TEST_TARGET} mdecpp)
-    message(WARNING "GoogleTest not found for ${TEST_TARGET}. Configure with -DMDECPP_USE_GTEST=ON and set GTEST_ROOT if needed.")
-  endif()
-
-  # Add to the all tests target
-  add_dependencies(${MDECPP_ALL_TESTS_TARGET_NAME} ${TEST_TARGET})
-
-  if(GTEST_FOUND)
-    include(GoogleTest)
-    gtest_discover_tests(${TEST_TARGET}
-      DISCOVERY_MODE PRE_TEST
-      TEST_PREFIX "${TOP}."
+    add_mdecpp_unit_test(
+      "gpu_unit_test_${DIR}"              # Target name
+      "gpu_unit_test_main.cc"             # GPU main file
+      "${GPU_TEST_SOURCES_${DIR_ID}}"     # GPU test source files
+      "${DIR}.gpu."                       # CTest prefix
+      ${MDECPP_USE_CUDA}                  # Use CUDA if enabled
+      "${TESTS_ROOT}"                     # Tests root directory
     )
-  else()
-    # Fallback: run the binary as a single test
-    add_test(NAME "${TOP}" COMMAND ${TEST_TARGET})
-  endif()
-endforeach()
+  endforeach()
+endif()

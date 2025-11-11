@@ -12,8 +12,9 @@ list(APPEND SRCS
     # marray.cc
 )
 
-list(APPEND HDRS 
+list(APPEND HDRS
     lup.h
+    ops.h
     # mspan.h
     # marray.h
 )

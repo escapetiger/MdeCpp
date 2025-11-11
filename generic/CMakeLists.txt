@@ -7,7 +7,7 @@
 # E-mail: yicaim@stu.xmu.edu.cn
 # ============================================================================
 
-list(APPEND SRCS 
+list(APPEND SRCS
     globals.cc
     error.cc
     casts.cc
@@ -17,11 +17,12 @@ list(APPEND SRCS
     memory.cc
     device.cc
     uarray.cc
+    marray.cc
 )
 
-list(APPEND HDRS 
+list(APPEND HDRS
     globals.h
-    error.h 
+    error.h
     casts.h
     optparser.h
     timer.h
@@ -31,6 +32,8 @@ list(APPEND HDRS
     forall.h
     uarray.h
     carray.h
+    mspan.h
+    marray.h
 )
 
 convert_filenames_to_full_paths(SRCS)

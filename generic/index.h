@@ -22,27 +22,22 @@
 
 namespace mdecpp {
 
-/********************************************************************************
- * @brief Multi-dimensional index iterator.
- *
- * In C-style, indices generated with 2-extent (2, 3) are
- *
- *   (0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2)
- *
- * In F-style, indices generated with 2-extent (2, 3) are
- *
- *   (0, 0), (1, 0), (0, 1), (1, 1), (0, 2), (1, 2)
- *
- *******************************************************************************/
-template <char Style = 'C'>
+/// @brief Multi-dimensional index iterator
+/// @tparam Style = {'C', 'F'}
+/// @note Storage order:
+///   - In C-style, indices generated with shape (2, 3) are
+///     (0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2)
+///   - In F-style, indices generated with shape (2, 3) are
+///     (0, 0), (1, 0), (0, 1), (1, 1), (0, 2), (1, 2)
+template <char Style = 'F'>
 class IndexIterator {
  public:
   // Construct with UArray shape
   explicit IndexIterator(const UArray<int>& shape)
       : count_(0),
-        index_(shape.Size()),
-        shape_(shape.Size()),
-        n_dims_(shape.Size()) {
+        index_(shape.GetSize()),
+        shape_(shape.GetSize()),
+        n_dims_(shape.GetSize()) {
     Reset();
     SetShape(shape);
   }
@@ -70,7 +65,7 @@ class IndexIterator {
   }
 
   void SetShape(const UArray<int>& extent) {
-    MDECPP_VERIFY(n_dims_ == extent.Size(), "index n_dims dismatch");
+    MDECPP_VERIFY(n_dims_ == extent.GetSize(), "index n_dims dismatch");
     for (int i = 0; i < n_dims_; i++) {
       shape_[i] = extent[i];
     }
@@ -85,21 +80,21 @@ class IndexIterator {
     limit_ = Pow<int>(shape, n_dims);
   }
 
-  int Count() const noexcept { return count_; }
+  int GetCount() const noexcept { return count_; }
 
-  int Limit() const noexcept { return limit_; }
+  int GetLimit() const noexcept { return limit_; }
 
-  bool Exhausted() const noexcept { return (count_ >= limit_); }
+  bool IsExhausted() const noexcept { return (count_ >= limit_); }
 
-  int* Index() noexcept { return index_.GetData(); }
+  UArray<int>& GetIndex() noexcept { return index_; }
 
-  const int* Index() const noexcept { return index_.GetData(); }
+  const UArray<int>& GetIndex() const noexcept { return index_; }
 
-  int* extent() noexcept { return shape_.GetData(); }
+  UArray<int>& GetShape() noexcept { return shape_; }
 
-  const int* extent() const noexcept { return shape_.GetData(); }
+  const UArray<int>& GetShape() const noexcept { return shape_; }
 
-  int n_dims() const noexcept { return n_dims_; }
+  int GetNDims() const noexcept { return n_dims_; }
 
   // Pre-increment operator (++it)
   IndexIterator& operator++() {
@@ -172,6 +167,84 @@ class IndexIterator {
       ++count_;
     }
   }
+};
+
+/// @brief n-index <-> 1-index
+///
+/// @tparam Style = {'C', 'F'}
+///
+/// @note Denote multi-index as (i_0, i_1 , ... , i_{n-1}) with
+/// n-bound (b_0, b_1, ... , b_{n-1}).
+///   - 2D C-style: j = i_0*b_1+i_1
+///   - 2D F-style: j = i_0+i_1*b_0
+///   - 3D C-style: j = (b_2*i_0+i_1)*b_1+i_2 = i_0*b_2*b_1+i_1*b_2+i_2
+///   - 3D F-style: j = i_0+b_0*(i_1+b_1*i_2) = i_0+i_1*b_0+i_2*(b_1*b_0)
+///   - nD C-style:
+///        j = ((i_0*b_{n-1}+i_1)*b_{n-2}+i_2)...+i_{n-2})*b_{n-2}+i_{n-1}
+///          = i_0*b_{n-1}*...*b_1+i_1*b_{n-2}*...*b_1+...+i_{n-1}
+///          = i_0*l_0+i_1*l_1+...+i_{n-1}*l_{n-1}
+///   - nD F-style:
+///        j = i_0+b_0*(i_1+b_1*(i_2+...(i_{n-2}+b_{n-1}*i_{n-1})))
+///          = i_0+i_1*b_0+...+i_{n-1}*b_0*...*b_{n-1}
+///          = i_0*l_0+i_1*l_1+...+i_{n-1}*l_{n-1}
+template <char Style = 'F'>
+class IndexMap {
+ public:
+  explicit IndexMap(const UArray<int>& shape)
+      : shape_(shape), stride_(shape.GetSize()) {
+    const int N = shape.GetSize();
+    if constexpr (Style == 'C') {
+      stride_[N - 1] = 1;
+      for (int i = N - 2; i >= 0; --i) {
+        stride_[i] = shape[i + 1] * stride_[i + 1];
+      }
+    } else if constexpr (Style == 'F') {
+      stride_[0] = 1;
+      for (int i = 1; i < N; ++i) {
+        stride_[i] = shape[i - 1] * stride_[i - 1];
+      }
+    }
+  }
+
+  int MultiToLinear(const UArray<int>& m) const {
+    const int N = shape_.GetSize();
+    int result = 0;
+    for (int i = 0; i < N; ++i) {
+      result += m[i] * stride_[i];
+    }
+    return result;
+  }
+
+  UArray<int> LinearToMulti(int l) const {
+    const int N = shape_.GetSize();
+    UArray<int> m(N);
+    int tmp = l;
+    if constexpr (Style == 'C') {
+      for (int i = N - 1; i >= 0; --i) {
+        m[i] = tmp % shape_[i];
+        tmp /= shape_[i];
+      }
+    } else if constexpr (Style == 'F') {
+      for (int i = 0; i < N; ++i) {
+        m[i] = tmp % shape_[i];
+        tmp /= shape_[i];
+      }
+    }
+  }
+
+  int GetNDims() const { return shape_.GetSize(); }
+
+  UArray<int>& GetShape() { return shape_; }
+
+  const UArray<int>& GetShape() const { return shape_; }
+
+  UArray<int>& GetStride() { return stride_; }
+
+  const UArray<int>& GetStride() const { return stride_; }
+
+ private:
+  UArray<int> shape_;
+  UArray<int> stride_;
 };
 
 }  // namespace mdecpp

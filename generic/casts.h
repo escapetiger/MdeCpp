@@ -22,69 +22,51 @@ namespace mdecpp {
 // ----------------------------------------------------------------------
 // Static casts
 // ----------------------------------------------------------------------
-template <typename From, typename To>
-To StaticCast(From x) {
-  return static_cast<To>(x);
+template <typename T>
+inline std::string ToString(T x) {
+  return static_cast<std::string>(x);
 }
 
-// non-inline specializations
 template <>
-int StaticCast<size_t, int>(size_t);
-template <>
-float StaticCast<uint32_t, float>(uint32_t);
-template <>
-double StaticCast<uint64_t, double>(uint64_t);
-
-// inline specializations
-template <>
-inline std::string StaticCast<bool, std::string>(bool x) {
+inline std::string ToString<bool>(bool x) {
   return (x ? "true" : "false");
 }
 
-template <>
-inline std::string StaticCast<int, std::string>(int x) {
-  return std::to_string(x);
+template <typename T>
+inline T FromString(std::string s) {
+  return static_cast<T>(s);
 }
 
 template <>
-inline std::string StaticCast<float, std::string>(float x) {
-  return std::to_string(x);
-}
-
-template <>
-inline std::string StaticCast<double, std::string>(double x) {
-  return std::to_string(x);
-}
-
-template <>
-inline std::string StaticCast<long double, std::string>(long double x) {
-  return std::to_string(x);
-}
-
-template <>
-inline int StaticCast<std::string, int>(std::string s) {
+inline int FromString<int>(std::string s) {
   return std::stoi(s);
 }
 
 template <>
-inline float StaticCast<std::string, float>(std::string s) {
+inline float FromString<float>(std::string s) {
   return std::stof(s);
 }
 
 template <>
-inline double StaticCast<std::string, double>(std::string s) {
+inline double FromString<double>(std::string s) {
   return std::stod(s);
 }
 
 template <>
-inline long double StaticCast<std::string, long double>(std::string s) {
+inline long double FromString<long double>(std::string s) {
   return std::stold(s);
 }
 
 template <>
-inline bool StaticCast<std::string, bool>(std::string s) {
+inline bool FromString<bool>(std::string s) {
   return !s.empty();
 }
+
+int SizeToInt(size_t);
+
+float UInt32ToFloat(uint32_t);
+
+double UInt64ToDouble(uint64_t);
 
 // ----------------------------------------------------------------------
 // Dynamic casts

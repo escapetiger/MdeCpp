@@ -86,7 +86,7 @@ void Warning(const char* msg = NULL);
     msg_stream << std::setprecision(16);                       \
     msg_stream << std::setiosflags(std::ios_base::scientific); \
     msg_stream << msg << MDECPP_LOCATION;                      \
-    mdecpp::fn(msg_stream.str().c_str());                         \
+    mdecpp::fn(msg_stream.str().c_str());                      \
   }
 
 // Outputs lots of useful information and aborts.

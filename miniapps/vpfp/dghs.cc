@@ -13,22 +13,22 @@
 DGHS::DGHS(std::string config_file, OptionParser& parser) {
   double lambda;
 
-  parser.Add<Variable<int>>("nx", "nx", "Number of grid points in x", 32, &nx_);
-  parser.Add<Variable<double>>("xmin", "xmin", "Minimum value of x", -6.0,
+  parser.AddOption<Variable<int>>("nx", "nx", "Number of grid points in x", 32, &nx_);
+  parser.AddOption<Variable<double>>("xmin", "xmin", "Minimum value of x", -6.0,
                                &xmin_);
-  parser.Add<Variable<double>>("xmax", "xmax", "Maximum value of x", 6.0,
+  parser.AddOption<Variable<double>>("xmax", "xmax", "Maximum value of x", 6.0,
                                &xmax_);
-  parser.Add<Variable<int>>("nv", "nv", "Number of grid points in v", 64, &nv_);
-  parser.Add<Variable<double>>("vmin", "vmin", "Minimum value of v", -6.0,
+  parser.AddOption<Variable<int>>("nv", "nv", "Number of grid points in v", 64, &nv_);
+  parser.AddOption<Variable<double>>("vmin", "vmin", "Minimum value of v", -6.0,
                                &vmin_);
-  parser.Add<Variable<double>>("vmax", "vmax", "Maximum value of v", 6.0,
+  parser.AddOption<Variable<double>>("vmax", "vmax", "Maximum value of v", 6.0,
                                &vmax_);
-  parser.Add<Variable<int>>("nH", "nH", "Number of Hermite modes", 8, &nH_);
-  parser.Add<Variable<int>>("mp", "mp", "Polynomial degree", 2, &mp_);
-  parser.Add<Variable<double>>("tau0", "tau0", "Relaxation time", 1.0, &tau0_);
-  parser.Add<Variable<double>>("lambda", "lambda", "Quasi-neutrality parameter",
+  parser.AddOption<Variable<int>>("nH", "nH", "Number of Hermite modes", 8, &nH_);
+  parser.AddOption<Variable<int>>("mp", "mp", "Polynomial degree", 2, &mp_);
+  parser.AddOption<Variable<double>>("tau0", "tau0", "Relaxation time", 1.0, &tau0_);
+  parser.AddOption<Variable<double>>("lambda", "lambda", "Quasi-neutrality parameter",
                                1.0, &lambda);
-  parser.Add<Variable<double>>(
+  parser.AddOption<Variable<double>>(
       "delta0", "delta0", "Amplitude of density perturbation", 0.01, &delta0_);
 
   try {

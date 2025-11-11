@@ -18,7 +18,7 @@ void MdeCppCudaError(cudaError_t err, const char* expr, const char* func,
   mdecpp::merr << "\n\nCUDA error: (" << expr << ") failed with error:\n --> "
             << cudaGetErrorString(err) << "\n ... in function: " << func
             << "\n ... in file: " << file << ':' << line << '\n';
-  MdeCppError();
+  mdecpp::Error();
 }
 #endif
 
@@ -111,6 +111,26 @@ int CuGetDeviceCount() {
   MDECPP_GPU_CHECK(cudaGetDeviceCount(&num_gpus));
 #endif
   return num_gpus;
+}
+
+bool CuIsDevicePointer(const void* ptr) {
+#ifdef MDECPP_USE_CUDA
+  if (ptr == nullptr) return false;
+
+  cudaPointerAttributes attr;
+  cudaError_t err = cudaPointerGetAttributes(&attr, ptr);
+
+  // If the query fails, assume it's a host pointer
+  if (err != cudaSuccess) {
+    cudaGetLastError();  // Clear the error
+    return false;
+  }
+
+  // Check if the pointer is a device pointer
+  return (attr.type == cudaMemoryTypeDevice);
+#else
+  return false;
+#endif
 }
 
 }  // namespace mdecpp

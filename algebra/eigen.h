@@ -35,7 +35,7 @@ namespace Eigen {
 
 // https://stackoverflow.com/a/25389481/11927397
 template <class Matrix>
-void WriteDenseMatrix(std::string_view filename, const Matrix& matrix) {
+void WriteDenseMatrix(std::string filename, const Matrix& matrix) {
   std::ofstream out(filename,
                     std::ios::out | std::ios::binary | std::ios::trunc);
   if (out.is_open()) {
@@ -53,7 +53,7 @@ void WriteDenseMatrix(std::string_view filename, const Matrix& matrix) {
 }
 
 template <class Matrix>
-void ReadDenseMatrix(std::string_view filename, Matrix& matrix) {
+void ReadDenseMatrix(std::string filename, Matrix& matrix) {
   std::ifstream in(filename, std::ios::in | std::ios::binary);
   if (in.is_open()) {
     typename Matrix::Index rows = 0, cols = 0;
@@ -72,7 +72,7 @@ void ReadDenseMatrix(std::string_view filename, Matrix& matrix) {
 
 // https://scicomp.stackexchange.com/a/21438
 template <class SparseMatrix>
-void WriteSparseMatrix(std::string_view filename, const SparseMatrix& matrix) {
+void WriteSparseMatrix(std::string filename, const SparseMatrix& matrix) {
   assert(matrix.isCompressed() == true);
 
   std::ofstream out(filename,
@@ -114,7 +114,7 @@ void WriteSparseMatrix(std::string_view filename, const SparseMatrix& matrix) {
 }
 
 template <class SparseMatrix>
-void ReadSparseMatrix(std::string_view filename, SparseMatrix& matrix) {
+void ReadSparseMatrix(std::string filename, SparseMatrix& matrix) {
   // Bug: When the number of nonzero is 1,
   //      and it locates at the right bottom corner of the matrix, this routine
   //      fails!!!

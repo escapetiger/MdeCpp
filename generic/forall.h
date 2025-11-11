@@ -106,7 +106,8 @@ void OmpWrap(const int N, HBody &&h_body) {
 }
 
 // CUDA backend
-#ifdef MDECPP_USE_CUDA
+// Only define CUDA kernels when compiling with nvcc
+#if defined(MDECPP_USE_CUDA) && defined(__CUDACC__)
 
 template <typename Body>
 __global__ static void CuKernel1d(const int N, Body body) {
@@ -198,7 +199,7 @@ struct CuWrap<3> {
   }
 };
 
-#endif  // MDECPP_USE_CUDA
+#endif  // defined(MDECPP_USE_CUDA) && defined(__CUDACC__)
 
 // The forall kernel body wrapper
 template <const int Dim, typename DLambda, typename HLambda>
@@ -214,7 +215,7 @@ inline void ForallWrap(const bool use_dev, const int N, DLambda &&d_body,
     goto backend_cpu;
   }
 
-#ifdef MDECPP_USE_CUDA
+#if defined(MDECPP_USE_CUDA) && defined(__CUDACC__)
   if (Device::Allows(Backend::kCuda)) {
     return CuWrap<Dim>::run(N, d_body, X, Y, Z, G);
   }

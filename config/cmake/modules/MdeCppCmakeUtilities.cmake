@@ -1007,3 +1007,105 @@ function(mdecpp_export_mk_files)
     DESTINATION ${CMAKE_INSTALL_PREFIX}/share/mdecpp/ RENAME config.mk)
 
 endfunction()
+
+# =============================================================================
+# Unit Testing Utilities
+# =============================================================================
+
+# Generic function to find files matching a pattern and group them by top-level directory
+# Arguments:
+#   SEARCH_ROOT - root directory to search from
+#   PATTERN - glob pattern to match files (e.g., "unit_test_*.cc", "*.cpp")
+#   OUT_DIRS - output variable name for list of top-level directories found
+#   OUT_PREFIX - variable prefix for grouped files (creates ${OUT_PREFIX}_${dir} for each directory)
+#
+# Example:
+#   mdecpp_group_files_by_dir("${CMAKE_SOURCE_DIR}/tests" "unit_test_*.cc" DIRS SOURCES)
+#   # Creates: DIRS = list of directories, SOURCES_generic, SOURCES_algebra, etc.
+function(mdecpp_group_files_by_dir SEARCH_ROOT PATTERN OUT_DIRS OUT_PREFIX)
+  # Find files recursively
+  file(GLOB_RECURSE FOUND_FILES
+       RELATIVE "${SEARCH_ROOT}"
+       "${SEARCH_ROOT}/*/${PATTERN}")
+
+  # Group by top-level directory
+  set(DIR_LIST)
+  foreach(FILE_PATH ${FOUND_FILES})
+    # Extract top-level directory name
+    string(REGEX MATCH "^[^/\\]+" DIR_NAME "${FILE_PATH}")
+    if(NOT DIR_NAME)
+      set(DIR_NAME "root")
+    endif()
+
+    # Collect unique directories
+    list(FIND DIR_LIST "${DIR_NAME}" IDX)
+    if(IDX EQUAL -1)
+      list(APPEND DIR_LIST "${DIR_NAME}")
+    endif()
+
+    # Make safe variable identifier and append file to group (locally first)
+    string(MAKE_C_IDENTIFIER "${DIR_NAME}" DIR_ID)
+    list(APPEND ${OUT_PREFIX}_${DIR_ID} "${FILE_PATH}")
+  endforeach()
+
+  # Return the list of directories
+  set(${OUT_DIRS} ${DIR_LIST} PARENT_SCOPE)
+
+  # Export all grouped files to parent scope
+  foreach(DIR_NAME ${DIR_LIST})
+    string(MAKE_C_IDENTIFIER "${DIR_NAME}" DIR_ID)
+    set(${OUT_PREFIX}_${DIR_ID} ${${OUT_PREFIX}_${DIR_ID}} PARENT_SCOPE)
+  endforeach()
+endfunction()
+
+# Function to add a unit test target
+# Arguments:
+#   TARGET_NAME - name of the test executable
+#   MAIN_FILE - main file (e.g., "unit_test_main.cc" or "gpu_unit_test_main.cc")
+#   SOURCES - list of test source files for this target
+#   TEST_PREFIX - prefix for test names (e.g., "generic." or "generic.gpu.")
+#   USE_CUDA - whether to compile with CUDA (ON/OFF)
+#   TESTS_ROOT - root directory of tests (e.g., "${CMAKE_SOURCE_DIR}/tests")
+#
+# Example:
+#   add_mdecpp_unit_test("unit_test_generic" "unit_test_main.cc" 
+#                        "${TEST_SOURCES}" "generic." OFF "${CMAKE_SOURCE_DIR}/tests")
+function(add_mdecpp_unit_test TARGET_NAME MAIN_FILE SOURCES TEST_PREFIX USE_CUDA TESTS_ROOT)
+  # Convert relative paths to absolute
+  set(ABS_SOURCES)
+  foreach(S ${SOURCES})
+    list(APPEND ABS_SOURCES "${TESTS_ROOT}/${S}")
+  endforeach()
+
+  # Mark sources as CUDA if needed
+  if(USE_CUDA)
+    set_source_files_properties(${MAIN_FILE} ${ABS_SOURCES} PROPERTIES LANGUAGE CUDA)
+  endif()
+
+  # Build the executable
+  mdecpp_add_executable(${TARGET_NAME} ${MAIN_FILE} ${ABS_SOURCES})
+
+  # Link GoogleTest
+  if(GTEST_FOUND)
+    target_link_libraries(${TARGET_NAME} mdecpp ${GTEST_LIBRARIES})
+    target_include_directories(${TARGET_NAME} PRIVATE ${GTEST_INCLUDE_DIRS})
+  else()
+    target_link_libraries(${TARGET_NAME} mdecpp)
+    message(WARNING "GoogleTest not found for ${TARGET_NAME}. Configure with -DMDECPP_USE_GTEST=ON and set GTEST_ROOT if needed.")
+  endif()
+
+  # Add to all tests target
+  add_dependencies(${MDECPP_ALL_TESTS_TARGET_NAME} ${TARGET_NAME})
+
+  # Register tests with CTest
+  if(GTEST_FOUND)
+    include(GoogleTest)
+    gtest_discover_tests(${TARGET_NAME}
+      DISCOVERY_MODE PRE_TEST
+      TEST_PREFIX "${TEST_PREFIX}"
+    )
+  else()
+    # Fallback: run the binary as a single test
+    add_test(NAME "${TEST_PREFIX}" COMMAND ${TARGET_NAME})
+  endif()
+endfunction()

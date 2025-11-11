@@ -1,13 +1,14 @@
 // ============================================================================
-// Copyright (C) 2025, Xiamen University, School of Mathematical Sciences.
+// Copyright (C) 2025, MdeCpp team.
 // All rights reserved. See files LICENSE for details.
 //
-// File: unit/unit_tests_main.cc
+// File: tests/unit_test_main.cc
 // Author: Yi Cai
-// Date: 2025-11-09
+// E-mail: yicaim@stu.xmu.edu.cn
 // ============================================================================
 
 #include <gtest/gtest.h>
+#include "mdecpp.h"
 
 int main(int argc, char **argv) {
   ::testing::InitGoogleTest(&argc, argv);

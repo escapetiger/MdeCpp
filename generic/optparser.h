@@ -118,13 +118,13 @@ class Option {
 
   virtual ~Option() = default;
 
-  const std::string& LongName() const { return long_name_; }
+  const std::string& GetLongName() const { return long_name_; }
 
-  const char* ShortName() const { return short_name_; }
+  const char* GetShortName() const { return short_name_; }
 
-  const std::string& Description() const { return description_; }
+  const std::string& GetDescription() const { return description_; }
 
-  int Attribute() { return attribute_; }
+  int GetAttribute() { return attribute_; }
 
   void SetAttribute(int attribute) { attribute_ = attribute; }
 
@@ -140,7 +140,7 @@ class Option {
   /// Used for displaying option values in help/debug messages.
   ///
   /// @return String representation of the option value
-  virtual std::string Value() const = 0;
+  virtual std::string GetValue() const = 0;
 
  protected:
   static constexpr int kMaxShortNameLength = 5;
@@ -155,7 +155,6 @@ class Option {
 ///
 /// Variable<T> represents a command-line option that accepts a value of type T.
 /// Supported types include int, float, double, std::string, and bool.
-/// The value is automatically converted from string using StaticCast.
 ///
 /// @tparam T Value type (int, float, double, std::string, or bool)
 ///
@@ -164,7 +163,7 @@ class Option {
 /// auto nx = parser.Add<mdecpp::Variable<int>, mdecpp::kRequired>(
 ///   "-nx", "grid-points", "Number of grid points");
 /// parser.Parse(argc, argv);
-/// int n = StaticCast<std::string, int>(nx->Value());
+/// int n = FromString<int>(nx->Value());
 /// @endcode
 ///
 /// @par Example - Optional with default:
@@ -204,7 +203,7 @@ class Variable : public Option {
 
   void SetValue(const T& value);
 
-  std::string Value() const override;
+  std::string GetValue() const override;
 
  private:
   T* assign_to_;
@@ -223,9 +222,8 @@ class Variable : public Option {
 /// @par Example - Verbose flag:
 /// @code
 /// bool verbose = false;
-/// auto v = parser.Add<mdecpp::Switch>("-v", "verbose", "Verbose mode", &verbose);
-/// parser.Parse(argc, argv);
-/// if (verbose) {
+/// auto v = parser.Add<mdecpp::Switch>("-v", "verbose", "Verbose mode",
+/// &verbose); parser.Parse(argc, argv); if (verbose) {
 ///   // User passed -v or --verbose
 /// }
 /// @endcode
@@ -269,8 +267,8 @@ class Switch : public Variable<bool> {
   /// Returns "true" if the switch was set, "false" otherwise.
   ///
   /// @return "true" or "false"
-  std::string Value() const override {
-    return StaticCast<bool, std::string>(this->is_set_);
+  std::string GetValue() const override {
+    return ToString<bool>(this->is_set_);
   }
 };
 
@@ -337,7 +335,7 @@ class OptionParser {
   ///   "-nx", "grid-size", "Number of grid points");
   /// @endcode
   template <typename T, int A, typename... Ts>
-  std::shared_ptr<T> Add(Ts&&... params);
+  std::shared_ptr<T> AddOption(Ts&&... params);
 
   /// @brief Add an optional option (default attribute)
   ///
@@ -355,7 +353,7 @@ class OptionParser {
   ///   "-dt", "timestep", "Time step", 0.01);
   /// @endcode
   template <typename T, typename... Ts>
-  std::shared_ptr<T> Add(Ts&&... params);
+  std::shared_ptr<T> AddOption(Ts&&... params);
 
   /// @brief Parse command-line arguments
   ///
@@ -410,7 +408,7 @@ class OptionParser {
   /// @par Example:
   /// @code
   /// auto nx = parser.GetOption<mdecpp::Variable<int>>("-nx");
-  /// int n = StaticCast<std::string, int>(nx->Value());
+  /// int n = FromString<int>(nx->Value());
   /// @endcode
   template <typename T>
   std::shared_ptr<T> GetOption(const char* short_name) const;
@@ -446,7 +444,9 @@ class OptionParser {
   ///   -dt, --timestep <double>    Time step size [default: 0.01]
   ///   -v, --verbose               Enable verbose output
   /// @endcode
-  void PrintHelp(std::ostream& os = mdecpp::mout) const { os << Message(kHelp); }
+  void PrintHelp(std::ostream& os = mdecpp::mout) const {
+    os << Message(kHelp);
+  }
 
   /// @brief Print concise usage message
   ///
@@ -458,7 +458,9 @@ class OptionParser {
   /// @code
   /// Usage: program -nx <int> [-dt <double>] [-v]
   /// @endcode
-  void PrintUsage(std::ostream& os = mdecpp::mout) const { os << Message(kUsage); }
+  void PrintUsage(std::ostream& os = mdecpp::mout) const {
+    os << Message(kUsage);
+  }
 
  private:
   std::vector<std::shared_ptr<Option>> options_;
@@ -503,7 +505,7 @@ Variable<T>::Variable(const char* short_name, const std::string& long_name,
 template <typename T>
 inline void Variable<T>::Parse(const std::string& value) {
   this->is_set_ = true;
-  SetValue(StaticCast<std::string, T>(value));
+  SetValue(FromString<T>(value));
 }
 
 template <typename T>
@@ -534,7 +536,7 @@ inline void Variable<T>::SetValue(const T& value) {
 }
 
 template <typename T>
-inline std::string Variable<T>::Value() const {
+inline std::string Variable<T>::GetValue() const {
   std::stringstream s;
   s << value_;
   return s.str();
@@ -557,14 +559,15 @@ inline void Switch::Parse(const std::string&) {
 }
 
 template <typename T, int A, typename... Ts>
-std::shared_ptr<T> OptionParser::Add(Ts&&... params) {
+std::shared_ptr<T> OptionParser::AddOption(Ts&&... params) {
   auto option = std::make_shared<T>(std::forward<Ts>(params)...);
   option->SetAttribute(A);
 
   for (const auto& existing_option : options_) {
-    bool short_name_conflict =
-        std::strcmp(existing_option->ShortName(), option->ShortName()) == 0;
-    bool long_name_conflict = existing_option->LongName() == option->LongName();
+    bool short_name_conflict = std::strcmp(existing_option->GetShortName(),
+                                           option->GetShortName()) == 0;
+    bool long_name_conflict =
+        existing_option->GetLongName() == option->GetLongName();
     MDECPP_ASSERT(!(short_name_conflict || long_name_conflict),
                   "option with the same short or long name already exists.");
   }
@@ -574,13 +577,14 @@ std::shared_ptr<T> OptionParser::Add(Ts&&... params) {
 }
 
 template <typename T, typename... Ts>
-std::shared_ptr<T> OptionParser::Add(Ts&&... params) {
+std::shared_ptr<T> OptionParser::AddOption(Ts&&... params) {
   auto option = std::make_shared<T>(std::forward<Ts>(params)...);
 
   for (const auto& existing_option : options_) {
-    bool short_name_conflict =
-        std::strcmp(existing_option->ShortName(), option->ShortName()) == 0;
-    bool long_name_conflict = existing_option->LongName() == option->LongName();
+    bool short_name_conflict = std::strcmp(existing_option->GetShortName(),
+                                           option->GetShortName()) == 0;
+    bool long_name_conflict =
+        existing_option->GetLongName() == option->GetLongName();
     MDECPP_ASSERT(!(short_name_conflict || long_name_conflict),
                   "option with the same short or long name already exists.");
   }

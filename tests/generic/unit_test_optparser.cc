@@ -13,50 +13,52 @@
 #include <filesystem>
 #include "generic/optparser.h"
 
+namespace mdecpp {
+
 // ============================================================================
 // Basic Option Tests
 // ============================================================================
 
 // Test adding and retrieving options
-TEST(OptionParserTest, AddAndRetrieveOptions) {
-  mdecpp::OptionParser parser("Test parser");
+TEST(OptionParserTest, AddOptionAndRetrieveOptions) {
+  OptionParser parser("Test parser");
 
-  // Add integer option
+  // AddOption integer option
   auto int_opt =
-      parser.Add<mdecpp::Variable<int>>("i", "int-option", "An integer option");
+      parser.AddOption<Variable<int>>("i", "int-option", "An integer option");
 
-  // Add double option
-  auto double_opt = parser.Add<mdecpp::Variable<double>>("d", "double-option",
-                                                         "A double option");
+  // AddOption double option
+  auto double_opt = parser.AddOption<Variable<double>>("d", "double-option",
+                                                       "A double option");
 
-  // Add string option
-  auto str_opt = parser.Add<mdecpp::Variable<std::string>>("s", "string-option",
-                                                           "A string option");
+  // AddOption string option
+  auto str_opt = parser.AddOption<Variable<std::string>>("s", "string-option",
+                                                         "A string option");
 
   // Retrieve by short name
-  auto retrieved_int = parser.GetOption<mdecpp::Variable<int>>("i");
+  auto retrieved_int = parser.GetOption<Variable<int>>("i");
   ASSERT_NE(retrieved_int, nullptr);
   EXPECT_EQ(retrieved_int, int_opt);
 
   // Retrieve by long name
   auto retrieved_double =
-      parser.GetOption<mdecpp::Variable<double>>(std::string("double-option"));
+      parser.GetOption<Variable<double>>(std::string("double-option"));
   ASSERT_NE(retrieved_double, nullptr);
   EXPECT_EQ(retrieved_double, double_opt);
 }
 
 // Test default values
 TEST(OptionParserTest, DefaultValues) {
-  mdecpp::OptionParser parser;
+  OptionParser parser;
 
-  // Add option with default value
-  auto int_opt = parser.Add<mdecpp::Variable<int>>("i", "integer",
-                                                   "Integer with default", 42);
+  // AddOption option with default value
+  auto int_opt = parser.AddOption<Variable<int>>("i", "integer",
+                                                 "Integer with default", 42);
 
-  auto double_opt = parser.Add<mdecpp::Variable<double>>(
+  auto double_opt = parser.AddOption<Variable<double>>(
       "d", "double", "Double with default", 3.14);
 
-  auto str_opt = parser.Add<mdecpp::Variable<std::string>>(
+  auto str_opt = parser.AddOption<Variable<std::string>>(
       "s", "string", "String with default", std::string("hello"));
 
   // Check defaults are set
@@ -65,18 +67,18 @@ TEST(OptionParserTest, DefaultValues) {
   EXPECT_TRUE(str_opt->HasDefault());
 
   // Values should be defaults before parsing
-  EXPECT_EQ(int_opt->Value(), "42");
-  EXPECT_EQ(double_opt->Value(), "3.14");
-  EXPECT_EQ(str_opt->Value(), "hello");
+  EXPECT_EQ(int_opt->GetValue(), "42");
+  EXPECT_EQ(double_opt->GetValue(), "3.14");
+  EXPECT_EQ(str_opt->GetValue(), "hello");
 }
 
 // Test switch options
 TEST(OptionParserTest, SwitchOptions) {
-  mdecpp::OptionParser parser;
+  OptionParser parser;
 
   bool flag = false;
   auto switch_opt =
-      parser.Add<mdecpp::Switch>("v", "verbose", "Verbose mode", &flag);
+      parser.AddOption<Switch>("v", "verbose", "Verbose mode", &flag);
 
   // Initially not set
   EXPECT_FALSE(switch_opt->IsSet());
@@ -96,17 +98,16 @@ TEST(OptionParserTest, SwitchOptions) {
 
 // Test command-line argument parsing
 TEST(OptionParserTest, ParseCommandLineArguments) {
-  mdecpp::OptionParser parser;
+  OptionParser parser;
 
   int int_val = 0;
   double double_val = 0.0;
   std::string str_val;
 
-  parser.Add<mdecpp::Variable<int>>("i", "int", "Integer", 0, &int_val);
-  parser.Add<mdecpp::Variable<double>>("d", "double", "Double", 0.0,
-                                       &double_val);
-  parser.Add<mdecpp::Variable<std::string>>("s", "string", "String",
-                                            std::string(""), &str_val);
+  parser.AddOption<Variable<int>>("i", "int", "Integer", 0, &int_val);
+  parser.AddOption<Variable<double>>("d", "double", "Double", 0.0, &double_val);
+  parser.AddOption<Variable<std::string>>("s", "string", "String",
+                                          std::string(""), &str_val);
 
   const char* argv[] = {"program", "-i", "123",        "-d",
                         "3.14159", "-s", "test_string"};
@@ -120,10 +121,10 @@ TEST(OptionParserTest, ParseCommandLineArguments) {
 
 // Test parsing with long option names
 TEST(OptionParserTest, ParseLongOptionNames) {
-  mdecpp::OptionParser parser;
+  OptionParser parser;
 
   int value = 0;
-  parser.Add<mdecpp::Variable<int>>("n", "number", "A number", 0, &value);
+  parser.AddOption<Variable<int>>("n", "number", "A number", 0, &value);
 
   const char* argv[] = {"program", "--number", "999"};
   parser.Parse(3, argv);
@@ -133,11 +134,11 @@ TEST(OptionParserTest, ParseLongOptionNames) {
 
 // Test parsing with mixed short and long names
 TEST(OptionParserTest, ParseMixedOptions) {
-  mdecpp::OptionParser parser;
+  OptionParser parser;
 
   int val1 = 0, val2 = 0;
-  parser.Add<mdecpp::Variable<int>>("a", "alpha", "First", 0, &val1);
-  parser.Add<mdecpp::Variable<int>>("b", "beta", "Second", 0, &val2);
+  parser.AddOption<Variable<int>>("a", "alpha", "First", 0, &val1);
+  parser.AddOption<Variable<int>>("b", "beta", "Second", 0, &val2);
 
   const char* argv[] = {"program", "-a", "100", "--beta", "200"};
 
@@ -165,20 +166,20 @@ TEST(OptionParserTest, ParseFromFile) {
   }
   ASSERT_TRUE(fs::exists(file)) << "Temp config file was not created: " << file;
 
-  mdecpp::OptionParser parser;
+  OptionParser parser;
 
   int int_val = 0;
   double double_val = 0.0;
   std::string str_val;
   int another_int = 0;
 
-  parser.Add<mdecpp::Variable<int>>("i", "int-value", "Int", 0, &int_val);
-  parser.Add<mdecpp::Variable<double>>("d", "double-value", "Double", 0.0,
-                                       &double_val);
-  parser.Add<mdecpp::Variable<std::string>>("s", "string-value", "String",
-                                            std::string(""), &str_val);
-  parser.Add<mdecpp::Variable<int>>("a", "another-int", "Another", 0,
-                                    &another_int);
+  parser.AddOption<Variable<int>>("i", "int-value", "Int", 0, &int_val);
+  parser.AddOption<Variable<double>>("d", "double-value", "Double", 0.0,
+                                     &double_val);
+  parser.AddOption<Variable<std::string>>("s", "string-value", "String",
+                                          std::string(""), &str_val);
+  parser.AddOption<Variable<int>>("a", "another-int", "Another", 0,
+                                  &another_int);
 
   parser.Parse(file.string().c_str());
 
@@ -198,10 +199,10 @@ TEST(OptionParserTest, ParseFromFile) {
 
 // Test AssignTo functionality
 TEST(OptionParserTest, AssignToPointer) {
-  mdecpp::OptionParser parser;
+  OptionParser parser;
 
   int external_var = 0;
-  auto opt = parser.Add<mdecpp::Variable<int>>("v", "value", "Value");
+  auto opt = parser.AddOption<Variable<int>>("v", "value", "Value");
 
   // Initially not assigned
   EXPECT_EQ(external_var, 0);
@@ -217,11 +218,11 @@ TEST(OptionParserTest, AssignToPointer) {
 
 // Test updating assigned pointer with default value
 TEST(OptionParserTest, AssignToWithDefault) {
-  mdecpp::OptionParser parser;
+  OptionParser parser;
 
   int external_var = 999;  // Initial value
-  auto opt = parser.Add<mdecpp::Variable<int>>(
-      "v", "value", "Value with default", 42, &external_var);
+  auto opt = parser.AddOption<Variable<int>>("v", "value", "Value with default",
+                                             42, &external_var);
 
   // Should have default value before parsing
   EXPECT_EQ(external_var, 42);
@@ -240,16 +241,15 @@ TEST(OptionParserTest, AssignToWithDefault) {
 
 // Test parsing different numeric types
 TEST(OptionParserTest, NumericTypes) {
-  mdecpp::OptionParser parser;
+  OptionParser parser;
 
   int int_val = 0;
   float float_val = 0.0f;
   double double_val = 0.0;
 
-  parser.Add<mdecpp::Variable<int>>("i", "int", "Int", 0, &int_val);
-  parser.Add<mdecpp::Variable<float>>("f", "float", "Float", 0.0f, &float_val);
-  parser.Add<mdecpp::Variable<double>>("d", "double", "Double", 0.0,
-                                       &double_val);
+  parser.AddOption<Variable<int>>("i", "int", "Int", 0, &int_val);
+  parser.AddOption<Variable<float>>("f", "float", "Float", 0.0f, &float_val);
+  parser.AddOption<Variable<double>>("d", "double", "Double", 0.0, &double_val);
 
   const char* argv[] = {"program", "-i", "123", "-f", "1.23", "-d", "4.56789"};
 
@@ -266,10 +266,10 @@ TEST(OptionParserTest, NumericTypes) {
 
 // Test IsSet functionality
 TEST(OptionParserTest, IsSetFlag) {
-  mdecpp::OptionParser parser;
+  OptionParser parser;
 
-  auto opt1 = parser.Add<mdecpp::Variable<int>>("a", "alpha", "Alpha", 10);
-  auto opt2 = parser.Add<mdecpp::Variable<int>>("b", "beta", "Beta", 20);
+  auto opt1 = parser.AddOption<Variable<int>>("a", "alpha", "Alpha", 10);
+  auto opt2 = parser.AddOption<Variable<int>>("b", "beta", "Beta", 20);
 
   const char* argv[] = {"program", "-a", "100"};
   parser.Parse(3, argv);
@@ -284,7 +284,7 @@ TEST(OptionParserTest, IsSetFlag) {
 
 // Test empty parser
 TEST(OptionParserTest, EmptyParser) {
-  mdecpp::OptionParser parser;
+  OptionParser parser;
 
   const char* argv[] = {"program"};
 
@@ -294,11 +294,11 @@ TEST(OptionParserTest, EmptyParser) {
 
 // Test option with spaces in string value
 TEST(OptionParserTest, StringWithSpaces) {
-  mdecpp::OptionParser parser;
+  OptionParser parser;
 
   std::string str_val;
-  parser.Add<mdecpp::Variable<std::string>>("s", "string", "String",
-                                            std::string(""), &str_val);
+  parser.AddOption<Variable<std::string>>("s", "string", "String",
+                                          std::string(""), &str_val);
 
   const char* argv[] = {"program", "-s", "hello world"};
 
@@ -313,11 +313,11 @@ TEST(OptionParserTest, StringWithSpaces) {
 
 // Test PrintHelp
 TEST(OptionParserTest, PrintHelp) {
-  mdecpp::OptionParser parser("Test application");
+  OptionParser parser("Test application");
 
-  parser.Add<mdecpp::Variable<int>>("i", "int", "Integer option", 42);
-  parser.Add<mdecpp::Variable<std::string>>("s", "string", "String option");
-  parser.Add<mdecpp::Switch>("v", "verbose", "Verbose mode");
+  parser.AddOption<Variable<int>>("i", "int", "Integer option", 42);
+  parser.AddOption<Variable<std::string>>("s", "string", "String option");
+  parser.AddOption<Switch>("v", "verbose", "Verbose mode");
 
   std::ostringstream oss;
   parser.PrintHelp(oss);
@@ -333,10 +333,10 @@ TEST(OptionParserTest, PrintHelp) {
 
 // Test PrintUsage
 TEST(OptionParserTest, PrintUsage) {
-  mdecpp::OptionParser parser("Test app");
+  OptionParser parser("Test app");
 
-  parser.Add<mdecpp::Variable<int>>("i", "int", "Int");
-  parser.Add<mdecpp::Switch>("v", "verbose", "Verbose");
+  parser.AddOption<Variable<int>>("i", "int", "Int");
+  parser.AddOption<Switch>("v", "verbose", "Verbose");
 
   std::ostringstream oss;
   parser.PrintUsage(oss);
@@ -353,13 +353,13 @@ TEST(OptionParserTest, PrintUsage) {
 
 // Test multiple options of same type
 TEST(OptionParserTest, MultipleOptionsOfSameType) {
-  mdecpp::OptionParser parser;
+  OptionParser parser;
 
   int val1 = 0, val2 = 0, val3 = 0;
 
-  parser.Add<mdecpp::Variable<int>>("a", "alpha", "Alpha", 0, &val1);
-  parser.Add<mdecpp::Variable<int>>("b", "beta", "Beta", 0, &val2);
-  parser.Add<mdecpp::Variable<int>>("c", "gamma", "Gamma", 0, &val3);
+  parser.AddOption<Variable<int>>("a", "alpha", "Alpha", 0, &val1);
+  parser.AddOption<Variable<int>>("b", "beta", "Beta", 0, &val2);
+  parser.AddOption<Variable<int>>("c", "gamma", "Gamma", 0, &val3);
 
   const char* argv[] = {"program", "-a", "1", "-b", "2", "-c", "3"};
 
@@ -369,3 +369,5 @@ TEST(OptionParserTest, MultipleOptionsOfSameType) {
   EXPECT_EQ(val2, 2);
   EXPECT_EQ(val3, 3);
 }
+
+}  // namespace mdecpp

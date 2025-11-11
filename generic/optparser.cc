@@ -61,7 +61,7 @@ void OptionParser::Parse(const std::string& filename) {
 
 std::shared_ptr<Option> OptionParser::FindOption(const char* short_name) const {
   for (const auto& option : options_) {
-    if (std::strcmp(option->ShortName(), short_name) == 0) {
+    if (std::strcmp(option->GetShortName(), short_name) == 0) {
       return option;
     }
   }
@@ -71,7 +71,7 @@ std::shared_ptr<Option> OptionParser::FindOption(const char* short_name) const {
 std::shared_ptr<Option> OptionParser::FindOption(
     const std::string& long_name) const {
   for (const auto& option : options_) {
-    if (option->LongName() == long_name) {
+    if (option->GetLongName() == long_name) {
       return option;
     }
   }
@@ -93,8 +93,8 @@ void OptionParser::SetOption(const std::string& long_name,
 
 void OptionParser::CheckRequiredOptions() const {
   for (const auto& option : options_) {
-    MDECPP_ASSERT(option->Attribute() != kRequired || option->IsSet(),
-                  "required option not provided: " << option->LongName());
+    MDECPP_ASSERT(option->GetAttribute() != kRequired || option->IsSet(),
+                  "required option not provided: " << option->GetLongName());
   }
 }
 
@@ -146,7 +146,7 @@ std::string OptionParser::Message(int level) const {
     std::string line;
     std::string lines[MAX_NUM_LINES];
     int offset = 0;
-    std::stringstream description(option->Description());
+    std::stringstream description(option->GetDescription());
     while (std::getline(description, line, '\n')) lines[offset++] = line;
 
     std::string empty(option_right_margin, ' ');
@@ -162,17 +162,17 @@ std::string OptionParser::Message(int level) const {
 
 std::string OptionParser::OptionToHelp(std::shared_ptr<Option> option) const {
   std::stringstream line;
-  if (std::strlen(option->ShortName()) > 0) {
-    line << "  -" << option->ShortName();
-    if (!option->LongName().empty()) line << ", ";
+  if (std::strlen(option->GetShortName()) > 0) {
+    line << "  -" << option->GetShortName();
+    if (!option->GetLongName().empty()) line << ", ";
   } else {
     line << "  ";
   }
-  if (!option->LongName().empty()) line << "--" << option->LongName();
+  if (!option->GetLongName().empty()) line << "--" << option->GetLongName();
 
-  if (option->Attribute() == kRequired) {
+  if (option->GetAttribute() == kRequired) {
     line << " (required)";
-  } else if (option->Attribute() == kOptional) {
+  } else if (option->GetAttribute() == kOptional) {
     line << " (optional";
     std::stringstream default_s;
     if (option->GetDefault(default_s)) {
@@ -187,7 +187,7 @@ std::string OptionParser::OptionToHelp(std::shared_ptr<Option> option) const {
 std::string OptionParser::OptionToUsage(std::shared_ptr<Option> option) const {
   std::stringstream line;
 
-  line << "  " << option->LongName() << " ";
+  line << "  " << option->GetLongName() << " ";
 
   if (DynamicCast<Option, Variable<int>>(option.get())) {
     line << "(int)";
@@ -203,7 +203,7 @@ std::string OptionParser::OptionToUsage(std::shared_ptr<Option> option) const {
 
   std::stringstream value;
   if (option->IsSet()) {
-    value << option->Value();
+    value << option->GetValue();
   } else {
     if (!option->GetDefault(value)) value << "n/a";
   }

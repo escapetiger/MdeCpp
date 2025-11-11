@@ -92,33 +92,33 @@ extern OutStream merr;
 /// @tparam T Type to be formatted
 template <typename T>
 struct PrintFlag {
-  static constexpr int kWidth = -1;       ///< No fixed width
-  static constexpr int kPrecision = -1;   ///< Default precision
-  static constexpr int kLimit = 8;        ///< Print limit for containers
+  static constexpr int kWidth = -1;      ///< No fixed width
+  static constexpr int kPrecision = -1;  ///< Default precision
+  static constexpr int kLimit = 8;       ///< Print limit for containers
 };
 
 /// @brief Format flags for int type
 template <>
 struct PrintFlag<int> {
-  static constexpr int kWidth = 8;        ///< 8-character width
-  static constexpr int kPrecision = -1;   ///< No decimal precision
-  static constexpr int kLimit = 8;        ///< Print up to 8 elements
+  static constexpr int kWidth = 8;       ///< 8-character width
+  static constexpr int kPrecision = -1;  ///< No decimal precision
+  static constexpr int kLimit = 8;       ///< Print up to 8 elements
 };
 
 /// @brief Format flags for float type
 template <>
 struct PrintFlag<float> {
-  static constexpr int kWidth = 12;       ///< 12-character width
-  static constexpr int kPrecision = 4;    ///< 4 decimal places
-  static constexpr int kLimit = 8;        ///< Print up to 8 elements
+  static constexpr int kWidth = 12;     ///< 12-character width
+  static constexpr int kPrecision = 4;  ///< 4 decimal places
+  static constexpr int kLimit = 8;      ///< Print up to 8 elements
 };
 
 /// @brief Format flags for double type
 template <>
 struct PrintFlag<double> {
-  static constexpr int kWidth = 16;       ///< 16-character width
-  static constexpr int kPrecision = 8;    ///< 8 decimal places
-  static constexpr int kLimit = 8;        ///< Print up to 8 elements
+  static constexpr int kWidth = 16;     ///< 16-character width
+  static constexpr int kPrecision = 8;  ///< 8 decimal places
+  static constexpr int kLimit = 8;      ///< Print up to 8 elements
 };
 
 /// @brief Pretty print a value with optional formatting
@@ -138,7 +138,8 @@ struct PrintFlag<double> {
 ///
 /// @par Example - Aligned printing:
 /// @code
-/// mdecpp::PPrint<double, true>(std::cout, 3.14);  // Right-aligned in 16-char field
+/// mdecpp::PPrint<double, true>(std::cout, 3.14);  // Right-aligned in 16-char
+/// field
 /// @endcode
 template <typename T, bool Aligned = false>
 void PPrint(std::ostream& os, const T& x) {
@@ -153,6 +154,9 @@ void PPrint(std::ostream& os, const T& x) {
   }
   os << x;
 }
+
+/// @brief Special value indicating dynamic extent
+static constexpr int kDynamicExtent = -1;
 
 }  // namespace mdecpp
 

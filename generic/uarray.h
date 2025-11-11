@@ -87,7 +87,7 @@ template <typename T>
 class UArray;
 
 template <typename T>
-void Swap(UArray<T> &, UArray<T> &);
+void Swap(UArray<T>&, UArray<T>&);
 
 /// @brief Dynamic array container with heterogeneous memory support
 ///
@@ -98,8 +98,8 @@ void Swap(UArray<T> &, UArray<T> &);
 /// @tparam T Element type (must be trivial/POD type)
 ///
 /// @par Growth Strategy:
-/// When capacity is exceeded, the array grows to max(requested_size, 2*capacity).
-/// Use Reserve() to preallocate and avoid repeated reallocations.
+/// When capacity is exceeded, the array grows to max(requested_size,
+/// 2*capacity). Use Reserve() to preallocate and avoid repeated reallocations.
 ///
 /// @par Ownership:
 /// - Owning: UArray manages memory lifetime (default constructors)
@@ -112,7 +112,7 @@ void Swap(UArray<T> &, UArray<T> &);
 template <typename T>
 class UArray {
  public:
-  friend void Swap<T>(UArray<T> &, UArray<T> &);
+  friend void Swap<T>(UArray<T>&, UArray<T>&);
 
   /// @brief Default constructor - creates an empty array
   inline UArray() : size_(0) {}
@@ -142,20 +142,20 @@ class UArray {
   /// @param data Pointer to external data
   /// @param asize Number of elements in the array
   /// @param own_data If true, UArray takes ownership and will delete data
-  inline UArray(T *data, int asize, bool own_data = false) {
+  inline UArray(T* data, int asize, bool own_data = false) {
     data_.Wrap(data, asize, own_data);
     size_ = asize;
   }
 
   /// @brief Copy constructor - deep copy
   /// @param src Source array to copy from
-  inline UArray(const UArray &src);
+  inline UArray(const UArray& src);
 
   /// @brief Type-converting copy constructor
   /// @tparam CT Source element type (must be convertible to T)
   /// @param src Source array to copy from
   template <typename CT>
-  inline UArray(const UArray<CT> &src);
+  inline UArray(const UArray<CT>& src);
 
   /// @brief Construct from C-style array
   /// @tparam CT Element type of source array
@@ -174,7 +174,7 @@ class UArray {
 
   /// @brief Move constructor
   /// @param src Source array (will be reset after move)
-  inline UArray(UArray<T> &&src) : UArray() { Swap(src, *this); }
+  inline UArray(UArray<T>&& src) : UArray() { Swap(src, *this); }
 
   /// @brief Destructor - deletes owned memory
   inline ~UArray() { data_.Delete(); }
@@ -182,8 +182,16 @@ class UArray {
   /// @brief Copy assignment operator
   /// @param src Source array to copy from
   /// @return Reference to this array
-  UArray<T> &operator=(const UArray<T> &src) {
+  UArray<T>& operator=(const UArray<T>& src) {
     src.Copy(*this);
+    return *this;
+  }
+
+  /// @brief Move assignment operator
+  /// @param src Source array to move from
+  /// @return Reference to this array
+  UArray<T>& operator=(UArray<T>&& src) {
+    Swap(src, *this);
     return *this;
   }
 
@@ -192,35 +200,39 @@ class UArray {
   /// @param src Source array to copy from
   /// @return Reference to this array
   template <typename CT>
-  inline UArray &operator=(const UArray<CT> &src);
+  inline UArray& operator=(const UArray<CT>& src);
 
   /// @brief Implicit conversion to raw pointer
   /// @return Pointer to the underlying data
-  inline operator T *() { return data_; }
+  inline operator T*() { return data_; }
 
   /// @brief Implicit conversion to const raw pointer
   /// @return Const pointer to the underlying data
-  inline operator const T *() const { return data_; }
+  inline operator const T*() const { return data_; }
 
   /// @brief Get pointer to underlying data
   /// @return Pointer to the data array
-  inline T *GetData() { return data_; }
+  inline T* GetData() { return data_; }
 
   /// @brief Get const pointer to underlying data
   /// @return Const pointer to the data array
-  inline const T *GetData() const { return data_; }
+  inline const T* GetData() const { return data_; }
 
   /// @brief Access the underlying Memory object
   /// @return Reference to the Memory<T> object
-  Memory<T> &GetMemory() { return data_; }
+  Memory<T>& GetMemory() { return data_; }
 
   /// @brief Access the underlying Memory object (const)
   /// @return Const reference to the Memory<T> object
-  const Memory<T> &GetMemory() const { return data_; }
+  const Memory<T>& GetMemory() const { return data_; }
 
   /// @brief Check if device memory is being used
   /// @return True if device operations are enabled
-  bool UseDevice() const { return data_.UseDevice(); }
+  inline bool UseDevice() const { return data_.UseDevice(); }
+
+  /// @brief Set whether to use device memory
+  /// @param use_dev True to enable device memory operations, false otherwise
+  inline void UseDevice(bool use_dev) { data_.UseDevice(use_dev); }
 
   /// @brief Check if this array owns its data
   /// @return True if the array owns and will delete its data
@@ -229,7 +241,7 @@ class UArray {
   /// @brief Transfer ownership of data to caller and reset this array
   /// @param p Output pointer that will receive the data pointer
   /// @warning Caller is responsible for deallocating the memory
-  inline void StealData(T **p) {
+  inline void StealData(T** p) {
     *p = data_;
     data_.Reset();
     size_ = 0;
@@ -243,11 +255,11 @@ class UArray {
   }
 
   /// @brief Make this array take ownership of its current data
-  void MakeDataOwner() const { data_.SetHostPtrOwner(true); }
+  inline void MakeDataOwner() const { data_.SetHostPtrOwner(true); }
 
   /// @brief Get the current number of elements
   /// @return Number of elements in the array
-  inline int Size() const { return size_; }
+  inline int GetSize() const { return size_; }
 
   /// @brief Resize the array (reallocates if needed)
   /// @param nsize New size (must be non-negative)
@@ -256,7 +268,7 @@ class UArray {
   /// @brief Resize and initialize new elements with a value
   /// @param nsize New size
   /// @param initval Value to assign to new elements (if growing)
-  inline void SetSize(int nsize, const T &initval);
+  inline void SetSize(int nsize, const T& initval);
 
   /// @brief Resize and change memory type
   /// @param nsize New size
@@ -265,7 +277,7 @@ class UArray {
 
   /// @brief Get the current capacity (allocated size)
   /// @return Number of elements that can be stored without reallocation
-  inline int Capacity() const { return data_.Capacity(); }
+  inline int Capacity() const { return data_.GetCapacity(); }
 
   /// @brief Reserve space for at least the specified capacity
   /// @param capacity Minimum capacity to reserve
@@ -279,65 +291,65 @@ class UArray {
   /// @brief Element access with bounds checking (debug builds)
   /// @param i Index (must be in [0, Size()))
   /// @return Reference to element at index i
-  inline T &operator[](int i);
+  inline T& operator[](int i);
 
   /// @brief Element access with bounds checking (const, debug builds)
   /// @param i Index (must be in [0, Size()))
   /// @return Const reference to element at index i
-  inline const T &operator[](int i) const;
+  inline const T& operator[](int i) const;
 
   /// @brief Append element to end (grows array if needed)
   /// @param el Element to append
   /// @return New size of the array
-  inline int Append(const T &el);
+  inline int Append(const T& el);
 
   /// @brief STL-compatible alias for Append
   /// @param el Element to append
-  void push_back(const T &el) { Append(el); }
+  void push_back(const T& el) { Append(el); }
 
   /// @brief Append multiple elements from raw array
   /// @param els Pointer to elements to append
   /// @param nels Number of elements to append
   /// @return New size of the array
-  inline int Append(const T *els, int nels);
+  inline int Append(const T* els, int nels);
 
   /// @brief Append another UArray
   /// @param els Array to append
   /// @return New size of the array
-  inline int Append(const UArray<T> &els) { return Append(els, els.Size()); }
+  inline int Append(const UArray<T>& els) { return Append(els, els.GetSize()); }
 
   /// @brief Insert element at the beginning
   /// @param el Element to prepend
   /// @return New size of the array
   /// @note O(n) operation - shifts all elements
-  inline int Prepend(const T &el);
+  inline int Prepend(const T& el);
 
   /// @brief Access the last element
   /// @return Reference to the last element
   /// @warning Array must not be empty
-  inline T &Last();
+  inline T& Last();
 
   /// @brief Access the last element (const)
   /// @return Const reference to the last element
   /// @warning Array must not be empty
-  inline const T &Last() const;
+  inline const T& Last() const;
 
   /// @brief Add element if not already present (set union)
   /// @param el Element to add
   /// @return Index of element (existing or newly added)
   /// @note O(n) search - considers duplicates
-  inline int Union(const T &el);
+  inline int Union(const T& el);
 
   /// @brief Find element in array (linear search)
   /// @param el Element to find
   /// @return Index of first occurrence, or -1 if not found
-  inline int Find(const T &el) const;
+  inline int Find(const T& el) const;
 
   /// @brief Find element in sorted array (binary search)
   /// @param el Element to find
   /// @return Index of element, or -1 if not found
   /// @warning Array must be sorted
-  inline int FindSorted(const T &el) const;
+  inline int FindSorted(const T& el) const;
 
   /// @brief Remove the last element (if any)
   inline void DeleteLast() {
@@ -349,7 +361,7 @@ class UArray {
   /// @brief Remove first occurrence of element
   /// @param el Element to remove
   /// @note O(n) operation - shifts elements
-  inline void DeleteFirst(const T &el);
+  inline void DeleteFirst(const T& el);
 
   /// @brief Delete all elements and free memory
   inline void DeleteAll();
@@ -359,36 +371,36 @@ class UArray {
 
   /// @brief Deep copy this array to another
   /// @param copy Destination array
-  inline void Copy(UArray &copy) const;
+  inline void Copy(UArray& copy) const;
 
   /// @brief Make this a non-owning reference to external data
   /// @param data Pointer to external data
   /// @param size Number of elements
   /// @param own_data If true, take ownership of the data
-  inline void MakeRef(T *data, int size, bool own_data = false);
+  inline void MakeRef(T* data, int size, bool own_data = false);
 
   /// @brief Make this a non-owning reference with specific memory type
   /// @param data Pointer to external data
   /// @param size Number of elements
   /// @param mt Memory type of the data
   /// @param own_data If true, take ownership of the data
-  inline void MakeRef(T *data, int size, MemoryType mt, bool own_data);
+  inline void MakeRef(T* data, int size, MemoryType mt, bool own_data);
 
   /// @brief Make this a reference (alias) to another UArray
   /// @param master Source array to reference
-  inline void MakeRef(const UArray &master);
+  inline void MakeRef(const UArray& master);
 
   /// @brief Reorder elements according to permutation indices
   /// @tparam I Index container type (e.g., UArray<int>)
   /// @param indices Permutation indices (modified during operation)
   template <typename I>
-  inline void Permute(I &&indices);
+  inline void Permute(I&& indices);
 
   /// @brief Reorder elements (copy version for lvalue indices)
   /// @tparam I Index container type
   /// @param indices Permutation indices
   template <typename I>
-  inline void Permute(const I &indices) {
+  inline void Permute(const I& indices) {
     Permute(I(indices));
   }
 
@@ -396,27 +408,27 @@ class UArray {
   /// @param offset Starting index
   /// @param sa_size Number of elements to extract
   /// @param sa Output subarray
-  inline void GetSubUArray(int offset, int sa_size, UArray<T> &sa) const;
+  inline void GetSubUArray(int offset, int sa_size, UArray<T>& sa) const;
 
   /// @brief Print array to output stream
   /// @param out Output stream (default: mdecpp::mout)
   /// @param width Field width for formatting (default: 4)
-  void Print(std::ostream &out = mdecpp::mout, int width = 4) const;
+  void Print(std::ostream& out = mdecpp::mout, int width = 4) const;
 
   /// @brief Save array to output stream
   /// @param out Output stream
   /// @param fmt Format flag (0: include size, 1: data only)
-  void Save(std::ostream &out, int fmt = 0) const;
+  void Save(std::ostream& out, int fmt = 0) const;
 
   /// @brief Load array from input stream
   /// @param in Input stream
   /// @param fmt Format flag (0: read size first, 1: data only)
-  void Load(std::istream &in, int fmt = 0);
+  void Load(std::istream& in, int fmt = 0);
 
   /// @brief Load array with known size
   /// @param new_size Size to allocate
   /// @param in Input stream (data only, no size)
-  void Load(int new_size, std::istream &in) {
+  void Load(int new_size, std::istream& in) {
     SetSize(new_size);
     Load(in, 1);
   }
@@ -432,20 +444,20 @@ class UArray {
   T Min() const;
 
   /// @brief Sort array in ascending order
-  void Sort() { std::sort(static_cast<T *>(data_), data_ + size_); }
+  void Sort() { std::sort(static_cast<T*>(data_), data_ + size_); }
 
   /// @brief Sort array with custom comparator
   /// @tparam Compare Comparison function type
   /// @param cmp Comparison function
   template <class Compare>
   void Sort(Compare cmp) {
-    std::sort(static_cast<T *>(data_), data_ + size_, cmp);
+    std::sort(static_cast<T*>(data_), data_ + size_, cmp);
   }
 
   /// @brief Remove consecutive duplicate elements
   /// @note Array should be sorted first for full duplicate removal
   void Unique() {
-    T *end = std::unique(static_cast<T *>(data_), data_ + size_);
+    T* end = std::unique(static_cast<T*>(data_), data_ + size_);
     SetSize(static_cast<int>(end - data_));
   }
 
@@ -455,7 +467,7 @@ class UArray {
 
   /// @brief Check if array is empty
   /// @return True if Size() == 0
-  bool IsEmpty() const { return Size() == 0; }
+  bool IsEmpty() const { return GetSize() == 0; }
 
   /// @brief Compute partial (prefix) sum in-place
   /// @note After this, element i contains sum of original elements [0, i]
@@ -471,43 +483,51 @@ class UArray {
 
   /// @brief Assign same value to all elements
   /// @param a Value to assign
-  inline void operator=(const T &a);
+  inline void operator=(const T& a);
 
-  /// @brief Copy data from host memory pointer
-  /// @param ptr Source pointer (must have Size() elements)
-  inline void Assign(const T *ptr) { data_.CopyFromHost(ptr, Size()); }
+  /// @brief Assign data from external host pointer
+  /// @param ptr Source host pointer
+  inline void Assign(const T* ptr) { data_.CopyFromHost(ptr, GetSize()); }
 
-  /// @brief Copy elements to external array
-  /// @tparam U Destination element type
-  /// @param dest Destination pointer (must have space for Size() elements)
-  template <typename U>
-  inline void CopyTo(U *dest) {
-    std::copy(begin(), end(), dest);
+  /// @brief Copy data to external host memory pointer
+  /// @param dest Destination host pointer
+  inline void CopyToHost(T* dest) const { data_.CopyToHost(dest, GetSize()); }
+
+  /// @brief Copy data from external host pointer
+  /// @param src Source host pointer
+  inline void CopyFromHost(const T* src) {
+    if (GetSize() == 0) return;
+    data_.CopyFromHost(src, GetSize());
   }
 
-  /// @brief Copy data from external pointer using memcpy
-  /// @tparam U Source element type
-  /// @param src Source pointer
-  template <typename U>
-  inline void CopyFrom(const U *src) {
-    std::memcpy(begin(), src, MemoryUsage());
+  /// @brief Copy data to external UArray object
+  /// @param dest Destination UArray object
+  inline void CopyTo(UArray& dest) const {
+    data_.CopyTo(dest.data_, GetSize());
+  }
+
+  /// @brief Copy data from external UArray object
+  /// @param src Source UArray object
+  inline void CopyFrom(const UArray& src) {
+    if (GetSize() == 0) return;
+    data_.CopyFrom(src.data_, GetSize());
   }
 
   /// @brief Get iterator to beginning
   /// @return Pointer to first element
-  inline T *begin() { return data_; }
+  inline T* begin() { return data_; }
 
   /// @brief Get iterator to end
   /// @return Pointer to one past last element
-  inline T *end() { return data_ + size_; }
+  inline T* end() { return data_ + size_; }
 
   /// @brief Get const iterator to beginning
   /// @return Const pointer to first element
-  inline const T *begin() const { return data_; }
+  inline const T* begin() const { return data_; }
 
   /// @brief Get const iterator to end
   /// @return Const pointer to one past last element
-  inline const T *end() const { return data_ + size_; }
+  inline const T* end() const { return data_ + size_; }
 
   /// @brief Get total memory usage in bytes
   /// @return Capacity() * sizeof(T)
@@ -516,33 +536,33 @@ class UArray {
   /// @brief Get read-only pointer (synchronizes data if needed)
   /// @param on_dev If true, get device pointer; else get host pointer
   /// @return Const pointer to data
-  const T *Read(bool on_dev = true) const {
+  const T* Read(bool on_dev = true) const {
     return mdecpp::Read(data_, size_, on_dev);
   }
 
   /// @brief Get read-only host pointer
   /// @return Const pointer to host data
-  const T *HostRead() const { return mdecpp::Read(data_, size_, false); }
+  const T* HostRead() const { return mdecpp::Read(data_, size_, false); }
 
   /// @brief Get write-only pointer (invalidates other copy)
   /// @param on_dev If true, get device pointer; else get host pointer
   /// @return Pointer to data
-  T *Write(bool on_dev = true) { return mdecpp::Write(data_, size_, on_dev); }
+  T* Write(bool on_dev = true) { return mdecpp::Write(data_, size_, on_dev); }
 
   /// @brief Get write-only host pointer
   /// @return Pointer to host data
-  T *HostWrite() { return mdecpp::Write(data_, size_, false); }
+  T* HostWrite() { return mdecpp::Write(data_, size_, false); }
 
   /// @brief Get read-write pointer (synchronizes data if needed)
   /// @param on_dev If true, get device pointer; else get host pointer
   /// @return Pointer to data
-  T *ReadWrite(bool on_dev = true) {
+  T* ReadWrite(bool on_dev = true) {
     return mdecpp::ReadWrite(data_, size_, on_dev);
   }
 
   /// @brief Get read-write host pointer
   /// @return Pointer to host data
-  T *HostReadWrite() { return mdecpp::ReadWrite(data_, size_, false); }
+  T* HostReadWrite() { return mdecpp::ReadWrite(data_, size_, false); }
 
  protected:
   Memory<T> data_;  ///< Underlying memory storage
@@ -561,11 +581,11 @@ class UArray {
 /// @param RHS Right-hand side array
 /// @return True if arrays have same size and all elements are equal
 template <typename T>
-inline bool operator==(const UArray<T> &LHS, const UArray<T> &RHS) {
-  if (LHS.Size() != RHS.Size()) {
+inline bool operator==(const UArray<T>& LHS, const UArray<T>& RHS) {
+  if (LHS.GetSize() != RHS.GetSize()) {
     return false;
   }
-  for (int i = 0; i < LHS.Size(); i++) {
+  for (int i = 0; i < LHS.GetSize(); i++) {
     if (LHS[i] != RHS[i]) {
       return false;
     }
@@ -579,7 +599,7 @@ inline bool operator==(const UArray<T> &LHS, const UArray<T> &RHS) {
 /// @param RHS Right-hand side array
 /// @return True if arrays differ in size or any element
 template <typename T>
-inline bool operator!=(const UArray<T> &LHS, const UArray<T> &RHS) {
+inline bool operator!=(const UArray<T>& LHS, const UArray<T>& RHS) {
   return !(LHS == RHS);
 }
 
@@ -588,7 +608,7 @@ inline bool operator!=(const UArray<T> &LHS, const UArray<T> &RHS) {
 /// @param a Object
 /// @return Const reference to a
 template <typename T>
-const T &AsConst(const T &a) {
+const T& AsConst(const T& a) {
   return a;
 }
 
@@ -597,7 +617,7 @@ const T &AsConst(const T &a) {
 /// @param a First object
 /// @param b Second object
 template <typename T>
-inline void Swap(T &a, T &b) {
+inline void Swap(T& a, T& b) {
   T c = a;
   a = b;
   b = c;
@@ -608,13 +628,13 @@ inline void Swap(T &a, T &b) {
 /// @param a First array
 /// @param b Second array
 template <typename T>
-inline void Swap(UArray<T> &a, UArray<T> &b) {
+inline void Swap(UArray<T>& a, UArray<T>& b) {
   Swap(a.data_, b.data_);
   Swap(a.size_, b.size_);
 }
 
 template <typename T>
-inline UArray<T>::UArray(const UArray &src) : size_(src.Size()) {
+inline UArray<T>::UArray(const UArray& src) : size_(src.GetSize()) {
   size_ > 0 ? data_.New(size_, src.data_.GetMemoryType()) : data_.Reset();
   data_.CopyFrom(src.data_, size_);
   data_.UseDevice(src.data_.UseDevice());
@@ -622,7 +642,7 @@ inline UArray<T>::UArray(const UArray &src) : size_(src.Size()) {
 
 template <typename T>
 template <typename CT>
-inline UArray<T>::UArray(const UArray<CT> &src) : size_(src.Size()) {
+inline UArray<T>::UArray(const UArray<CT>& src) : size_(src.GetSize()) {
   size_ > 0 ? data_.New(size_) : data_.Reset();
   for (int i = 0; i < size_; i++) {
     (*this)[i] = T(src[i]);
@@ -645,7 +665,7 @@ inline UArray<T>::UArray(const CT (&values)[N]) : UArray(N) {
 
 template <typename T>
 inline void UArray<T>::GrowSize(int minsize) {
-  const int nsize = std::max(minsize, 2 * data_.Capacity());
+  const int nsize = std::max(minsize, 2 * data_.GetCapacity());
   Memory<T> p(nsize, data_.GetMemoryType());
   p.CopyFrom(data_, size_);
   p.UseDevice(data_.UseDevice());
@@ -667,7 +687,7 @@ inline void UArray<T>::ShrinkToFit() {
 
 template <typename T>
 template <typename I>
-inline void UArray<T>::Permute(I &&indices) {
+inline void UArray<T>::Permute(I&& indices) {
   for (int i = 0; i < size_; i++) {
     auto current = i;
     while (i != indices[current]) {
@@ -682,8 +702,8 @@ inline void UArray<T>::Permute(I &&indices) {
 
 template <typename T>
 template <typename CT>
-inline UArray<T> &UArray<T>::operator=(const UArray<CT> &src) {
-  SetSize(src.Size());
+inline UArray<T>& UArray<T>::operator=(const UArray<CT>& src) {
+  SetSize(src.GetSize());
   for (int i = 0; i < size_; i++) {
     (*this)[i] = T(src[i]);
   }
@@ -700,7 +720,7 @@ inline void UArray<T>::SetSize(int nsize) {
 }
 
 template <typename T>
-inline void UArray<T>::SetSize(int nsize, const T &initval) {
+inline void UArray<T>::SetSize(int nsize, const T& initval) {
   MDECPP_ASSERT(nsize >= 0, "Size must be non-negative.  It is " << nsize);
   if (nsize > size_) {
     if (nsize > Capacity()) {
@@ -735,28 +755,28 @@ inline void UArray<T>::SetSize(int nsize, MemoryType mt) {
 }
 
 template <typename T>
-inline T &UArray<T>::operator[](int i) {
+inline T& UArray<T>::operator[](int i) {
   MDECPP_ASSERT(i >= 0 && i < size_,
-             "Access element " << i << " of array, size = " << size_);
+                "Access element " << i << " of array, size = " << size_);
   return data_[i];
 }
 
 template <typename T>
-inline const T &UArray<T>::operator[](int i) const {
+inline const T& UArray<T>::operator[](int i) const {
   MDECPP_ASSERT(i >= 0 && i < size_,
-             "Access element " << i << " of array, size = " << size_);
+                "Access element " << i << " of array, size = " << size_);
   return data_[i];
 }
 
 template <typename T>
-inline int UArray<T>::Append(const T &el) {
+inline int UArray<T>::Append(const T& el) {
   SetSize(size_ + 1);
   data_[size_ - 1] = el;
   return size_;
 }
 
 template <typename T>
-inline int UArray<T>::Append(const T *els, int nels) {
+inline int UArray<T>::Append(const T* els, int nels) {
   const int old_size = size_;
 
   SetSize(size_ + nels);
@@ -767,7 +787,7 @@ inline int UArray<T>::Append(const T *els, int nels) {
 }
 
 template <typename T>
-inline int UArray<T>::Prepend(const T &el) {
+inline int UArray<T>::Prepend(const T& el) {
   SetSize(size_ + 1);
   for (int i = size_ - 1; i > 0; i--) {
     data_[i] = data_[i - 1];
@@ -777,19 +797,19 @@ inline int UArray<T>::Prepend(const T &el) {
 }
 
 template <typename T>
-inline T &UArray<T>::Last() {
+inline T& UArray<T>::Last() {
   MDECPP_ASSERT(size_ > 0, "UArray size is zero: " << size_);
   return data_[size_ - 1];
 }
 
 template <typename T>
-inline const T &UArray<T>::Last() const {
+inline const T& UArray<T>::Last() const {
   MDECPP_ASSERT(size_ > 0, "UArray size is zero: " << size_);
   return data_[size_ - 1];
 }
 
 template <typename T>
-inline int UArray<T>::Union(const T &el) {
+inline int UArray<T>::Union(const T& el) {
   int i = 0;
   while ((i < size_) && (data_[i] != el)) {
     i++;
@@ -801,7 +821,7 @@ inline int UArray<T>::Union(const T &el) {
 }
 
 template <typename T>
-inline int UArray<T>::Find(const T &el) const {
+inline int UArray<T>::Find(const T& el) const {
   for (int i = 0; i < size_; i++) {
     if (data_[i] == el) {
       return i;
@@ -811,9 +831,9 @@ inline int UArray<T>::Find(const T &el) const {
 }
 
 template <typename T>
-inline int UArray<T>::FindSorted(const T &el) const {
+inline int UArray<T>::FindSorted(const T& el) const {
   const T *begin = data_, *end = begin + size_;
-  const T *first = std::lower_bound(begin, end, el);
+  const T* first = std::lower_bound(begin, end, el);
   if (first == end || !(*first == el)) {
     return -1;
   }
@@ -821,7 +841,7 @@ inline int UArray<T>::FindSorted(const T &el) const {
 }
 
 template <typename T>
-inline void UArray<T>::DeleteFirst(const T &el) {
+inline void UArray<T>::DeleteFirst(const T& el) {
   for (int i = 0; i < size_; i++) {
     if (data_[i] == el) {
       for (i++; i < size_; i++) {
@@ -843,21 +863,21 @@ inline void UArray<T>::DeleteAll() {
 }
 
 template <typename T>
-inline void UArray<T>::Copy(UArray &copy) const {
-  copy.SetSize(Size(), data_.GetMemoryType());
-  data_.CopyTo(copy.data_, Size());
+inline void UArray<T>::Copy(UArray& copy) const {
+  copy.SetSize(GetSize(), data_.GetMemoryType());
+  data_.CopyTo(copy.data_, GetSize());
   copy.data_.UseDevice(data_.UseDevice());
 }
 
 template <typename T>
-inline void UArray<T>::MakeRef(T *data, int size, bool own_data) {
+inline void UArray<T>::MakeRef(T* data, int size, bool own_data) {
   data_.Delete();
   data_.Wrap(data, size, own_data);
   size_ = size;
 }
 
 template <typename T>
-inline void UArray<T>::MakeRef(T *data, int size, MemoryType mt,
+inline void UArray<T>::MakeRef(T* data, int size, MemoryType mt,
                                bool own_data) {
   data_.Delete();
   data_.Wrap(data, size, mt, own_data);
@@ -865,7 +885,7 @@ inline void UArray<T>::MakeRef(T *data, int size, MemoryType mt,
 }
 
 template <typename T>
-inline void UArray<T>::MakeRef(const UArray &master) {
+inline void UArray<T>::MakeRef(const UArray& master) {
   data_.Delete();
   size_ = master.size_;
   data_.MakeAlias(master.GetMemory(), 0, size_);
@@ -873,7 +893,7 @@ inline void UArray<T>::MakeRef(const UArray &master) {
 
 template <typename T>
 inline void UArray<T>::GetSubUArray(int offset, int sa_size,
-                                    UArray<T> &sa) const {
+                                    UArray<T>& sa) const {
   sa.SetSize(sa_size);
   for (int i = 0; i < sa_size; i++) {
     sa[i] = (*this)[offset + i];
@@ -881,7 +901,7 @@ inline void UArray<T>::GetSubUArray(int offset, int sa_size,
 }
 
 template <typename T>
-inline void UArray<T>::operator=(const T &a) {
+inline void UArray<T>::operator=(const T& a) {
   for (int i = 0; i < size_; i++) {
     data_[i] = a;
   }

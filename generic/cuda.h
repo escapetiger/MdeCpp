@@ -40,6 +40,10 @@
 #include "config/config.h"
 #include "generic/error.h"
 
+// Only include CUDA headers when compiling with CUDA compiler (nvcc)
+// When MDECPP_USE_CUDA is ON but we're compiling with a regular C++ compiler,
+// we can skip the CUDA headers entirely to avoid compilation errors.
+// #if defined(MDECPP_USE_CUDA) && defined(__CUDACC__)
 #ifdef MDECPP_USE_CUDA
 #include <cusparse.h>
 #include <library_types.h>
@@ -199,6 +203,16 @@ void CuCheckLastError();
 ///
 /// @return Number of CUDA-capable GPUs in the system
 int CuGetDeviceCount();
+
+/// @brief Check if a pointer points to device memory
+///
+/// Uses cudaPointerGetAttributes to determine if a pointer is a device pointer.
+/// This is useful for implementing functions that need to handle both host and
+/// device pointers differently.
+///
+/// @param ptr Pointer to check
+/// @return true if ptr points to device memory, false otherwise
+bool CuIsDevicePointer(const void* ptr);
 
 }  // namespace mdecpp
 
