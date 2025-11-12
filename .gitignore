@@ -27,3 +27,8 @@ miniapps/vpfp/vpfp1d
 
 # Claude
 CLAUDE.md
+
+# Cache files
+CMakeFiles/
+CMakeCache.txt
+Testing/
