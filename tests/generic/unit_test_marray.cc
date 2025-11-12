@@ -383,43 +383,135 @@ TEST(MArrayTest, MakeRefExternalData) {
   }
 }
 
-// ============================================================================
-// Comparison operators tests
-// ============================================================================
-
-// Test operator==
-TEST(MArrayTest, EqualityOperator) {
+// Test operator+= with MArray
+TEST(MArrayTest, OperatorPlusEqualsArray) {
   VectorNi vec1(5);
   VectorNi vec2(5);
 
   for (int i = 0; i < 5; ++i) {
     vec1[i] = i;
+    vec2[i] = i * 2;
+  }
+
+  vec1 += vec2;
+
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_EQ(vec1[i], i + i * 2);
+  }
+}
+
+// Test operator+= with scalar
+TEST(MArrayTest, OperatorPlusEqualsScalar) {
+  VectorNi vec(5);
+
+  for (int i = 0; i < 5; ++i) {
+    vec[i] = i;
+  }
+
+  vec += 10;
+
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_EQ(vec[i], i + 10);
+  }
+}
+
+// Test operator-= with MArray
+TEST(MArrayTest, OperatorMinusEqualsArray) {
+  VectorNi vec1(5);
+  VectorNi vec2(5);
+
+  for (int i = 0; i < 5; ++i) {
+    vec1[i] = i * 3;
     vec2[i] = i;
   }
 
-  EXPECT_TRUE(vec1 == vec2);
+  vec1 -= vec2;
 
-  vec2[0] = 999;
-  EXPECT_FALSE(vec1 == vec2);
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_EQ(vec1[i], i * 3 - i);
+  }
 }
 
-// Test operator!=
-TEST(MArrayTest, InequalityOperator) {
-  VectorNi vec1(3);
-  VectorNi vec2(3);
+// Test operator-= with scalar
+TEST(MArrayTest, OperatorMinusEqualsScalar) {
+  VectorNi vec(5);
 
-  vec1[0] = 1;
-  vec1[1] = 2;
-  vec1[2] = 3;
-  vec2[0] = 1;
-  vec2[1] = 2;
-  vec2[2] = 4;
+  for (int i = 0; i < 5; ++i) {
+    vec[i] = i * 10;
+  }
 
-  EXPECT_TRUE(vec1 != vec2);
+  vec -= 5;
 
-  vec2[2] = 3;
-  EXPECT_FALSE(vec1 != vec2);
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_EQ(vec[i], i * 10 - 5);
+  }
 }
+
+// Test operator*= with MArray
+TEST(MArrayTest, OperatorTimesEqualsArray) {
+  VectorNi vec1(5);
+  VectorNi vec2(5);
+
+  for (int i = 0; i < 5; ++i) {
+    vec1[i] = i + 1;
+    vec2[i] = 2;
+  }
+
+  vec1 *= vec2;
+
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_EQ(vec1[i], (i + 1) * 2);
+  }
+}
+
+// Test operator*= with scalar
+TEST(MArrayTest, OperatorTimesEqualsScalar) {
+  VectorNi vec(5);
+
+  for (int i = 0; i < 5; ++i) {
+    vec[i] = i + 1;
+  }
+
+  vec *= 3;
+
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_EQ(vec[i], (i + 1) * 3);
+  }
+}
+
+// Test operator/= with MArray
+TEST(MArrayTest, OperatorDivideEqualsArray) {
+  VectorNi vec1(5);
+  VectorNi vec2(5);
+
+  for (int i = 0; i < 5; ++i) {
+    vec1[i] = (i + 1) * 10;
+    vec2[i] = 2;
+  }
+
+  vec1 /= vec2;
+
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_EQ(vec1[i], (i + 1) * 10 / 2);
+  }
+}
+
+// Test operator/= with scalar
+TEST(MArrayTest, OperatorDivideEqualsScalar) {
+  VectorNi vec(5);
+
+  for (int i = 0; i < 5; ++i) {
+    vec[i] = (i + 1) * 10;
+  }
+
+  vec /= 2;
+
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_EQ(vec[i], (i + 1) * 10 / 2);
+  }
+}
+
+
 
 // ============================================================================
 // Iterator tests
@@ -651,380 +743,190 @@ TEST(MArrayTest, SwapFunction) {
   }
 }
 
+// NOTE: Arithmetic operator tests (+, -, *, /, +=, -=, *=, /=) have been
+// moved to tests/algebra/unit_test_algops.cc
+
 // ============================================================================
-// Arithmetic operator tests
+// Generic Vector Alias Tests
 // ============================================================================
 
-// Test operator+= with MArray
-TEST(MArrayTest, OperatorPlusEqualsArray) {
-  VectorNi vec1(5);
-  VectorNi vec2(5);
+TEST(MArrayTest, VectorDouble) {
+  DVector<double> v(10);
+  v = 1.5;
 
-  for (int i = 0; i < 5; ++i) {
-    vec1[i] = i;
-    vec2[i] = i * 2;
-  }
-
-  vec1 += vec2;
-
-  for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(vec1[i], i + i * 2);
-  }
+  EXPECT_EQ(v.GetSize(), 10);
+  EXPECT_EQ(v.GetRank(), 1);
+  EXPECT_DOUBLE_EQ(v[0], 1.5);
+  EXPECT_DOUBLE_EQ(v[9], 1.5);
 }
 
-// Test operator+= with scalar
-TEST(MArrayTest, OperatorPlusEqualsScalar) {
-  VectorNi vec(5);
-
+TEST(MArrayTest, VectorInt) {
+  DVector<int> v(5);
   for (int i = 0; i < 5; ++i) {
-    vec[i] = i;
+    v[i] = i * 2;
   }
 
-  vec += 10;
-
-  for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(vec[i], i + 10);
-  }
+  EXPECT_EQ(v[0], 0);
+  EXPECT_EQ(v[1], 2);
+  EXPECT_EQ(v[4], 8);
 }
 
-// Test operator-= with MArray
-TEST(MArrayTest, OperatorMinusEqualsArray) {
-  VectorNi vec1(5);
-  VectorNi vec2(5);
+TEST(MArrayTest, VectorFloat) {
+  DVector<float> v(3);
+  v[0] = 1.0f;
+  v[1] = 2.5f;
+  v[2] = 3.7f;
 
-  for (int i = 0; i < 5; ++i) {
-    vec1[i] = i * 3;
-    vec2[i] = i;
-  }
-
-  vec1 -= vec2;
-
-  for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(vec1[i], i * 3 - i);
-  }
+  EXPECT_FLOAT_EQ(v[0], 1.0f);
+  EXPECT_FLOAT_EQ(v[1], 2.5f);
+  EXPECT_FLOAT_EQ(v[2], 3.7f);
 }
 
-// Test operator-= with scalar
-TEST(MArrayTest, OperatorMinusEqualsScalar) {
-  VectorNi vec(5);
+// ============================================================================
+// Generic Matrix Alias Tests
+// ============================================================================
 
-  for (int i = 0; i < 5; ++i) {
-    vec[i] = i * 10;
-  }
+TEST(MArrayTest, MatrixDouble) {
+  DMatrix<double> m(3, 4);
+  m = 2.0;
 
-  vec -= 5;
-
-  for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(vec[i], i * 10 - 5);
-  }
+  EXPECT_EQ(m.GetExtent(0), 3);
+  EXPECT_EQ(m.GetExtent(1), 4);
+  EXPECT_EQ(m.GetSize(), 12);
+  EXPECT_DOUBLE_EQ(m(0, 0), 2.0);
+  EXPECT_DOUBLE_EQ(m(2, 3), 2.0);
 }
 
-// Test operator*= with MArray
-TEST(MArrayTest, OperatorTimesEqualsArray) {
-  VectorNi vec1(5);
-  VectorNi vec2(5);
-
-  for (int i = 0; i < 5; ++i) {
-    vec1[i] = i + 1;
-    vec2[i] = 2;
+TEST(MArrayTest, MatrixInt) {
+  DMatrix<int> m(2, 3);
+  for (int i = 0; i < 2; ++i) {
+    for (int j = 0; j < 3; ++j) {
+      m(i, j) = i * 3 + j;
+    }
   }
 
-  vec1 *= vec2;
-
-  for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(vec1[i], (i + 1) * 2);
-  }
+  EXPECT_EQ(m(0, 0), 0);
+  EXPECT_EQ(m(0, 2), 2);
+  EXPECT_EQ(m(1, 0), 3);
+  EXPECT_EQ(m(1, 2), 5);
 }
 
-// Test operator*= with scalar
-TEST(MArrayTest, OperatorTimesEqualsScalar) {
-  VectorNi vec(5);
+// ============================================================================
+// Generic Tensor Alias Tests (arbitrary rank)
+// ============================================================================
 
-  for (int i = 0; i < 5; ++i) {
-    vec[i] = i + 1;
-  }
+TEST(MArrayTest, Tensor3Double) {
+  DTensor<double, 3> t(2, 3, 4);
+  t = 1.5;
 
-  vec *= 3;
-
-  for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(vec[i], (i + 1) * 3);
-  }
+  EXPECT_EQ(t.GetRank(), 3);
+  EXPECT_EQ(t.GetExtent(0), 2);
+  EXPECT_EQ(t.GetExtent(1), 3);
+  EXPECT_EQ(t.GetExtent(2), 4);
+  EXPECT_EQ(t.GetSize(), 24);
+  EXPECT_DOUBLE_EQ(t(0, 0, 0), 1.5);
+  EXPECT_DOUBLE_EQ(t(1, 2, 3), 1.5);
 }
 
-// Test operator/= with MArray
-TEST(MArrayTest, OperatorDivideEqualsArray) {
-  VectorNi vec1(5);
-  VectorNi vec2(5);
+TEST(MArrayTest, Tensor4Int) {
+  DTensor<int, 4> t(2, 2, 2, 2);
+  t = 42;
 
-  for (int i = 0; i < 5; ++i) {
-    vec1[i] = (i + 1) * 10;
-    vec2[i] = 2;
-  }
-
-  vec1 /= vec2;
-
-  for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(vec1[i], (i + 1) * 10 / 2);
-  }
+  EXPECT_EQ(t.GetRank(), 4);
+  EXPECT_EQ(t.GetSize(), 16);
+  EXPECT_EQ(t(0, 0, 0, 0), 42);
+  EXPECT_EQ(t(1, 1, 1, 1), 42);
 }
 
-// Test operator/= with scalar
-TEST(MArrayTest, OperatorDivideEqualsScalar) {
-  VectorNi vec(5);
+TEST(MArrayTest, Tensor5Float) {
+  DTensor<float, 5> t(2, 2, 2, 2, 2);
 
-  for (int i = 0; i < 5; ++i) {
-    vec[i] = (i + 1) * 10;
-  }
+  EXPECT_EQ(t.GetRank(), 5);
+  EXPECT_EQ(t.GetSize(), 32);
 
-  vec /= 2;
-
-  for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(vec[i], (i + 1) * 10 / 2);
-  }
+  t(1, 1, 1, 1, 1) = 3.14f;
+  EXPECT_FLOAT_EQ(t(1, 1, 1, 1, 1), 3.14f);
 }
 
-// Test binary operator+ with MArray
-TEST(MArrayTest, OperatorPlusArray) {
-  VectorNi vec1(5);
-  VectorNi vec2(5);
+// ============================================================================
+// Static Vector Alias Tests
+// ============================================================================
 
-  for (int i = 0; i < 5; ++i) {
-    vec1[i] = i;
-    vec2[i] = i * 2;
-  }
+TEST(MArrayTest, SVectorDouble) {
+  SVector<double, 3> v;
+  v[0] = 1.0;
+  v[1] = 2.0;
+  v[2] = 3.0;
 
-  VectorNi result = vec1 + vec2;
-
-  for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(result[i], i + i * 2);
-  }
+  EXPECT_EQ(v.GetSize(), 3);
+  EXPECT_EQ(v.GetRank(), 1);
+  EXPECT_DOUBLE_EQ(v[0], 1.0);
+  EXPECT_DOUBLE_EQ(v[2], 3.0);
 }
 
-// Test binary operator+ with scalar (array + scalar)
-TEST(MArrayTest, OperatorPlusScalar) {
-  VectorNi vec(5);
-
+TEST(MArrayTest, SVectorInt) {
+  SVector<int, 5> v;
   for (int i = 0; i < 5; ++i) {
-    vec[i] = i;
+    v[i] = i;
   }
 
-  VectorNi result = vec + 10;
-
-  for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(result[i], i + 10);
-  }
+  EXPECT_EQ(v[0], 0);
+  EXPECT_EQ(v[4], 4);
 }
 
-// Test binary operator+ with scalar (scalar + array)
-TEST(MArrayTest, OperatorScalarPlusArray) {
-  VectorNi vec(5);
+// ============================================================================
+// Static Matrix Alias Tests
+// ============================================================================
 
-  for (int i = 0; i < 5; ++i) {
-    vec[i] = i;
-  }
+TEST(MArrayTest, SMatrixDouble) {
+  SMatrix<double, 3, 3> m;
+  m = 0.0;
+  m(0, 0) = 1.0;
+  m(1, 1) = 2.0;
+  m(2, 2) = 3.0;
 
-  VectorNi result = 10 + vec;
-
-  for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(result[i], 10 + i);
-  }
+  EXPECT_EQ(m.GetSize(), 9);
+  EXPECT_DOUBLE_EQ(m(0, 0), 1.0);
+  EXPECT_DOUBLE_EQ(m(1, 1), 2.0);
+  EXPECT_DOUBLE_EQ(m(2, 2), 3.0);
+  EXPECT_DOUBLE_EQ(m(0, 1), 0.0);
 }
 
-// Test binary operator- with MArray
-TEST(MArrayTest, OperatorMinusArray) {
-  VectorNi vec1(5);
-  VectorNi vec2(5);
-
-  for (int i = 0; i < 5; ++i) {
-    vec1[i] = i * 3;
-    vec2[i] = i;
+TEST(MArrayTest, SMatrixInt) {
+  SMatrix<int, 2, 4> m;
+  for (int i = 0; i < 2; ++i) {
+    for (int j = 0; j < 4; ++j) {
+      m(i, j) = i * 4 + j;
+    }
   }
 
-  VectorNi result = vec1 - vec2;
-
-  for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(result[i], i * 3 - i);
-  }
+  EXPECT_EQ(m.GetExtent(0), 2);
+  EXPECT_EQ(m.GetExtent(1), 4);
+  EXPECT_EQ(m(0, 0), 0);
+  EXPECT_EQ(m(1, 3), 7);
 }
 
-// Test binary operator- with scalar (array - scalar)
-TEST(MArrayTest, OperatorMinusScalar) {
-  VectorNi vec(5);
+// ============================================================================
+// Type Compatibility Tests
+// ============================================================================
 
-  for (int i = 0; i < 5; ++i) {
-    vec[i] = i * 10;
-  }
+TEST(MArrayTest, TypeCompatibility) {
+  // Vector<double> should be compatible with VectorNd
+  DVector<double> v1(5);
+  VectorNd v2(5);
 
-  VectorNi result = vec - 5;
+  v1 = 1.0;
+  v2 = 2.0;
 
-  for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(result[i], i * 10 - 5);
-  }
+  // Both should be the same underlying type
+  static_assert(std::is_same_v<DVector<double>, VectorNd>,
+                "Vector<double> should be same as VectorNd");
+
+  // Matrix<int> should be compatible with MatrixNi
+  DMatrix<int> m1(2, 3);
+  MatrixNi m2(2, 3);
+
+  static_assert(std::is_same_v<DMatrix<int>, MatrixNi>,
+                "Matrix<int> should be same as MatrixNi");
 }
-
-// Test binary operator- with scalar (scalar - array)
-TEST(MArrayTest, OperatorScalarMinusArray) {
-  VectorNi vec(5);
-
-  for (int i = 0; i < 5; ++i) {
-    vec[i] = i;
-  }
-
-  VectorNi result = 20 - vec;
-
-  for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(result[i], 20 - i);
-  }
-}
-
-// Test binary operator* with MArray
-TEST(MArrayTest, OperatorTimesArray) {
-  VectorNi vec1(5);
-  VectorNi vec2(5);
-
-  for (int i = 0; i < 5; ++i) {
-    vec1[i] = i + 1;
-    vec2[i] = 2;
-  }
-
-  VectorNi result = vec1 * vec2;
-
-  for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(result[i], (i + 1) * 2);
-  }
-}
-
-// Test binary operator* with scalar (array * scalar)
-TEST(MArrayTest, OperatorTimesScalar) {
-  VectorNi vec(5);
-
-  for (int i = 0; i < 5; ++i) {
-    vec[i] = i + 1;
-  }
-
-  VectorNi result = vec * 3;
-
-  for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(result[i], (i + 1) * 3);
-  }
-}
-
-// Test binary operator* with scalar (scalar * array)
-TEST(MArrayTest, OperatorScalarTimesArray) {
-  VectorNi vec(5);
-
-  for (int i = 0; i < 5; ++i) {
-    vec[i] = i + 1;
-  }
-
-  VectorNi result = 3 * vec;
-
-  for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(result[i], 3 * (i + 1));
-  }
-}
-
-// Test binary operator/ with MArray
-TEST(MArrayTest, OperatorDivideArray) {
-  VectorNi vec1(5);
-  VectorNi vec2(5);
-
-  for (int i = 0; i < 5; ++i) {
-    vec1[i] = (i + 1) * 10;
-    vec2[i] = 2;
-  }
-
-  VectorNi result = vec1 / vec2;
-
-  for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(result[i], (i + 1) * 10 / 2);
-  }
-}
-
-// Test binary operator/ with scalar (array / scalar)
-TEST(MArrayTest, OperatorDivideScalar) {
-  VectorNi vec(5);
-
-  for (int i = 0; i < 5; ++i) {
-    vec[i] = (i + 1) * 10;
-  }
-
-  VectorNi result = vec / 2;
-
-  for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(result[i], (i + 1) * 10 / 2);
-  }
-}
-
-// Test binary operator/ with scalar (scalar / array)
-TEST(MArrayTest, OperatorScalarDivideArray) {
-  VectorNi vec(5);
-
-  for (int i = 0; i < 5; ++i) {
-    vec[i] = i + 1;
-  }
-
-  VectorNi result = 100 / vec;
-
-  for (int i = 0; i < 5; ++i) {
-    EXPECT_EQ(result[i], 100 / (i + 1));
-  }
-}
-
-// Test arithmetic operators with double
-TEST(MArrayTest, ArithmeticOperatorsDouble) {
-  VectorNd vec1(3);
-  VectorNd vec2(3);
-
-  vec1[0] = 1.5;
-  vec1[1] = 2.5;
-  vec1[2] = 3.5;
-  vec2[0] = 0.5;
-  vec2[1] = 1.0;
-  vec2[2] = 1.5;
-
-  VectorNd result_add = vec1 + vec2;
-  EXPECT_DOUBLE_EQ(result_add[0], 2.0);
-  EXPECT_DOUBLE_EQ(result_add[1], 3.5);
-  EXPECT_DOUBLE_EQ(result_add[2], 5.0);
-
-  VectorNd result_sub = vec1 - vec2;
-  EXPECT_DOUBLE_EQ(result_sub[0], 1.0);
-  EXPECT_DOUBLE_EQ(result_sub[1], 1.5);
-  EXPECT_DOUBLE_EQ(result_sub[2], 2.0);
-
-  VectorNd result_mul = vec1 * vec2;
-  EXPECT_DOUBLE_EQ(result_mul[0], 0.75);
-  EXPECT_DOUBLE_EQ(result_mul[1], 2.5);
-  EXPECT_DOUBLE_EQ(result_mul[2], 5.25);
-
-  VectorNd result_div = vec1 / vec2;
-  EXPECT_DOUBLE_EQ(result_div[0], 3.0);
-  EXPECT_DOUBLE_EQ(result_div[1], 2.5);
-  EXPECT_DOUBLE_EQ(result_div[2], 7.0 / 3.0);
-}
-
-// Test chained arithmetic operations
-TEST(MArrayTest, ChainedArithmeticOperations) {
-  VectorNi vec1(3);
-  VectorNi vec2(3);
-  VectorNi vec3(3);
-
-  vec1[0] = 10;
-  vec1[1] = 20;
-  vec1[2] = 30;
-  vec2[0] = 2;
-  vec2[1] = 3;
-  vec2[2] = 4;
-  vec3[0] = 1;
-  vec3[1] = 1;
-  vec3[2] = 1;
-
-  VectorNi result = (vec1 + vec2) * vec3 - 5;
-
-  EXPECT_EQ(result[0], (10 + 2) * 1 - 5);
-  EXPECT_EQ(result[1], (20 + 3) * 1 - 5);
-  EXPECT_EQ(result[2], (30 + 4) * 1 - 5);
-}
-
 }  // namespace mdecpp

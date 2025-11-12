@@ -24,6 +24,7 @@ list(APPEND HDRS
     globals.h
     error.h
     casts.h
+    numeric.h
     optparser.h
     timer.h
     cuda.h
@@ -33,6 +34,7 @@ list(APPEND HDRS
     uarray.h
     carray.h
     mspan.h
+    mindex.h
     marray.h
 )
 

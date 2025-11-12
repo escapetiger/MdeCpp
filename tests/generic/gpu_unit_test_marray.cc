@@ -11,6 +11,7 @@
 #include "generic/marray.h"
 #include "generic/globals.h"
 #include "generic/cuda.h"
+#include "algebra/algops.h"  // For binary operators (+, -, *, /, ==, !=)
 
 namespace mdecpp {
 

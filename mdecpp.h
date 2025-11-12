@@ -15,13 +15,14 @@
 #include "generic/optparser.h"
 #include "generic/timer.h"
 #include "generic/numeric.h"
-#include "generic/memory.h"
 #include "generic/forall.h"
 #include "generic/carray.h"
 #include "generic/uarray.h"
 #include "generic/mspan.h"
+#include "generic/mindex.h"
 #include "generic/marray.h"
 
+#include "algebra/algops.h"
 #include "algebra/lup.h"
 
 #ifdef MDECPP_USE_EIGEN

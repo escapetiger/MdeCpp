@@ -9,6 +9,7 @@ The project is under development.
 - 09/11/2025: Design project layout.
 - 10/11/2025: Add unit tests on CPU.
 - 11/11/2025: Add unit tests on GPU.
+- 12/11/2025: Add Eigen interface for MArray.
 
 ## Team
 

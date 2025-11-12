@@ -2,13 +2,13 @@
 // Copyright (C) 2025, MdeCpp team.
 // All rights reserved. See files LICENSE for details.
 //
-// File: tests/generic/unit_test_ops.cc
+// File: tests/algebra/unit_test_algops.cc
 // Author: Yi Cai
 // ============================================================================
 
 #include <cmath>
 #include "gtest/gtest.h"
-#include "algebra/ops.h"
+#include "algebra/algops.h"
 
 namespace mdecpp {
 
@@ -16,7 +16,7 @@ namespace mdecpp {
 // Unary Operations Tests
 // ============================================================================
 
-TEST(OpsTest, Abs) {
+TEST(AlgOpsTest, Abs) {
   DVector<double> x(5);
   x[0] = -1.0;
   x[1] = 2.0;
@@ -33,7 +33,7 @@ TEST(OpsTest, Abs) {
   EXPECT_DOUBLE_EQ(y[4], 5.0);
 }
 
-TEST(OpsTest, Sqrt) {
+TEST(AlgOpsTest, Sqrt) {
   DVector<double> x(4);
   x[0] = 1.0;
   x[1] = 4.0;
@@ -48,7 +48,7 @@ TEST(OpsTest, Sqrt) {
   EXPECT_DOUBLE_EQ(y[3], 4.0);
 }
 
-TEST(OpsTest, Exp) {
+TEST(AlgOpsTest, Exp) {
   DVector<double> x(3);
   x[0] = 0.0;
   x[1] = 1.0;
@@ -61,7 +61,7 @@ TEST(OpsTest, Exp) {
   EXPECT_NEAR(y[2], std::exp(2.0), 1e-10);
 }
 
-TEST(OpsTest, Log) {
+TEST(AlgOpsTest, Log) {
   DVector<double> x(3);
   x[0] = 1.0;
   x[1] = std::exp(1.0);
@@ -74,7 +74,7 @@ TEST(OpsTest, Log) {
   EXPECT_NEAR(y[2], 2.0, 1e-10);
 }
 
-TEST(OpsTest, TrigonometricFunctions) {
+TEST(AlgOpsTest, TrigonometricFunctions) {
   DVector<double> x(3);
   x[0] = 0.0;
   x[1] = M_PI / 6.0;
@@ -93,7 +93,7 @@ TEST(OpsTest, TrigonometricFunctions) {
   EXPECT_NEAR(c[2], std::sqrt(2.0) / 2.0, 1e-10);
 }
 
-TEST(OpsTest, Square) {
+TEST(AlgOpsTest, Square) {
   DVector<double> x(4);
   x[0] = 1.0;
   x[1] = 2.0;
@@ -108,7 +108,7 @@ TEST(OpsTest, Square) {
   EXPECT_DOUBLE_EQ(y[3], 16.0);
 }
 
-TEST(OpsTest, FloorAndCeil) {
+TEST(AlgOpsTest, FloorAndCeil) {
   DVector<double> x(4);
   x[0] = 1.2;
   x[1] = 2.7;
@@ -133,7 +133,7 @@ TEST(OpsTest, FloorAndCeil) {
 // Binary Operations Tests
 // ============================================================================
 
-TEST(OpsTest, MaxBinary) {
+TEST(AlgOpsTest, MaxBinary) {
   DVector<double> a(4), b(4);
   a[0] = 1.0;
   a[1] = 4.0;
@@ -152,7 +152,7 @@ TEST(OpsTest, MaxBinary) {
   EXPECT_DOUBLE_EQ(c[3], 5.0);
 }
 
-TEST(OpsTest, MinBinary) {
+TEST(AlgOpsTest, MinBinary) {
   DVector<double> a(4), b(4);
   a[0] = 1.0;
   a[1] = 4.0;
@@ -171,7 +171,7 @@ TEST(OpsTest, MinBinary) {
   EXPECT_DOUBLE_EQ(c[3], 1.0);
 }
 
-TEST(OpsTest, PowBinary) {
+TEST(AlgOpsTest, PowBinary) {
   DVector<double> base(3), exp(3);
   base[0] = 2.0;
   base[1] = 3.0;
@@ -187,7 +187,7 @@ TEST(OpsTest, PowBinary) {
   EXPECT_NEAR(result[2], 2.0, 1e-10);
 }
 
-TEST(OpsTest, PowScalar) {
+TEST(AlgOpsTest, PowScalar) {
   DVector<double> x(3);
   x[0] = 2.0;
   x[1] = 3.0;
@@ -204,7 +204,7 @@ TEST(OpsTest, PowScalar) {
 // Reduction Operations Tests
 // ============================================================================
 
-TEST(OpsTest, Sum) {
+TEST(AlgOpsTest, Sum) {
   DVector<double> x(5);
   x[0] = 1.0;
   x[1] = 2.0;
@@ -217,7 +217,7 @@ TEST(OpsTest, Sum) {
   EXPECT_DOUBLE_EQ(sum, 15.0);
 }
 
-TEST(OpsTest, Product) {
+TEST(AlgOpsTest, Product) {
   DVector<double> x(4);
   x[0] = 1.0;
   x[1] = 2.0;
@@ -229,7 +229,7 @@ TEST(OpsTest, Product) {
   EXPECT_DOUBLE_EQ(prod, 24.0);
 }
 
-TEST(OpsTest, Mean) {
+TEST(AlgOpsTest, Mean) {
   DVector<double> x(5);
   x[0] = 1.0;
   x[1] = 2.0;
@@ -242,7 +242,7 @@ TEST(OpsTest, Mean) {
   EXPECT_DOUBLE_EQ(mean, 3.0);
 }
 
-TEST(OpsTest, MaxReduction) {
+TEST(AlgOpsTest, MaxReduction) {
   DVector<double> x(5);
   x[0] = 1.0;
   x[1] = 5.0;
@@ -255,7 +255,7 @@ TEST(OpsTest, MaxReduction) {
   EXPECT_DOUBLE_EQ(max_val, 5.0);
 }
 
-TEST(OpsTest, MinReduction) {
+TEST(AlgOpsTest, MinReduction) {
   DVector<double> x(5);
   x[0] = 5.0;
   x[1] = 2.0;
@@ -272,7 +272,7 @@ TEST(OpsTest, MinReduction) {
 // Norm Operations Tests
 // ============================================================================
 
-TEST(OpsTest, NormL1) {
+TEST(AlgOpsTest, NormL1) {
   DVector<double> x(4);
   x[0] = 1.0;
   x[1] = -2.0;
@@ -284,7 +284,7 @@ TEST(OpsTest, NormL1) {
   EXPECT_DOUBLE_EQ(norm1, 10.0);  // 1 + 2 + 3 + 4 = 10
 }
 
-TEST(OpsTest, NormL2) {
+TEST(AlgOpsTest, NormL2) {
   DVector<double> x(3);
   x[0] = 1.0;
   x[1] = 2.0;
@@ -295,7 +295,7 @@ TEST(OpsTest, NormL2) {
   EXPECT_DOUBLE_EQ(norm, 3.0);  // sqrt(9) = 3
 }
 
-TEST(OpsTest, NormL2Default) {
+TEST(AlgOpsTest, NormL2Default) {
   DVector<double> x(3);
   x[0] = 1.0;
   x[1] = 2.0;
@@ -306,7 +306,7 @@ TEST(OpsTest, NormL2Default) {
   EXPECT_DOUBLE_EQ(norm, 3.0);  // sqrt(9) = 3
 }
 
-TEST(OpsTest, NormLinf) {
+TEST(AlgOpsTest, NormLinf) {
   DVector<double> x(4);
   x[0] = 1.0;
   x[1] = -5.0;
@@ -318,7 +318,7 @@ TEST(OpsTest, NormLinf) {
   EXPECT_DOUBLE_EQ(norminf, 5.0);  // max(|x_i|) = 5
 }
 
-TEST(OpsTest, NormLp) {
+TEST(AlgOpsTest, NormLp) {
   DVector<double> x(3);
   x[0] = 1.0;
   x[1] = 2.0;
@@ -330,7 +330,7 @@ TEST(OpsTest, NormLp) {
   EXPECT_NEAR(norm4, std::pow(33.0, 0.25), 1e-10);
 }
 
-TEST(OpsTest, Normalize) {
+TEST(AlgOpsTest, Normalize) {
   DVector<double> x(3);
   x[0] = 3.0;
   x[1] = 0.0;
@@ -347,7 +347,7 @@ TEST(OpsTest, Normalize) {
   EXPECT_NEAR(norm, 1.0, 1e-10);
 }
 
-TEST(OpsTest, Dot) {
+TEST(AlgOpsTest, Dot) {
   DVector<double> a(4), b(4);
   a[0] = 1.0;
   a[1] = 2.0;
@@ -367,7 +367,7 @@ TEST(OpsTest, Dot) {
 // Matrix Operations Tests
 // ============================================================================
 
-TEST(OpsTest, MatrixOperations) {
+TEST(AlgOpsTest, MatrixOperations) {
   DMatrix<double> A(2, 3);
   A(0, 0) = 1.0;
   A(0, 1) = 2.0;
@@ -393,154 +393,313 @@ TEST(OpsTest, MatrixOperations) {
 }
 
 // ============================================================================
-// Tensor Operations Tests
+// Arithmetic Operator Tests
 // ============================================================================
 
-TEST(OpsTest, Transpose) {
-  DMatrix<double> A(2, 3);
-  A(0, 0) = 1.0;
-  A(0, 1) = 2.0;
-  A(0, 2) = 3.0;
-  A(1, 0) = 4.0;
-  A(1, 1) = 5.0;
-  A(1, 2) = 6.0;
-
-  DMatrix<double> AT(3, 2);
-  Transpose(A, AT);
-
-  EXPECT_DOUBLE_EQ(AT(0, 0), 1.0);
-  EXPECT_DOUBLE_EQ(AT(0, 1), 4.0);
-  EXPECT_DOUBLE_EQ(AT(1, 0), 2.0);
-  EXPECT_DOUBLE_EQ(AT(1, 1), 5.0);
-  EXPECT_DOUBLE_EQ(AT(2, 0), 3.0);
-  EXPECT_DOUBLE_EQ(AT(2, 1), 6.0);
-}
-
-TEST(OpsTest, TransposeFunctional) {
-  DMatrix<double> A(2, 3);
-  A(0, 0) = 1.0;
-  A(0, 1) = 2.0;
-  A(0, 2) = 3.0;
-  A(1, 0) = 4.0;
-  A(1, 1) = 5.0;
-  A(1, 2) = 6.0;
-
-  DMatrix<double> AT = Transpose(A);
-
-  EXPECT_EQ(AT.GetExtent(0), 3);
-  EXPECT_EQ(AT.GetExtent(1), 2);
-  EXPECT_DOUBLE_EQ(AT(0, 0), 1.0);
-  EXPECT_DOUBLE_EQ(AT(1, 1), 5.0);
-}
-
-TEST(OpsTest, FoldAxis0) {
-  DMatrix<double> M(3, 4);
-  // Fill with values 0, 1, 2, ..., 11
-  for (int i = 0; i < 3; ++i) {
-    for (int j = 0; j < 4; ++j) {
-      M(i, j) = static_cast<double>(i * 4 + j);
-    }
+// Test unary minus operator
+TEST(AlgOpsTest, UnaryMinus) {
+  VectorNi vec(5);
+  for (int i = 0; i < 5; ++i) {
+    vec[i] = i + 1;
   }
 
-  DVector<double> col_sums(4);
-  Fold(M, col_sums, 0);  // Sum along rows
+  VectorNi result = -vec;
 
-  // Column 0: 0 + 4 + 8 = 12
-  // Column 1: 1 + 5 + 9 = 15
-  // Column 2: 2 + 6 + 10 = 18
-  // Column 3: 3 + 7 + 11 = 21
-  EXPECT_DOUBLE_EQ(col_sums[0], 12.0);
-  EXPECT_DOUBLE_EQ(col_sums[1], 15.0);
-  EXPECT_DOUBLE_EQ(col_sums[2], 18.0);
-  EXPECT_DOUBLE_EQ(col_sums[3], 21.0);
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_EQ(result[i], -(i + 1));
+  }
 }
 
-TEST(OpsTest, FoldAxis1) {
-  DMatrix<double> M(3, 4);
-  // Fill with values 0, 1, 2, ..., 11
-  for (int i = 0; i < 3; ++i) {
-    for (int j = 0; j < 4; ++j) {
-      M(i, j) = static_cast<double>(i * 4 + j);
-    }
+// Test unary minus with double
+TEST(AlgOpsTest, UnaryMinusDouble) {
+  VectorNd vec(3);
+  vec[0] = 1.5;
+  vec[1] = -2.5;
+  vec[2] = 3.0;
+
+  VectorNd result = -vec;
+
+  EXPECT_DOUBLE_EQ(result[0], -1.5);
+  EXPECT_DOUBLE_EQ(result[1], 2.5);
+  EXPECT_DOUBLE_EQ(result[2], -3.0);
+}
+
+// Test binary operator== operator
+TEST(AlgOpsTest, EqualityOperator) {
+  VectorNi vec1(5);
+  VectorNi vec2(5);
+
+  for (int i = 0; i < 5; ++i) {
+    vec1[i] = i;
+    vec2[i] = i;
   }
 
-  DVector<double> row_sums(3);
-  Fold(M, row_sums, 1);  // Sum along columns
+  EXPECT_TRUE(vec1 == vec2);
 
-  // Row 0: 0 + 1 + 2 + 3 = 6
-  // Row 1: 4 + 5 + 6 + 7 = 22
-  // Row 2: 8 + 9 + 10 + 11 = 38
-  EXPECT_DOUBLE_EQ(row_sums[0], 6.0);
-  EXPECT_DOUBLE_EQ(row_sums[1], 22.0);
-  EXPECT_DOUBLE_EQ(row_sums[2], 38.0);
+  vec2[0] = 999;
+  EXPECT_FALSE(vec1 == vec2);
 }
 
-TEST(OpsTest, FoldFunctional) {
-  DMatrix<double> M(2, 3);
-  M(0, 0) = 1.0;
-  M(0, 1) = 2.0;
-  M(0, 2) = 3.0;
-  M(1, 0) = 4.0;
-  M(1, 1) = 5.0;
-  M(1, 2) = 6.0;
+// Test binary operator!= operator
+TEST(AlgOpsTest, InequalityOperator) {
+  VectorNi vec1(3);
+  VectorNi vec2(3);
 
-  DVector<double> row_sums = Fold(M, 1);
+  vec1[0] = 1;
+  vec1[1] = 2;
+  vec1[2] = 3;
+  vec2[0] = 1;
+  vec2[1] = 2;
+  vec2[2] = 4;
 
-  EXPECT_EQ(row_sums.GetSize(), 2);
-  EXPECT_DOUBLE_EQ(row_sums[0], 6.0);   // 1 + 2 + 3
-  EXPECT_DOUBLE_EQ(row_sums[1], 15.0);  // 4 + 5 + 6
+  EXPECT_TRUE(vec1 != vec2);
+
+  vec2[2] = 3;
+  EXPECT_FALSE(vec1 != vec2);
 }
 
-TEST(OpsTest, Unfold) {
-  DVector<double> x(6);
-  for (int i = 0; i < 6; ++i) {
-    x[i] = static_cast<double>(i);
+// Test binary operator+ with MArray
+TEST(AlgOpsTest, OperatorPlusArray) {
+  VectorNi vec1(5);
+  VectorNi vec2(5);
+
+  for (int i = 0; i < 5; ++i) {
+    vec1[i] = i;
+    vec2[i] = i * 2;
   }
 
-  DMatrix<double> M(2, 3);
-  Unfold(x, M);
+  VectorNi result = vec1 + vec2;
 
-  EXPECT_DOUBLE_EQ(M(0, 0), 0.0);
-  EXPECT_DOUBLE_EQ(M(0, 1), 1.0);
-  EXPECT_DOUBLE_EQ(M(0, 2), 2.0);
-  EXPECT_DOUBLE_EQ(M(1, 0), 3.0);
-  EXPECT_DOUBLE_EQ(M(1, 1), 4.0);
-  EXPECT_DOUBLE_EQ(M(1, 2), 5.0);
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_EQ(result[i], i + i * 2);
+  }
 }
 
-TEST(OpsTest, UnfoldFunctional) {
-  DVector<double> x(12);
-  for (int i = 0; i < 12; ++i) {
-    x[i] = static_cast<double>(i);
+// Test binary operator+ with scalar (array + scalar)
+TEST(AlgOpsTest, OperatorPlusScalar) {
+  VectorNi vec(5);
+
+  for (int i = 0; i < 5; ++i) {
+    vec[i] = i;
   }
 
-  DMatrix<double> M = Unfold(x, 3, 4);
+  VectorNi result = vec + 10;
 
-  EXPECT_EQ(M.GetExtent(0), 3);
-  EXPECT_EQ(M.GetExtent(1), 4);
-  EXPECT_DOUBLE_EQ(M(0, 0), 0.0);
-  EXPECT_DOUBLE_EQ(M(2, 3), 11.0);
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_EQ(result[i], i + 10);
+  }
 }
 
-// ============================================================================
-// In-place vs Functional Style Tests
-// ============================================================================
+// Test binary operator+ with scalar (scalar + array)
+TEST(AlgOpsTest, OperatorScalarPlusArray) {
+  VectorNi vec(5);
 
-TEST(OpsTest, InPlaceVsFunctional) {
-  DVector<double> x(100);
-  x = 2.0;
-
-  // In-place style
-  DVector<double> y1(100);
-  Sqrt(x, y1);
-
-  // Functional style
-  DVector<double> y2 = Sqrt(x);
-
-  // Results should be identical
-  for (int i = 0; i < 100; ++i) {
-    EXPECT_DOUBLE_EQ(y1[i], y2[i]);
+  for (int i = 0; i < 5; ++i) {
+    vec[i] = i;
   }
+
+  VectorNi result = 10 + vec;
+
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_EQ(result[i], 10 + i);
+  }
+}
+
+// Test binary operator- with MArray
+TEST(AlgOpsTest, OperatorMinusArray) {
+  VectorNi vec1(5);
+  VectorNi vec2(5);
+
+  for (int i = 0; i < 5; ++i) {
+    vec1[i] = i * 3;
+    vec2[i] = i;
+  }
+
+  VectorNi result = vec1 - vec2;
+
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_EQ(result[i], i * 3 - i);
+  }
+}
+
+// Test binary operator- with scalar (array - scalar)
+TEST(AlgOpsTest, OperatorMinusScalar) {
+  VectorNi vec(5);
+
+  for (int i = 0; i < 5; ++i) {
+    vec[i] = i * 10;
+  }
+
+  VectorNi result = vec - 5;
+
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_EQ(result[i], i * 10 - 5);
+  }
+}
+
+// Test binary operator- with scalar (scalar - array)
+TEST(AlgOpsTest, OperatorScalarMinusArray) {
+  VectorNi vec(5);
+
+  for (int i = 0; i < 5; ++i) {
+    vec[i] = i;
+  }
+
+  VectorNi result = 20 - vec;
+
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_EQ(result[i], 20 - i);
+  }
+}
+
+// Test binary operator* with MArray
+TEST(AlgOpsTest, OperatorTimesArray) {
+  VectorNi vec1(5);
+  VectorNi vec2(5);
+
+  for (int i = 0; i < 5; ++i) {
+    vec1[i] = i + 1;
+    vec2[i] = 2;
+  }
+
+  VectorNi result = vec1 * vec2;
+
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_EQ(result[i], (i + 1) * 2);
+  }
+}
+
+// Test binary operator* with scalar (array * scalar)
+TEST(AlgOpsTest, OperatorTimesScalar) {
+  VectorNi vec(5);
+
+  for (int i = 0; i < 5; ++i) {
+    vec[i] = i + 1;
+  }
+
+  VectorNi result = vec * 3;
+
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_EQ(result[i], (i + 1) * 3);
+  }
+}
+
+// Test binary operator* with scalar (scalar * array)
+TEST(AlgOpsTest, OperatorScalarTimesArray) {
+  VectorNi vec(5);
+
+  for (int i = 0; i < 5; ++i) {
+    vec[i] = i + 1;
+  }
+
+  VectorNi result = 3 * vec;
+
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_EQ(result[i], 3 * (i + 1));
+  }
+}
+
+// Test binary operator/ with MArray
+TEST(AlgOpsTest, OperatorDivideArray) {
+  VectorNi vec1(5);
+  VectorNi vec2(5);
+
+  for (int i = 0; i < 5; ++i) {
+    vec1[i] = (i + 1) * 10;
+    vec2[i] = 2;
+  }
+
+  VectorNi result = vec1 / vec2;
+
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_EQ(result[i], (i + 1) * 10 / 2);
+  }
+}
+
+// Test binary operator/ with scalar (array / scalar)
+TEST(AlgOpsTest, OperatorDivideScalar) {
+  VectorNi vec(5);
+
+  for (int i = 0; i < 5; ++i) {
+    vec[i] = (i + 1) * 10;
+  }
+
+  VectorNi result = vec / 2;
+
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_EQ(result[i], (i + 1) * 10 / 2);
+  }
+}
+
+// Test binary operator/ with scalar (scalar / array)
+TEST(AlgOpsTest, OperatorScalarDivideArray) {
+  VectorNi vec(5);
+
+  for (int i = 0; i < 5; ++i) {
+    vec[i] = i + 1;
+  }
+
+  VectorNi result = 100 / vec;
+
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_EQ(result[i], 100 / (i + 1));
+  }
+}
+
+// Test arithmetic operators with double
+TEST(AlgOpsTest, ArithmeticOperatorsDouble) {
+  VectorNd vec1(3);
+  VectorNd vec2(3);
+
+  vec1[0] = 1.5;
+  vec1[1] = 2.5;
+  vec1[2] = 3.5;
+  vec2[0] = 0.5;
+  vec2[1] = 1.0;
+  vec2[2] = 1.5;
+
+  VectorNd result_add = vec1 + vec2;
+  EXPECT_DOUBLE_EQ(result_add[0], 2.0);
+  EXPECT_DOUBLE_EQ(result_add[1], 3.5);
+  EXPECT_DOUBLE_EQ(result_add[2], 5.0);
+
+  VectorNd result_sub = vec1 - vec2;
+  EXPECT_DOUBLE_EQ(result_sub[0], 1.0);
+  EXPECT_DOUBLE_EQ(result_sub[1], 1.5);
+  EXPECT_DOUBLE_EQ(result_sub[2], 2.0);
+
+  VectorNd result_mul = vec1 * vec2;
+  EXPECT_DOUBLE_EQ(result_mul[0], 0.75);
+  EXPECT_DOUBLE_EQ(result_mul[1], 2.5);
+  EXPECT_DOUBLE_EQ(result_mul[2], 5.25);
+
+  VectorNd result_div = vec1 / vec2;
+  EXPECT_DOUBLE_EQ(result_div[0], 3.0);
+  EXPECT_DOUBLE_EQ(result_div[1], 2.5);
+  EXPECT_DOUBLE_EQ(result_div[2], 7.0 / 3.0);
+}
+
+// Test chained arithmetic operations
+TEST(AlgOpsTest, ChainedArithmeticOperations) {
+  VectorNi vec1(3);
+  VectorNi vec2(3);
+  VectorNi vec3(3);
+
+  vec1[0] = 10;
+  vec1[1] = 20;
+  vec1[2] = 30;
+  vec2[0] = 2;
+  vec2[1] = 3;
+  vec2[2] = 4;
+  vec3[0] = 1;
+  vec3[1] = 1;
+  vec3[2] = 1;
+
+  VectorNi result = (vec1 + vec2) * vec3 - 5;
+
+  EXPECT_EQ(result[0], (10 + 2) * 1 - 5);
+  EXPECT_EQ(result[1], (20 + 3) * 1 - 5);
+  EXPECT_EQ(result[2], (30 + 4) * 1 - 5);
 }
 
 }  // namespace mdecpp

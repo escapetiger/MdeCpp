@@ -19,7 +19,7 @@
 #include "generic/casts.h"
 #include "generic/uarray.h"
 #include "generic/numeric.h"
-#include "generic/index.h"
+#include "generic/mindex.h"
 #include "random/generator.h"
 #include "random/prime.h"
 #include "random/permutation.h"
@@ -335,7 +335,7 @@ class StratifiedSampler : public RandomSampler<T, UniformGenerator<T>> {
     MDECPP_VERIFY(m == TotalStrata(n),
                   "strata size and sample number mismatched");
 
-    IndexIterator<> it(strata_);
+    DIterator<2> it(strata_);
     for (it.Reset(); !it.IsExhausted(); ++it) {
       int i = it.GetCount();
       T p = (jitter_) ? this->generator_->Next() : 0.5;

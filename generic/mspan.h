@@ -21,13 +21,18 @@ template <int... Extents>
 class MShape {
  public:
   static constexpr int GetRank() { return sizeof...(Extents); }
+
   static constexpr int GetDynamicRank() {
     return ((Extents == kDynamicExtent ? 1 : 0) + ...);
   }
 
-  static constexpr int NDims() { return GetRank() > 0 ? GetRank() : 1; }
+  static constexpr bool IsDynamic() { return GetDynamicRank() > 0; }
 
-  static constexpr int NExtents() {
+  static constexpr bool IsStatic() { return !IsDynamic(); }
+
+  static constexpr int GetNDims() { return GetRank() > 0 ? GetRank() : 1; }
+
+  static constexpr int GetNExtents() {
     return GetDynamicRank() > 0 ? GetDynamicRank() : 1;
   }
 
@@ -55,6 +60,8 @@ class MShape {
     return 0;
   }
 
+  constexpr int operator[](int i) const { return GetExtent(i); }
+
   constexpr int GetSize() const {
     int result = 1;
     for (int i = 0; i < GetRank(); ++i) {
@@ -64,7 +71,7 @@ class MShape {
   }
 
  private:
-  int extents_[NExtents()];
+  int extents_[GetNExtents()];
 
   template <typename Index>
   constexpr void InitExtents(int idx, Index head) {
@@ -108,7 +115,7 @@ struct LayoutLeft {
 
    private:
     Shape shape_;
-    int strides_[Shape::NDims()];
+    int strides_[Shape::GetNDims()];
 
     constexpr void ComputeStrides() {
       if constexpr (Shape::GetRank() > 0) {
@@ -162,7 +169,7 @@ struct LayoutRight {
 
    private:
     Shape shape_;
-    int strides_[Shape::NDims()];
+    int strides_[Shape::GetNDims()];
 
     constexpr void ComputeStrides() {
       if constexpr (Shape::GetRank() > 0) {
@@ -231,7 +238,7 @@ struct LayoutStride {
 
    private:
     Shape shape_;
-    int strides_[Shape::NDims()];
+    int strides_[Shape::GetNDims()];
 
     template <typename Index>
     constexpr int ComputeOffset(int dim, Index idx) const {

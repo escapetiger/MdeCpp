@@ -7,51 +7,58 @@
 # E-mail: yicaim@stu.xmu.edu.cn
 # ============================================================================
 
-# directories
+# Naming convention:
+#   Targets: lowercase with hyphens, e.g., unit-test-generic 
+#   Variables: uppercase with underscores, e.g., ROOT_DIR
+
 ROOT_DIR = $(PWD)
+BUILD_DIR = $(ROOT_DIR)/build
+
+#=======================================================================
+# MDECPP prompts
+#=======================================================================
 
 all: build compile 
 
 build:
-	@cmake -S . -B build
+	@cmake -S . -B $(BUILD_DIR)
 
 .PHONY: compile
 compile: build
-	@cmake --build build -j
+	@cmake --build $(BUILD_DIR) -j
 
 .PHONY: examples
 examples: 
-	@cmake --build build --target examples -j
-
+	@cmake --build $(BUILD_DIR) --target examples -j
 .PHONY: miniapps
 miniapps: 
-	@cmake --build build --target miniapps -j
+	@cmake --build $(BUILD_DIR) --target miniapps -j
 
 .PHONY: tests
 tests: 
-	@cmake --build build --target tests -j
+	@cmake --build $(BUILD_DIR) --target tests -j
 
-.PHONY: unit-test_all
-unit-test_all: unit-test-generic unit-test-algebra
+.PHONY: unit-test-all
+unit-test-all: unit-test-generic unit-test-algebra
 
 .PHONY: unit-test-generic
 unit-test-generic:
-	@ctest --test-dir build -R generic.* --output-on-failure
+	@ctest --test-dir $(BUILD_DIR) -R generic.* --output-on-failure
 
 .PHONY: unit-test-algebra
 unit-test-algebra:
-	@ctest --test-dir build -R algebra.* --output-on-failure
+	@ctest --test-dir $(BUILD_DIR) -R algebra.* --output-on-failure
 
 .PHONY: clean
 clean:
-	@cmake --build build --target clean
+	@cmake --build $(BUILD_DIR) --target clean
 
 .PHONY: destroy
 destroy:
-	@rm -rf build
+	@rm -rf $(BUILD_DIR)
 
 #=======================================================================
-# GIT shortcuts
+# GIT prompts 
 #=======================================================================
 
 # Repository configuration

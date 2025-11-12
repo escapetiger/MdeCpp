@@ -26,8 +26,12 @@ Key CMake options (set via `-D` flags or in `config/user.cmake`):
 - `MDECPP_USE_EIGEN`: Enable Eigen library (default: OFF)
 - `MDECPP_USE_MKL`: Enable Intel MKL (default: OFF)
 - `MDECPP_USE_OPENMP`: Enable OpenMP (default: OFF)
+- `MDECPP_DEBUG`: Enable debug mode (default: ON)
+- `MDECPP_USE_EXCEPTION`: Enable exceptions (default: ON)
+- `MDECPP_USE_GTEST`: Enable GoogleTest library (default: ON)
 - `MDECPP_USE_TESTING`: Enable unit tests (default: ON)
 - `MDECPP_USE_EXAMPLES`: Build examples (default: ON)
+- `MDECPP_USE_MINIAPPS`: Build miniapps (default: ON)
 - `CUDA_ARCH`: Target CUDA architecture (default: sm_86)
 
 ### Building
@@ -66,33 +70,37 @@ make destroy          # Remove entire build/ directory
 
 ### Testing
 
-The project uses GoogleTest for unit testing with separate executables for CPU and GPU tests.
+The project uses GoogleTest for unit testing with automatic test grouping by layer.
 
 ```bash
-# Build and run all tests (using Makefile shortcut)
-make tests            # Build tests
-make unit_tests       # Run tests with ctest
+# Build and run all tests (using Makefile shortcuts)
+make tests                  # Build all tests
+make unit-test_all          # Run all tests
+make unit-test-generic      # Run only generic layer tests
+make unit-test-algebra      # Run only algebra layer tests
 
-# Or manually
+# Or use ctest directly
 cd build
-ctest                 # Run all tests
-ctest --output-on-failure  # Show output only for failures
-
-# Run specific test by name
-ctest -R unit_tests -V        # Verbose output
-ctest -R gpu_unit_tests -V    # GPU tests only
-
-# Run tests directly
-./build/tests/unit_tests              # CPU tests
-./build/tests/gpu_unit_tests          # GPU tests (if CUDA enabled)
+ctest                               # Run all tests
+ctest --output-on-failure           # Show output only for failures
+ctest -R algebra.* -V               # Run all algebra tests with verbose output
+ctest -R generic.gpu.* -V           # Run GPU tests for generic layer
+ctest -R algebra.OpsTest.Abs -V     # Run a specific test case
 ```
 
 **Test organization**:
 
-- `/tests/generic/`: Tests for foundation layer components
+- Tests are organized by layer: `tests/generic/`, `tests/algebra/`
+- Test files follow naming patterns:
   - `unit_test_*.cc`: CPU test files
-  - `gpu_unit_test_*.cc`: GPU-specific test files
-- Tests are organized by component (carray, uarray, marray, optparser, etc.)
+  - `gpu_unit_test_*.cc`: GPU-specific test files (only built when `MDECPP_USE_CUDA=ON`)
+- CMake automatically groups tests by directory and builds one executable per layer:
+  - `unit_test_generic`: CPU tests for generic layer
+  - `unit_test_algebra`: CPU tests for algebra layer
+  - `gpu_unit_test_generic`: GPU tests for generic layer (if CUDA enabled)
+  - `gpu_unit_test_algebra`: GPU tests for algebra layer (if CUDA enabled)
+- Test naming convention: `<layer>.<TestSuite>.<TestCase>` (e.g., `algebra.OpsTest.Abs`)
+  - GPU tests add `.gpu.` prefix: `<layer>.gpu.<TestSuite>.<TestCase>`
 - Each test file uses GoogleTest macros (`TEST()`, `EXPECT_EQ()`, etc.)
 
 ### Installing
@@ -193,7 +201,14 @@ This project strictly follows the [Google C++ Style Guide](https://google.github
 The project uses cpplint with configuration in `CPPLINT.cfg`:
 
 - Line length limit: 100 characters
-- Disabled filters: C++11 checks, pragma once, include subdir, runtime references, readability braces
+- Disabled filters: C++11 checks, pragma once, include subdir, copyright, runtime references, whitespace newline
+- Excluded directories: `doc/*`, `config/*`
+
+To lint your code:
+
+```bash
+cpplint --recursive generic/ algebra/ tests/ examples/
+```
 
 ## Common Development Patterns
 

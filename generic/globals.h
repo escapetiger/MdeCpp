@@ -36,6 +36,8 @@
 #include <iomanip>
 #include <iostream>
 #include <string>
+#include <utility>
+#include <cstddef>
 #include "../config/config.h"
 
 namespace mdecpp {
@@ -154,6 +156,22 @@ void PPrint(std::ostream& os, const T& x) {
   }
   os << x;
 }
+
+// 1) Build an integer_sequence<int, I, I, ..., I> (length N)
+namespace details {
+template <int I, class Seq>
+struct repeat_int;
+
+template <int I, std::size_t... Is>
+struct repeat_int<I, std::index_sequence<Is...>> {
+  // (void)Is silences "unused" and expands N times; each element is I
+  using type = std::integer_sequence<int, (static_cast<void>(Is), I)...>;
+};
+}  // namespace details
+
+template <int I, std::size_t N>
+using repeat_int_t =
+    typename details::repeat_int<I, std::make_index_sequence<N>>::type;
 
 /// @brief Special value indicating dynamic extent
 static constexpr int kDynamicExtent = -1;

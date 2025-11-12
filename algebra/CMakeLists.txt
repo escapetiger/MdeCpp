@@ -9,15 +9,16 @@
 
 list(APPEND SRCS 
     lup.cc
-    # marray.cc
 )
 
 list(APPEND HDRS
     lup.h
-    ops.h
-    # mspan.h
-    # marray.h
+    algops.h
 )
+
+if (MDECPP_USE_EIGEN)
+    list(APPEND HDRS eigen.h) 
+endif()
 
 convert_filenames_to_full_paths(SRCS)
 convert_filenames_to_full_paths(HDRS)

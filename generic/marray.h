@@ -152,6 +152,7 @@ class MArray {
  public:
   /// Type alias for the associated span type
   using Span = MSpan<Shape, Layout>;
+  using DType = T;
 
   /// Get the rank (number of dimensions) of the array
   static constexpr int GetRank() { return Shape::GetRank(); }
@@ -585,110 +586,9 @@ class MArray {
 // ============================================================================
 // Non-member functions
 // ============================================================================
-
-/// @brief Equality comparison for MArray
-/// @tparam T Element type
-/// @tparam Shape Shape type
-/// @tparam Layout Layout type
-/// @param lhs Left-hand side array
-/// @param rhs Right-hand side array
-/// @return True if arrays have same shape and all elements are equal
-template <typename T, typename Shape, typename Layout>
-inline bool operator==(const MArray<T, Shape, Layout>& lhs,
-                       const MArray<T, Shape, Layout>& rhs) {
-  if (lhs.GetSize() != rhs.GetSize()) return false;
-  if (lhs.GetShape().GetSize() != rhs.GetShape().GetSize()) return false;
-
-  for (int i = 0; i < Shape::GetRank(); ++i) {
-    if (lhs.GetExtent(i) != rhs.GetExtent(i)) return false;
-  }
-
-  const T* lhs_data = lhs.HostRead();
-  const T* rhs_data = rhs.HostRead();
-  for (int i = 0; i < lhs.GetSize(); ++i) {
-    if (lhs_data[i] != rhs_data[i]) return false;
-  }
-  return true;
-}
-
-/// @brief Inequality comparison for MArray
-/// @tparam T Element type
-/// @tparam Shape Shape type
-/// @tparam Layout Layout type
-/// @param lhs Left-hand side array
-/// @param rhs Right-hand side array
-/// @return True if arrays differ in shape or any element
-template <typename T, typename Shape, typename Layout>
-inline bool operator!=(const MArray<T, Shape, Layout>& lhs,
-                       const MArray<T, Shape, Layout>& rhs) {
-  return !(lhs == rhs);
-}
-
-// ========== Binary Arithmetic Operators (MArray + MArray) ==========
-
-/// @brief Element-wise addition of two arrays
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout> operator+(const MArray<T, Shape, Layout>& lhs,
-                                          const MArray<T, Shape, Layout>& rhs);
-
-/// @brief Element-wise subtraction of two arrays
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout> operator-(const MArray<T, Shape, Layout>& lhs,
-                                          const MArray<T, Shape, Layout>& rhs);
-
-/// @brief Element-wise multiplication of two arrays
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout> operator*(const MArray<T, Shape, Layout>& lhs,
-                                          const MArray<T, Shape, Layout>& rhs);
-
-/// @brief Element-wise division of two arrays
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout> operator/(const MArray<T, Shape, Layout>& lhs,
-                                          const MArray<T, Shape, Layout>& rhs);
-
-// ========== Binary Arithmetic Operators (MArray + Scalar) ==========
-
-/// @brief Add scalar to all elements of array
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout> operator+(const MArray<T, Shape, Layout>& lhs,
-                                          const T& rhs);
-
-/// @brief Subtract scalar from all elements of array
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout> operator-(const MArray<T, Shape, Layout>& lhs,
-                                          const T& rhs);
-
-/// @brief Multiply all elements of array by scalar
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout> operator*(const MArray<T, Shape, Layout>& lhs,
-                                          const T& rhs);
-
-/// @brief Divide all elements of array by scalar
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout> operator/(const MArray<T, Shape, Layout>& lhs,
-                                          const T& rhs);
-
-// ========== Binary Arithmetic Operators (Scalar + MArray) ==========
-
-/// @brief Add array elements to scalar
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout> operator+(const T& lhs,
-                                          const MArray<T, Shape, Layout>& rhs);
-
-/// @brief Subtract array elements from scalar
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout> operator-(const T& lhs,
-                                          const MArray<T, Shape, Layout>& rhs);
-
-/// @brief Multiply scalar by array elements
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout> operator*(const T& lhs,
-                                          const MArray<T, Shape, Layout>& rhs);
-
-/// @brief Divide scalar by array elements
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout> operator/(const T& lhs,
-                                          const MArray<T, Shape, Layout>& rhs);
+// NOTE: Binary arithmetic operators (+, -, *, /) and comparison operators
+// (==, !=) are now defined in algebra/algops.h to avoid circular dependencies
+// and to use simplified template signatures.
 
 /// @brief Swap two MArray objects (efficient, O(1))
 /// @tparam T Element type
@@ -1034,157 +934,31 @@ void MArray<T, Shape, Layout>::Load(std::istream& in, int fmt) {
   }
 }
 
-// Binary arithmetic operators (MArray op MArray)
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout> operator+(const MArray<T, Shape, Layout>& lhs,
-                                          const MArray<T, Shape, Layout>& rhs) {
-  MArray<T, Shape, Layout> result(lhs);
-  result += rhs;
-  return result;
-}
-
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout> operator-(const MArray<T, Shape, Layout>& lhs,
-                                          const MArray<T, Shape, Layout>& rhs) {
-  MArray<T, Shape, Layout> result(lhs);
-  result -= rhs;
-  return result;
-}
-
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout> operator*(const MArray<T, Shape, Layout>& lhs,
-                                          const MArray<T, Shape, Layout>& rhs) {
-  MArray<T, Shape, Layout> result(lhs);
-  result *= rhs;
-  return result;
-}
-
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout> operator/(const MArray<T, Shape, Layout>& lhs,
-                                          const MArray<T, Shape, Layout>& rhs) {
-  MArray<T, Shape, Layout> result(lhs);
-  result /= rhs;
-  return result;
-}
-
-// Binary arithmetic operators (MArray op scalar)
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout> operator+(const MArray<T, Shape, Layout>& lhs,
-                                          const T& rhs) {
-  MArray<T, Shape, Layout> result(lhs);
-  result += rhs;
-  return result;
-}
-
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout> operator-(const MArray<T, Shape, Layout>& lhs,
-                                          const T& rhs) {
-  MArray<T, Shape, Layout> result(lhs);
-  result -= rhs;
-  return result;
-}
-
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout> operator*(const MArray<T, Shape, Layout>& lhs,
-                                          const T& rhs) {
-  MArray<T, Shape, Layout> result(lhs);
-  result *= rhs;
-  return result;
-}
-
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout> operator/(const MArray<T, Shape, Layout>& lhs,
-                                          const T& rhs) {
-  MArray<T, Shape, Layout> result(lhs);
-  result /= rhs;
-  return result;
-}
-
-// Binary arithmetic operators (scalar op MArray)
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout> operator+(const T& lhs,
-                                          const MArray<T, Shape, Layout>& rhs) {
-  MArray<T, Shape, Layout> result(rhs.GetShape());
-  const int N = rhs.GetSize();
-  T* x = result.HostWrite();
-  const T* y = rhs.HostRead();
-  MDECPP_FORALL_SWITCH(rhs.UseDevice(), i, N, x[i] = lhs + y[i];);
-  return result;
-}
-
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout> operator-(const T& lhs,
-                                          const MArray<T, Shape, Layout>& rhs) {
-  MArray<T, Shape, Layout> result(rhs.GetShape());
-  const int N = rhs.GetSize();
-  T* x = result.HostWrite();
-  const T* y = rhs.HostRead();
-  MDECPP_FORALL_SWITCH(rhs.UseDevice(), i, N, x[i] = lhs - y[i];);
-  return result;
-}
-
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout> operator*(const T& lhs,
-                                          const MArray<T, Shape, Layout>& rhs) {
-  MArray<T, Shape, Layout> result(rhs.GetShape());
-  const int N = rhs.GetSize();
-  T* x = result.HostWrite();
-  const T* y = rhs.HostRead();
-  MDECPP_FORALL_SWITCH(rhs.UseDevice(), i, N, x[i] = lhs * y[i];);
-  return result;
-}
-
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout> operator/(const T& lhs,
-                                          const MArray<T, Shape, Layout>& rhs) {
-  MArray<T, Shape, Layout> result(rhs.GetShape());
-  const int N = rhs.GetSize();
-  T* x = result.HostWrite();
-  const T* y = rhs.HostRead();
-  MDECPP_FORALL_SWITCH(rhs.UseDevice(), i, N, x[i] = lhs / y[i];);
-  return result;
-}
-
 // ============================================================================
 // Generic type aliases
 // ============================================================================
 
-/// @brief Generic dynamic-size vector type
-/// @tparam T Element type
-///
-/// @par Usage:
-/// @code
-/// DVector<double> v(100);     // Dynamic vector of doubles
-/// DVector<int> iv(50);        // Dynamic vector of ints
-/// DVector<float> fv(200);     // Dynamic vector of floats
-/// @endcode
-template <typename T>
-using DVector = MArray<T, MShape<kDynamicExtent>>;
-
-/// @brief Generic dynamic-size matrix type
-/// @tparam T Element type
-///
-/// @par Usage:
-/// @code
-/// DMatrix<double> m(10, 20);  // 10x20 matrix of doubles
-/// DMatrix<int> im(5, 5);      // 5x5 matrix of ints
-/// DMatrix<float> fm(3, 4);    // 3x4 matrix of floats
-/// @endcode
-template <typename T>
-using DMatrix = MArray<T, MShape<kDynamicExtent, kDynamicExtent>>;
-
 // Helper template to generate MShape with N dynamic extents
 namespace details {
-template <typename T, int Rank, int... Extents>
-struct DTensorAlias {
-  using Type =
-      typename DTensorAlias<T, Rank - 1, kDynamicExtent, Extents...>::Type;
-};
+// template <typename T, int Rank, int... Extents>
+// struct DTensorAlias {
+//   using Type =
+//       typename DTensorAlias<T, Rank - 1, kDynamicExtent, Extents...>::Type;
+// };
+
+// template <typename T, int... Extents>
+// struct DTensorAlias<T, 0, Extents...> {
+//   using Type = MArray<T, MShape<Extents...>>;
+// };
+
+template <typename T, class Seq>
+struct DTensorAlias;
 
 template <typename T, int... Extents>
-struct DTensorAlias<T, 0, Extents...> {
+struct DTensorAlias<T, std::integer_sequence<int, Extents...>> {
   using Type = MArray<T, MShape<Extents...>>;
 };
+
 }  // namespace details
 
 /// @brief Generic dynamic-size tensor type with arbitrary rank
@@ -1199,7 +973,44 @@ struct DTensorAlias<T, 0, Extents...> {
 /// Matrix<int>) DTensor<float, 5> t5(2, 3, 4, 5, 6);         // 5D tensor
 /// @endcode
 template <typename T, int Rank>
-using DTensor = typename details::DTensorAlias<T, Rank>::Type;
+using DTensor =
+    typename details::DTensorAlias<T, repeat_int_t<kDynamicExtent, Rank>>::Type;
+
+/// @brief Generic dynamic-size vector type
+/// @tparam T Element type
+///
+/// @par Usage:
+/// @code
+/// DVector<double> v(100);     // Dynamic vector of doubles
+/// DVector<int> iv(50);        // Dynamic vector of ints
+/// DVector<float> fv(200);     // Dynamic vector of floats
+/// @endcode
+template <typename T>
+using DVector = DTensor<T, 1>;
+
+/// @brief Generic dynamic-size matrix type
+/// @tparam T Element type
+///
+/// @par Usage:
+/// @code
+/// DMatrix<double> m(10, 20);  // 10x20 matrix of doubles
+/// DMatrix<int> im(5, 5);      // 5x5 matrix of ints
+/// DMatrix<float> fm(3, 4);    // 3x4 matrix of floats
+/// @endcode
+template <typename T>
+using DMatrix =
+    typename details::DTensorAlias<T, repeat_int_t<kDynamicExtent, 2>>::Type;
+
+/// @brief Generic static-size tensor type with arbitrary extents
+/// @tparam T Element type
+/// @tparam Extents Extents of each dimension
+/// @par Usage:
+/// @code
+/// STensor<double, 2, 3, 4> t3;    // 3D tensor of size 2x3x4
+/// STensor<int, 5, 5, 5, 5> t4;       // 4D tensor of size 5x5x5x5
+/// @endcode
+template <typename T, int... Extents>
+using STensor = MArray<T, MShape<Extents...>>;
 
 /// @brief Generic static-size vector type
 /// @tparam T Element type
@@ -1227,17 +1038,6 @@ using SVector = MArray<T, MShape<N>>;
 template <typename T, int M, int N>
 using SMatrix = MArray<T, MShape<M, N>>;
 
-/// @brief Generic static-size tensor type with arbitrary extents
-/// @tparam T Element type
-/// @tparam Extents Extents of each dimension
-/// @par Usage:
-/// @code
-/// STensor<double, 2, 3, 4> t3;    // 3D tensor of size 2x3x4
-/// STensor<int, 5, 5, 5, 5> t4;       // 4D tensor of size 5x5x5x5
-/// @endcode
-template <typename T, int... Extents>
-using STensor = MArray<T, MShape<Extents...>>;
-
 // ============================================================================
 // Concrete type aliases for specific types (for backward compatibility)
 // ============================================================================
@@ -1246,12 +1046,10 @@ using STensor = MArray<T, MShape<Extents...>>;
 using VectorNi = DVector<int>;
 using VectorNf = DVector<float>;
 using VectorNd = DVector<double>;
-using VectorNr = DVector<real_t>;
 
 using MatrixNi = DMatrix<int>;
 using MatrixNf = DMatrix<float>;
 using MatrixNd = DMatrix<double>;
-using MatrixNr = DMatrix<real_t>;
 
 // Static-size vectors (1D, 2D, 3D)
 using Vector1i = SVector<int, 1>;
@@ -1263,9 +1061,6 @@ using Vector3f = SVector<float, 3>;
 using Vector1d = SVector<double, 1>;
 using Vector2d = SVector<double, 2>;
 using Vector3d = SVector<double, 3>;
-using Vector1r = SVector<real_t, 1>;
-using Vector2r = SVector<real_t, 2>;
-using Vector3r = SVector<real_t, 3>;
 
 // Static-size matrices (1x1, 2x2, 3x3)
 using Matrix1i = SMatrix<int, 1, 1>;
@@ -1277,9 +1072,6 @@ using Matrix3f = SMatrix<float, 3, 3>;
 using Matrix1d = SMatrix<double, 1, 1>;
 using Matrix2d = SMatrix<double, 2, 2>;
 using Matrix3d = SMatrix<double, 3, 3>;
-using Matrix1r = SMatrix<real_t, 1, 1>;
-using Matrix2r = SMatrix<real_t, 2, 2>;
-using Matrix3r = SMatrix<real_t, 3, 3>;
 
 // ============================================================================
 // Type aliases and template instantiations
@@ -1313,6 +1105,16 @@ MDECPP_MAKE_STATIC_MARRAYS(double, d, 3)
 
 #undef MDECPP_MAKE_DYNAMIC_MARRAYS
 #undef MDECPP_MAKE_STATIC_MARRAYS
+
+// Type traits
+template <typename T>
+struct is_marray : std::false_type {};
+
+template <typename T, typename Shape, typename Layout>
+struct is_marray<MArray<T, Shape, Layout>> : std::true_type {};
+
+template <typename T>
+inline constexpr bool is_marray_v = is_marray<std::decay_t<T>>::value;
 
 }  // namespace mdecpp
 
