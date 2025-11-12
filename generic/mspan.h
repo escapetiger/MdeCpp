@@ -23,7 +23,7 @@ class MShape {
   static constexpr int GetRank() { return sizeof...(Extents); }
 
   static constexpr int GetDynamicRank() {
-    return ((Extents == kDynamicExtent ? 1 : 0) + ...);
+    return ((Extents == kDynamic ? 1 : 0) + ...);
   }
 
   static constexpr bool IsDynamic() { return GetDynamicRank() > 0; }
@@ -40,7 +40,8 @@ class MShape {
 
   template <typename... DynExtents>
   constexpr explicit MShape(DynExtents... extents) {
-    static_assert(sizeof...(DynExtents) == GetDynamicRank());
+    MDECPP_STATIC_ASSERT(sizeof...(DynExtents) == GetDynamicRank(),
+                         "number of dynamic extents must match");
     InitExtents(0, extents...);
   }
 
@@ -50,10 +51,10 @@ class MShape {
     int dynamic_idx = 0;
     for (int j = 0; j < GetRank(); ++j) {
       if (j == i) {
-        return (static_extents[j] == kDynamicExtent) ? extents_[dynamic_idx]
-                                                     : static_extents[j];
+        return (static_extents[j] == kDynamic) ? extents_[dynamic_idx]
+                                               : static_extents[j];
       }
-      if (static_extents[j] == kDynamicExtent) {
+      if (static_extents[j] == kDynamic) {
         dynamic_idx++;
       }
     }
@@ -102,7 +103,8 @@ struct LayoutLeft {
 
     template <typename... Indices>
     constexpr int operator()(Indices... indices) const {
-      static_assert(sizeof...(indices) == Shape::GetRank());
+      MDECPP_STATIC_ASSERT(sizeof...(indices) == Shape::GetRank(),
+                           "index count mismatch");
       return ComputeOffset(0, indices...);
     }
 
@@ -156,7 +158,8 @@ struct LayoutRight {
 
     template <typename... Indices>
     constexpr int operator()(Indices... indices) const {
-      static_assert(sizeof...(indices) == Shape::GetRank());
+      MDECPP_STATIC_ASSERT(sizeof...(indices) == Shape::GetRank(),
+                           "index count mismatch");
       return ComputeOffset(0, indices...);
     }
 
@@ -217,7 +220,8 @@ struct LayoutStride {
 
     template <typename... Indices>
     constexpr int operator()(Indices... indices) const {
-      static_assert(sizeof...(indices) == Shape::GetRank());
+      MDECPP_STATIC_ASSERT(sizeof...(indices) == Shape::GetRank(),
+                           "index count mismatch");
       return ComputeOffset(0, indices...);
     }
 

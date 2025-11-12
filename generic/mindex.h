@@ -25,7 +25,7 @@
 /// - Bidirectional conversion between linear and multi-dimensional indices
 /// - Layout-aware iteration (column-major, row-major, or custom stride)
 /// - Compile-time or runtime dimensionality via Shape parameter
-/// - Static or dynamic extents (e.g., MShape<3, 4> vs MShape<kDynamicExtent>)
+/// - Static or dynamic extents (e.g., MShape<3, 4> vs MShape<kDynamic>)
 /// - Const-correct and constexpr-enabled design
 /// - Integration with MSpan layout policies
 ///
@@ -91,7 +91,7 @@ namespace mdecpp {
 /// conversion and maintains consistency between the two representations.
 ///
 /// @tparam Shape Multi-dimensional shape (e.g., MShape<3, 4> or
-/// MShape<kDynamicExtent>)
+/// MShape<kDynamic>)
 /// @tparam Layout Memory layout policy (LayoutLeft for column-major,
 /// LayoutRight for row-major, or LayoutStride for custom)
 ///
@@ -400,7 +400,7 @@ class MIndex {
 /// to MIndex objects representing each position in the iteration.
 ///
 /// @tparam Shape Multi-dimensional shape (e.g., MShape<2, 3> or
-/// MShape<kDynamicExtent>)
+/// MShape<kDynamic>)
 /// @tparam Layout Memory layout policy (LayoutLeft for column-major,
 /// LayoutRight for row-major, or LayoutStride for custom)
 ///
@@ -610,28 +610,6 @@ template <int... Extents>
 struct DIteratorAlias<std::integer_sequence<int, Extents...>> {
   using Type = MIterator<MShape<Extents...>>;
 };
-
-// template <int Rank, int... Extents>
-// struct DIndexAlias {
-//   using Type = typename DIndexAlias<Rank - 1, kDynamicExtent,
-//   Extents...>::Type;
-// };
-
-// template <int... Extents>
-// struct DIndexAlias<0, Extents...> {
-//   using Type = MIndex<MShape<Extents...>, LayoutLeft>;
-// };
-
-// template <int Rank, int... Extents>
-// struct DIteratorAlias {
-//   using Type =
-//       typename DIteratorAlias<Rank - 1, kDynamicExtent, Extents...>::Type;
-// };
-
-// template <int... Extents>
-// struct DIteratorAlias<0, Extents...> {
-//   using Type = MIterator<MShape<Extents...>, LayoutLeft>;
-// };
 }  // namespace details
 
 /// @brief Generic dynamic-size index with arbitrary rank
@@ -646,8 +624,7 @@ struct DIteratorAlias<std::integer_sequence<int, Extents...>> {
 /// int linear = idx2.GetLinear();
 /// @endcode
 template <int Rank>
-using DIndex =
-    typename details::DIndexAlias<repeat_int_t<kDynamicExtent, Rank>>::Type;
+using DIndex = typename details::DIndexAlias<RepeatDynamic<Rank>>::Type;
 
 /// @brief Generic static-size index with arbitrary extents
 /// @tparam Extents Extents of each dimension
@@ -677,8 +654,7 @@ using SIndex = MIndex<MShape<Extents...>, LayoutLeft>;
 /// }
 /// @endcode
 template <int Rank>
-using DIterator =
-    typename details::DIteratorAlias<repeat_int_t<kDynamicExtent, Rank>>::Type;
+using DIterator = typename details::DIteratorAlias<RepeatDynamic<Rank>>::Type;
 
 /// @brief Generic static-size iterator with arbitrary extents
 /// @tparam Extents Extents of each dimension

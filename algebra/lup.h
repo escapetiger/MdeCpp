@@ -18,7 +18,7 @@
 /// - LUP decomposition: P*A = L*U
 /// - Linear system solving using forward/backward substitution
 /// - In-place and out-of-place decomposition
-/// - Template support for float and double types
+/// - MArray-based interface for type safety and memory management
 ///
 /// @par Mathematical Background:
 /// The LUP decomposition factors a matrix A as P*A = L*U where:
@@ -28,30 +28,34 @@
 ///
 /// @par Example - Solve Ax = b:
 /// @code
-/// double** A = ...;  // N × N matrix
-/// double** L = ...;  // Preallocated N × N
-/// double** U = ...;  // Preallocated N × N
-/// int* P = new int[N];
-/// double* b = ...;   // Right-hand side
-/// double* x = new double[N];
+/// MatrixXd A(N, N);  // Input matrix
+/// MatrixXd L(N, N);  // Lower triangular
+/// MatrixXd U(N, N);  // Upper triangular
+/// VectorXi P(N);     // Permutation vector
+/// VectorXd b(N);     // Right-hand side
+/// VectorXd x(N);     // Solution
 ///
-/// mdecpp::LUP(A, L, U, P, N);         // Decompose
-/// mdecpp::LUPSolve(L, U, P, b, N, x); // Solve for x
+/// mdecpp::LUP(A, L, U, P);         // Decompose
+/// mdecpp::LUPSolve(L, U, P, b, x); // Solve for x
 /// @endcode
 ///
 /// @par Example - In-place decomposition:
 /// @code
-/// double** A = ...;
-/// int* P = new int[N];
-/// if (mdecpp::LUP(A, P, N)) {
+/// MatrixXd A(N, N);  // Input matrix
+/// VectorXi P(N);     // Permutation vector
+/// VectorXd b(N);     // Right-hand side
+/// VectorXd x(N);     // Solution
+///
+/// if (mdecpp::LUP(A, P)) {
 ///   // A now contains both L and U
-///   double* x = new double[N];
-///   mdecpp::LUPSolve(A, P, b, N, x);
+///   mdecpp::LUPSolve(A, P, b, x);
 /// }
 /// @endcode
 
 #include <cmath>
+#include <utility>
 #include "generic/error.h"
+#include "generic/marray.h"
 
 namespace mdecpp {
 
@@ -63,12 +67,13 @@ namespace mdecpp {
 ///   - L is a lower triangular matrix with unit diagonal
 ///   - U is an upper triangular matrix
 ///
-/// @tparam T Numeric type (e.g., double, float)
+/// @tparam Matrix Matrix type (must be MArray with 2D shape)
+/// @tparam Vector Vector type (must be MArray with 1D shape, integer element
+/// type)
 /// @param[in,out] A Input matrix (N x N), will be modified in-place
 /// @param[out] L Output lower triangular matrix (N x N)
 /// @param[out] U Output upper triangular matrix (N x N)
 /// @param[out] P Output permutation vector (length N)
-/// @param[in] N Matrix dimension
 ///
 /// @note Matrix A is destroyed during decomposition
 /// @note L has unit diagonal (L[i][i] = 1)
@@ -77,14 +82,16 @@ namespace mdecpp {
 ///
 /// @par Example:
 /// @code
-/// double** A = ...; // Input matrix
-/// double** L = ...; // Preallocated N x N matrix
-/// double** U = ...; // Preallocated N x N matrix
-/// int* P = new int[N];
-/// mdecpp::LUP(A, L, U, P, N);
+/// MatrixXd A(N, N);  // Input matrix
+/// MatrixXd L(N, N);  // Lower triangular
+/// MatrixXd U(N, N);  // Upper triangular
+/// VectorXi P(N);     // Permutation vector
+/// mdecpp::LUP(A, L, U, P);
 /// @endcode
-template <typename T>
-void LUP(T** A, T** L, T** U, int* P, int N);
+template <
+    typename Matrix, typename Vector,
+    typename Enabled = std::enable_if_t<kIsMatrix<Matrix> && kIsVector<Vector>>>
+void LUP(Matrix& A, Matrix& L, Matrix& U, Vector& P);
 
 /// @brief Solve linear system using LUP decomposition
 ///
@@ -93,95 +100,129 @@ void LUP(T** A, T** L, T** U, int* P, int N);
 ///   1. Forward substitution: L*y = P*b  (solve for y)
 ///   2. Backward substitution: U*X = y   (solve for X)
 ///
-/// @tparam T Numeric type (e.g., double, float)
+/// @tparam Matrix Matrix type (must be MArray with 2D shape)
+/// @tparam Vector Vector type for unknowns (must be MArray with 1D shape)
+/// @tparam Pivot Vector type for permutation (must be MArray with 1D shape,
+/// integer)
 /// @param[in] L Lower triangular matrix from LUP decomposition (N x N)
 /// @param[in] U Upper triangular matrix from LUP decomposition (N x N)
 /// @param[in] P Permutation vector from LUP decomposition (length N)
 /// @param[in] b Right-hand side vector (length N)
-/// @param[in] N System dimension
 /// @param[out] X Output solution vector (length N)
 ///
 /// @par Example:
 /// @code
-/// double** L = ...; // From LUP decomposition
-/// double** U = ...; // From LUP decomposition
-/// int* P = ...;     // From LUP decomposition
-/// double* b = ...;  // Right-hand side
-/// double* X = new double[N];
-/// mdecpp::LUPSolve(L, U, P, b, N, X);
+/// MatrixXd L(N, N);  // From LUP decomposition
+/// MatrixXd U(N, N);  // From LUP decomposition
+/// VectorXi P(N);     // From LUP decomposition
+/// VectorXd b(N);     // Right-hand side
+/// VectorXd X(N);     // Solution
+/// mdecpp::LUPSolve(L, U, P, b, X);
 /// @endcode
-template <typename T>
-void LUPSolve(T** L, T** U, int* P, T* b, int N, T* X);
+template <typename Matrix, typename Vector, typename Pivot,
+          typename Enabled = std::enable_if_t<
+              kIsMatrix<Matrix> && kIsVector<Vector> && kIsVector<Pivot>>>
+void LUPSolve(const Matrix& L, const Matrix& U, const Pivot& P, const Vector& b,
+              Vector& X);
 
 /// @brief In-place LUP decomposition
 ///
 /// Performs LUP decomposition storing L and U in matrix A to save memory.
 /// After decomposition:
-///   - A[i][j] for i > j contains L[i][j]
-///   - A[i][j] for i <= j contains U[i][j]
+///   - A(i, j) for i > j contains L[i][j]
+///   - A(i, j) for i <= j contains U[i][j]
 ///   - L[i][i] = 1 (implicitly, not stored)
 ///
-/// @tparam T Numeric type (e.g., double, float)
+/// @tparam Matrix Matrix type (must be MArray with 2D shape)
+/// @tparam Vector Vector type (must be MArray with 1D shape, integer element
+/// type)
 /// @param[in,out] A Input/Output matrix (N x N), will contain L and U
 /// @param[out] P Output permutation vector (length N)
-/// @param[in] N Matrix dimension
 ///
 /// @return true if decomposition succeeded, false if matrix is singular
 ///
 /// @par Example:
 /// @code
-/// double** A = ...; // Input matrix
-/// int* P = new int[N];
-/// if (mdecpp::LUP(A, P, N)) {
+/// MatrixXd A(N, N);  // Input matrix
+/// VectorXi P(N);     // Permutation vector
+/// if (mdecpp::LUP(A, P)) {
 ///   // Decomposition successful
 /// }
 /// @endcode
-template <typename T>
-bool LUP(T** A, int* P, int N);
+template <
+    typename Matrix, typename Vector,
+    typename Enabled = std::enable_if_t<kIsMatrix<Matrix> && kIsVector<Vector>>>
+bool LUP(Matrix& A, Vector& P);
 
 /// @brief Solve linear system using in-place LUP decomposition
 ///
 /// Solves the linear system A*X = b using in-place LUP representation,
 /// where L and U are stored in the same matrix A.
 ///
-/// @tparam T Numeric type (e.g., double, float)
-/// @param[in] A Matrix containing L and U from LUP_Inplace (N x N)
-/// @param[in] P Permutation vector from LUP_Inplace (length N)
+/// @tparam Matrix Matrix type (must be MArray with 2D shape)
+/// @tparam Vector Vector type for unknowns (must be MArray with 1D shape)
+/// @tparam Pivot Vector type for permutation (must be MArray with 1D shape,
+/// integer)
+/// @param[in] A Matrix containing L and U from in-place LUP (N x N)
+/// @param[in] P Permutation vector from in-place LUP (length N)
 /// @param[in] b Right-hand side vector (length N)
-/// @param[in] N System dimension
 /// @param[out] X Output solution vector (length N)
 ///
 /// @par Example:
 /// @code
-/// double** A = ...; // From LUP_Inplace
-/// int* P = ...;     // From LUP_Inplace
-/// double* b = ...;  // Right-hand side
-/// double* X = new double[N];
-/// mdecpp::LUPSolve(A, P, b, N, X);
+/// MatrixXd A(N, N);  // From in-place LUP
+/// VectorXi P(N);     // From in-place LUP
+/// VectorXd b(N);     // Right-hand side
+/// VectorXd X(N);     // Solution
+/// mdecpp::LUPSolve(A, P, b, X);
 /// @endcode
-template <typename T>
-void LUPSolve(T** A, int* P, T* b, int N, T* X);
+template <typename Matrix, typename Vector, typename Pivot,
+          typename Enabled = std::enable_if_t<
+              kIsMatrix<Matrix> && kIsVector<Vector> && kIsVector<Pivot>>>
+void LUPSolve(const Matrix& A, const Pivot& P, const Vector& b, Vector& X);
 
 // ============================================================================
 // Template implementations
 // ============================================================================
 
-template <typename T>
-void LUP(T** A, T** L, T** U, int* P, int N) {
+template <typename Matrix, typename Vector, typename>
+void LUP(Matrix& A, Matrix& L, Matrix& U, Vector& P) {
+  using T = typename Matrix::DType;
+
+  // Get matrix dimension
+  MDECPP_ASSERT(A.GetRank() == 2, "A must be a 2D matrix");
+  MDECPP_ASSERT(A.GetExtent(0) == A.GetExtent(1), "A must be square");
+  const int N = A.GetExtent(0);
+
+  // Validate dimensions
+  MDECPP_ASSERT(L.GetExtent(0) == N && L.GetExtent(1) == N,
+                "L must have same dimensions as A");
+  MDECPP_ASSERT(U.GetExtent(0) == N && U.GetExtent(1) == N,
+                "U must have same dimensions as A");
+  MDECPP_ASSERT(P.GetSize() == N, "P must have length N");
+
   int row = 0;
+
+  // Get host pointers
+  int* P_data = P.HostWrite();
+  T* A_data = A.HostReadWrite();
+  T* L_data = L.HostWrite();
+  T* U_data = U.HostWrite();
 
   // Initialize permutation vector
   for (int i = 0; i < N; i++) {
-    P[i] = i;
+    P_data[i] = i;
   }
 
   // LU decomposition with partial pivoting
+  // Using column-major layout: A(i,j) = A_data[j*N + i]
   for (int i = 0; i < N - 1; i++) {
-    // Find pivot element
+    // Find pivot element in column i
     T p = 0;
     for (int j = i; j < N; j++) {
-      if (std::abs(A[j][i]) > p) {
-        p = std::abs(A[j][i]);
+      const T abs_val = std::abs(A_data[i * N + j]);  // A(j, i)
+      if (abs_val > p) {
+        p = abs_val;
         row = j;
       }
     }
@@ -192,95 +233,127 @@ void LUP(T** A, T** L, T** U, int* P, int N) {
     }
 
     // Swap permutation indices
-    int tmp = P[i];
-    P[i] = P[row];
-    P[row] = tmp;
+    std::swap(P_data[i], P_data[row]);
 
-    // Swap rows in matrix A
+    // Swap rows i and row in matrix A (column-major)
     for (int j = 0; j < N; j++) {
-      T tmp2 = A[i][j];
-      A[i][j] = A[row][j];
-      A[row][j] = tmp2;
+      std::swap(A_data[j * N + i], A_data[j * N + row]);
     }
 
     // Perform LU decomposition for current column
-    T u = A[i][i];
+    const T u = A_data[i * N + i];  // A(i, i)
     for (int j = i + 1; j < N; j++) {
-      T l = A[j][i] / u;
-      A[j][i] = l;
+      const T l = A_data[i * N + j] / u;  // A(j, i) / u
+      A_data[i * N + j] = l;
+
       for (int k = i + 1; k < N; k++) {
-        A[j][k] = A[j][k] - A[i][k] * l;
+        A_data[k * N + j] -= A_data[k * N + i] * l;  // A(j,k) -= A(i,k)*l
       }
     }
   }
 
-  // Extract L and U from modified A
-  for (int i = 0; i < N; i++) {
-    for (int j = 0; j <= i; j++) {
-      if (i != j) {
-        L[i][j] = A[i][j];
+  // Extract L and U from modified A (column-major)
+  for (int j = 0; j < N; j++) {
+    for (int i = 0; i < N; i++) {
+      const int idx = j * N + i;  // A(i, j)
+      if (i > j) {
+        // Lower triangle
+        L_data[idx] = A_data[idx];
+        U_data[idx] = 0;
+      } else if (i == j) {
+        // Diagonal
+        L_data[idx] = 1;
+        U_data[idx] = A_data[idx];
       } else {
-        L[i][j] = 1;
+        // Upper triangle
+        L_data[idx] = 0;
+        U_data[idx] = A_data[idx];
       }
-    }
-    for (int k = i; k < N; k++) {
-      U[i][k] = A[i][k];
-    }
-  }
-
-  // Zero out unused entries
-  for (int i = 0; i < N; i++) {
-    for (int j = i + 1; j < N; j++) {
-      L[i][j] = 0;
-    }
-    for (int j = 0; j < i; j++) {
-      U[i][j] = 0;
     }
   }
 }
 
-template <typename T>
-void LUPSolve(T** L, T** U, int* P, T* b, int N, T* X) {
+template <typename Matrix, typename Vector, typename Pivot, typename>
+void LUPSolve(const Matrix& L, const Matrix& U, const Pivot& P, const Vector& b,
+              Vector& X) {
+  using T = typename Vector::DType;
+
+  // Get system dimension
+  const int N = L.GetExtent(0);
+
+  // Validate dimensions
+  MDECPP_ASSERT(L.GetRank() == 2 && U.GetRank() == 2,
+                "L and U must be 2D matrices");
+  MDECPP_ASSERT(L.GetExtent(0) == N && L.GetExtent(1) == N, "L must be square");
+  MDECPP_ASSERT(U.GetExtent(0) == N && U.GetExtent(1) == N, "U must be square");
+  MDECPP_ASSERT(P.GetSize() == N, "P must have length N");
+  MDECPP_ASSERT(b.GetSize() == N, "b must have length N");
+  MDECPP_ASSERT(X.GetSize() == N, "X must have length N");
+
+  // Get host pointers
+  const T* L_data = L.HostRead();
+  const T* U_data = U.HostRead();
+  const int* P_data = P.HostRead();
+  const T* b_data = b.HostRead();
+  T* X_data = X.HostWrite();
+
   // Allocate temporary vector for intermediate result
-  T* y = new T[N];
+  Vector y(N);
+  T* y_data = y.HostWrite();
 
   // Forward substitution: L*y = P*b
+  // Column-major: L(i,j) = L_data[j*N + i]
   for (int i = 0; i < N; i++) {
-    y[i] = b[P[i]];
+    y_data[i] = b_data[P_data[i]];
     for (int j = 0; j < i; j++) {
-      y[i] = y[i] - L[i][j] * y[j];
+      y_data[i] -= L_data[j * N + i] * y_data[j];  // L(i,j) * y[j]
     }
   }
 
   // Backward substitution: U*X = y
+  // Column-major: U(i,j) = U_data[j*N + i]
   for (int i = N - 1; i >= 0; i--) {
-    X[i] = y[i];
+    X_data[i] = y_data[i];
     for (int j = N - 1; j > i; j--) {
-      X[i] = X[i] - U[i][j] * X[j];
+      X_data[i] -= U_data[j * N + i] * X_data[j];  // U(i,j) * X[j]
     }
-    X[i] /= U[i][i];
+    X_data[i] /= U_data[i * N + i];  // U(i,i)
   }
-
-  // Clean up
-  delete[] y;
 }
 
-template <typename T>
-bool LUP(T** A, int* P, int N) {
+template <typename Matrix, typename Vector, typename>
+bool LUP(Matrix& A, Vector& P) {
+  using T = typename Matrix::DType;
+
+  // Get matrix dimension
+  MDECPP_ASSERT(A.GetRank() == 2, "A must be a 2D matrix");
+  MDECPP_ASSERT(A.GetExtent(0) == A.GetExtent(1), "A must be square");
+  const int N = A.GetExtent(0);
+
+  // Validate dimensions
+  MDECPP_ASSERT(P.GetSize() == N, "P must have length N");
+
   int row = 0;
+
+  // Get host pointers for working with data on CPU
+  // LUP decomposition is inherently sequential, so we work on host
+  int* P_data = P.HostWrite();
+  T* A_data = A.HostReadWrite();
 
   // Initialize permutation vector
   for (int i = 0; i < N; i++) {
-    P[i] = i;
+    P_data[i] = i;
   }
 
   // LU decomposition with partial pivoting
+  // Using column-major layout: A(i,j) = A_data[j*N + i]
   for (int i = 0; i < N - 1; i++) {
-    // Find pivot element
+    // Find pivot element in column i
     T p = 0;
     for (int j = i; j < N; j++) {
-      if (std::abs(A[j][i]) > p) {
-        p = std::abs(A[j][i]);
+      const T abs_val = std::abs(A_data[i * N + j]);  // A(j, i) in column-major
+      if (abs_val > p) {
+        p = abs_val;
         row = j;
       }
     }
@@ -291,57 +364,84 @@ bool LUP(T** A, int* P, int N) {
     }
 
     // Swap permutation indices
-    int tmp = P[i];
-    P[i] = P[row];
-    P[row] = tmp;
+    std::swap(P_data[i], P_data[row]);
 
-    // Swap rows in matrix A
+    // Swap rows i and row in matrix A
+    // In column-major: row k of A is scattered across columns
     for (int j = 0; j < N; j++) {
-      T tmp2 = A[i][j];
-      A[i][j] = A[row][j];
-      A[row][j] = tmp2;
+      const int idx_i = j * N + i;      // A(i, j)
+      const int idx_row = j * N + row;  // A(row, j)
+      std::swap(A_data[idx_i], A_data[idx_row]);
     }
 
     // Perform LU decomposition for current column
-    T u = A[i][i];
+    const T u = A_data[i * N + i];  // A(i, i)
     for (int j = i + 1; j < N; j++) {
-      T l = A[j][i] / u;
-      A[j][i] = l;
+      const int idx_ji = i * N + j;  // A(j, i)
+      const T l = A_data[idx_ji] / u;
+      A_data[idx_ji] = l;
+
+      // Update row j of A
       for (int k = i + 1; k < N; k++) {
-        A[j][k] = A[j][k] - A[i][k] * l;
+        const int idx_jk = k * N + j;  // A(j, k)
+        const int idx_ik = k * N + i;  // A(i, k)
+        A_data[idx_jk] = A_data[idx_jk] - A_data[idx_ik] * l;
       }
     }
+  }
+
+  // Check if the last diagonal element is zero (singular matrix)
+  if (std::abs(A_data[(N - 1) * N + (N - 1)]) == 0) {
+    return false;
   }
 
   return true;
 }
 
-template <typename T>
-void LUPSolve(T** A, int* P, T* b, int N, T* X) {
+template <typename Matrix, typename Vector, typename Pivot, typename>
+void LUPSolve(const Matrix& A, const Pivot& P, const Vector& b, Vector& X) {
+  using T = typename Vector::DType;
+
+  // Get system dimension
+  const int N = A.GetExtent(0);
+
+  // Validate dimensions
+  MDECPP_ASSERT(A.GetRank() == 2, "A must be a 2D matrix");
+  MDECPP_ASSERT(A.GetExtent(0) == N && A.GetExtent(1) == N, "A must be square");
+  MDECPP_ASSERT(P.GetSize() == N, "P must have length N");
+  MDECPP_ASSERT(b.GetSize() == N, "b must have length N");
+  MDECPP_ASSERT(X.GetSize() == N, "X must have length N");
+
+  // Get host pointers
+  const T* A_data = A.HostRead();
+  const int* P_data = P.HostRead();
+  const T* b_data = b.HostRead();
+  T* X_data = X.HostWrite();
+
   // Allocate temporary vector for intermediate result
-  T* y = new T[N];
+  Vector y(N);
+  T* y_data = y.HostWrite();
 
   // Forward substitution: L*y = P*b
   // (L is stored in lower triangle of A with implicit unit diagonal)
+  // Column-major: A(i,j) = A_data[j*N + i]
   for (int i = 0; i < N; i++) {
-    y[i] = b[P[i]];
+    y_data[i] = b_data[P_data[i]];
     for (int j = 0; j < i; j++) {
-      y[i] = y[i] - A[i][j] * y[j];
+      y_data[i] -= A_data[j * N + i] * y_data[j];  // A(i,j) * y[j]
     }
   }
 
   // Backward substitution: U*X = y
   // (U is stored in upper triangle of A including diagonal)
+  // Column-major: A(i,j) = A_data[j*N + i]
   for (int i = N - 1; i >= 0; i--) {
-    X[i] = y[i];
+    X_data[i] = y_data[i];
     for (int j = N - 1; j > i; j--) {
-      X[i] = X[i] - A[i][j] * X[j];
+      X_data[i] -= A_data[j * N + i] * X_data[j];  // A(i,j) * X[j]
     }
-    X[i] /= A[i][i];
+    X_data[i] /= A_data[i * N + i];  // A(i,i)
   }
-
-  // Clean up
-  delete[] y;
 }
 
 }  // namespace mdecpp

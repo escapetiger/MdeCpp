@@ -67,8 +67,8 @@ constexpr real_t operator""_r(unsigned long long v) {
 //    extern MDECPP_EXPORT Geometry Geometries;
 //    static MDECPP_EXPORT Device device_singleton;
 // In cases where a class contains multiple static variables, instead of marking
-// all such variables with MDECPP_EXPORT, one can mark the class with MDECPP_EXPORT,
-// e.g.:
+// all such variables with MDECPP_EXPORT, one can mark the class with
+// MDECPP_EXPORT, e.g.:
 //    class MDECPP_EXPORT MemoryManager ...
 // Note: MDECPP's GitHub CI includes a shared MSVC build that will fail if a
 // variable that needs MDECPP_EXPORT does not have it. However, builds with

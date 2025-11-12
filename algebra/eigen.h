@@ -226,14 +226,19 @@ enum SpLinearSolverType {
 #endif
 };
 
+enum SpLinearSolverStatus : unsigned {
+  kInitialized = 1 << 0,  ///< solver is initialized
+  kComputed = 1 << 1,     ///< matrix is factorized
+};
+
 template <typename Scalar>
 class SpLinearSolver {
  public:
-  int type_;                 ///< solver type
-  int status_;               ///< solver status : 0 - not computed; 1 - computed
-  SpMatrix<Scalar> lhs_;     ///< LHS matrix
-  EDVector<Scalar> rhs_;     ///< RHS vector
-  EDVector<Scalar> result_;  ///< result vector
+  int type_;                  ///< solver type
+  int status_;                ///< solver status
+  SpMatrix<Scalar> lhs_;      ///< LHS matrix
+  EDVector<Scalar> rhs_;      ///< RHS vector
+  EDVector<Scalar> result_;   ///< result vector
   std::string lhs_tmp_file_;  ///< LHS temporary file
   std::string rhs_tmp_file_;  ///< RHS temporary file
 
@@ -249,7 +254,8 @@ class SpLinearSolver {
 
   virtual ~SpLinearSolver() = default;
 
-  void SetStatus(int st) { status_ = st; }
+  bool IsComputed() const { return status_ & kComputed; }
+  bool IsInitialized() const { return status_ & kInitialized; }
   void SetType(int tp) { type_ = tp; }
   void SaveLHS() { Eigen::WriteSparseMatrix(lhs_tmp_file_.c_str(), &lhs_); }
   void SaveRHS() { Eigen::WriteDenseMatrix(rhs_tmp_file_.c_str(), &rhs_); }
@@ -284,14 +290,12 @@ class SpDirect : public SpLinearSolver<Scalar> {
   SpLU<Scalar>* lu_;
   SpLLT<Scalar>* llt_;
   SpLDLT<Scalar>* ldlt_;
-  bool is_initialized_;
 
   explicit SpDirect(const int size)
       : SpLinearSolver<Scalar>(size),
         lu_(nullptr),
         llt_(nullptr),
-        ldlt_(nullptr),
-        is_initialized_(false) {}
+        ldlt_(nullptr) {}
 
   virtual ~SpDirect() {
     delete lu_;
@@ -317,10 +321,8 @@ void SpDirect<Scalar>::SetType() {
 }
 template <typename Scalar>
 void SpDirect<Scalar>::Init() {
-  if (is_initialized_) {
-    return;
-  }
-  this->status_ = 0;
+  if (this->IsInitialized()) return;
+
   switch (this->type_) {
     case kLU:
       lu_ = new SpLU<Scalar>;
@@ -334,13 +336,12 @@ void SpDirect<Scalar>::Init() {
     default:
       MDECPP_ABORT("invalid sparse linear solver type");
   }
-  is_initialized_ = true;
+  this->status_ |= kInitialized;
 }
 template <typename Scalar>
 void SpDirect<Scalar>::Compute() {
-  if (1 == this->status_) {
-    return;
-  }
+  if (this->IsComputed()) return;
+
   switch (this->type_) {
     case kLU:
       ComputeLU();
@@ -371,7 +372,7 @@ void SpDirect<Scalar>::Solve() {
 
 template <typename Scalar>
 void SpDirect<Scalar>::ComputeLU() {
-  this->status_ = 1;
+  this->status_ |= kComputed;
   lu_->compute(this->lhs_);
 
   MDECPP_VERIFY(lu_->info() == Eigen::Success, "precomputation failed");
@@ -379,14 +380,14 @@ void SpDirect<Scalar>::ComputeLU() {
 
 template <typename Scalar>
 void SpDirect<Scalar>::ComputeLLT() {
-  this->status_ = 1;
+  this->status_ |= kComputed;
   llt_->compute(this->lhs_);
   MDECPP_VERIFY(llt_->info() == Eigen::Success, "precomputation failed");
 }
 
 template <typename Scalar>
 void SpDirect<Scalar>::ComputeLDLT() {
-  this->status_ = 1;
+  this->status_ |= kComputed;
   ldlt_->compute(this->lhs_);
   MDECPP_VERIFY(ldlt_->info() == Eigen::Success, "precomputation failed");
 }
@@ -397,13 +398,9 @@ class SpKrylov : public SpLinearSolver<Scalar> {
  public:
   SpCG<Scalar>* cg_;
   SpBiCGStab<Scalar>* bicg_;
-  bool is_initialized_;
 
   explicit SpKrylov(const int size)
-      : SpLinearSolver<Scalar>(size),
-        cg_(nullptr),
-        bicg_(nullptr),
-        is_initialized_(false) {}
+      : SpLinearSolver<Scalar>(size), cg_(nullptr), bicg_(nullptr) {}
 
   virtual ~SpKrylov() {
     delete cg_;
@@ -426,10 +423,8 @@ void SpKrylov<Scalar>::SetType() {
 }
 template <typename Scalar>
 void SpKrylov<Scalar>::Init() {
-  if (is_initialized_) {
-    return;
-  }
-  this->status_ = 0;
+  if (this->IsInitialized()) return;
+
   switch (this->type_) {
     case kCG:
       cg_ = new SpCG<Scalar>;
@@ -440,13 +435,11 @@ void SpKrylov<Scalar>::Init() {
     default:
       MDECPP_ABORT("invalid sparse linear solver type");
   }
-  is_initialized_ = true;
+  this->status_ |= kInitialized;
 }
 template <typename Scalar>
 void SpKrylov<Scalar>::Compute() {
-  if (1 == this->status_) {
-    return;
-  }
+  if (this->IsComputed()) return;
 
   switch (this->type_) {
     case kCG:
@@ -457,6 +450,7 @@ void SpKrylov<Scalar>::Compute() {
       return;
   }
 }
+
 template <typename Scalar>
 void SpKrylov<Scalar>::Solve() {
   switch (this->type_) {
@@ -468,17 +462,19 @@ void SpKrylov<Scalar>::Solve() {
       return;
   }
 }
+
 template <typename Scalar>
 void SpKrylov<Scalar>::ComputeCG() {
-  this->status_ = 1;
+  this->status_ |= kComputed;
   cg_->compute(this->lhs_);
   if (cg_->info() != Eigen::Success) {
     throw std::runtime_error("precomputation failed");
   }
 }
+
 template <typename Scalar>
 void SpKrylov<Scalar>::ComputeBiCGStab() {
-  this->status_ = 1;
+  this->status_ |= kComputed;
   bicg_->compute(this->lhs_);
   MDECPP_VERIFY(bicg_->info() == Eigen::Success, "precomputation failed");
 }
@@ -491,14 +487,12 @@ class SpPardisoDirect : public SpLinearSolver<Scalar> {
   SpPardisoLU<Scalar>* plu_;
   SpPardisoLLT<Scalar>* pllt_;
   SpPardisoLDLT<Scalar>* pldlt_;
-  bool is_initialized_;
 
   explicit SpPardisoDirect(const int size)
       : SparseLinearSolver<Scalar>(size),
         plu_(nullptr),
         pllt_(nullptr),
-        pldlt_(nullptr),
-        is_initialized_(false) {}
+        pldlt_(nullptr) {}
 
   virtual ~SpPardisoDirect() {
     delete plu_;
@@ -525,9 +519,8 @@ void SpPardisoDirect<Scalar>::SetType() {
 
 template <typename Scalar>
 void SpPardisoDirect<Scalar>::Init() {
-  if (is_initialized_) {
-    return;
-  }
+  if (this->IsInitialized()) return;
+
   this->status_ = 0;
   switch (this->type_) {
     case kPardisoLU:
@@ -542,14 +535,13 @@ void SpPardisoDirect<Scalar>::Init() {
     default:
       MDECPP_ABORT("invalid sparse linear solver type");
   }
-  is_initialized_ = true;
+  this->status_ |= kInitialized;
 }
 
 template <typename Scalar>
 void SpPardisoDirect<Scalar>::Compute() {
-  if (1 == this->status_) {
-    return;
-  }
+  if (this->IsComputed()) return;
+
   switch (this->type_) {
     case kPardisoLU:
       ComputeLU();
@@ -580,20 +572,20 @@ void SpPardisoDirect<Scalar>::Solve() {
 
 template <typename Scalar>
 void SpPardisoDirect<Scalar>::ComputeLU() {
-  this->status_ = 1;
+  this->status_ |= kComputed;
   plu_->compute(this->lhs_);
   MDECPP_VERIFY(plu_->info() == Eigen::Success, "precomputation failed");
 }
 template <typename Scalar>
 void SpPardisoDirect<Scalar>::ComputeLLT() {
-  this->status_ = 1;
+  this->status_ |= kComputed;
   pllt_->compute(this->lhs_);
   MDECPP_VERIFY(pllt_->info() == Eigen::Success, "precomputation failed");
 }
 
 template <typename Scalar>
 void SpPardisoDirect<Scalar>::ComputeLDLT() {
-  this->status_ = 1;
+  this->status_ |= kComputed;
   pldlt_->compute(this->lhs_);
   MDECPP_VERIFY(pldlt_->info() == Eigen::Success, "precomputation failed");
 }

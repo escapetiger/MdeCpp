@@ -73,6 +73,7 @@
         "__config": "cpp",
         "codecvt": "cpp",
         "stream_ref": "cpp",
-        "pardisosupport": "cpp"
+        "pardisosupport": "cpp",
+        "target": "cpp"
     }
 }

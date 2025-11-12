@@ -20,7 +20,7 @@
 /// @par Key Features:
 /// - Compile-time or runtime dimensionality via Shape parameter
 /// - Support for both static and dynamic extents (e.g., MShape<3> vs
-/// MShape<kDynamicExtent>)
+/// MShape<kDynamic>)
 /// - Heterogeneous computing: CPU/GPU memory with automatic synchronization
 /// - Flexible memory layouts: column-major (LayoutLeft) or row-major
 /// (LayoutRight)
@@ -39,7 +39,7 @@
 /// - Capacity management (Reserve for pre-allocation, avoids reallocation)
 ///
 /// @par Shape and Layout:
-/// - Shape: MShape<N1, N2, ...> where Ni is extent (kDynamicExtent for runtime)
+/// - Shape: MShape<N1, N2, ...> where Ni is extent (kDynamic for runtime)
 /// - Layout: LayoutLeft (column-major, Fortran order) or LayoutRight
 /// (row-major, C order)
 /// - Example: MArray<double, MShape<3, 4>, LayoutLeft> is a 3x4 column-major
@@ -50,20 +50,20 @@
 /// This ensures safe copying between host and device memory.
 ///
 /// @par Common Type Aliases:
-/// - VectorNd, MatrixNd: Dynamic-size double vectors/matrices
+/// - VectorXd, MatrixXd: Dynamic-size double vectors/matrices
 /// - Vector3d, Matrix3d: Static-size 3D double vectors/3x3 matrices
-/// - VectorNf, MatrixNf: Dynamic-size float vectors/matrices
-/// - VectorNi, MatrixNi: Dynamic-size int vectors/matrices
+/// - VectorXf, MatrixXf: Dynamic-size float vectors/matrices
+/// - VectorXi, MatrixXi: Dynamic-size int vectors/matrices
 ///
 /// @par Usage Examples:
 /// @code
 /// // Dynamic-size 1D array (vector)
-/// mdecpp::VectorNd vec(100);
+/// mdecpp::VectorXd vec(100);
 /// vec = 0.0;                          // Set all elements to 0
 /// vec[10] = 3.14;                     // Linear indexing
 ///
 /// // Dynamic-size 2D array (matrix)
-/// mdecpp::MatrixNd mat(3, 4);         // 3 rows, 4 columns
+/// mdecpp::MatrixXd mat(3, 4);         // 3 rows, 4 columns
 /// mat(1, 2) = 2.71;                   // Multi-dimensional indexing
 ///
 /// // Static-size 3D vector
@@ -75,20 +75,20 @@
 /// m(0, 0) = 1.0;
 ///
 /// // Arithmetic operations
-/// mdecpp::VectorNd a(10), b(10);
+/// mdecpp::VectorXd a(10), b(10);
 /// a = 1.0;
 /// b = 2.0;
-/// mdecpp::VectorNd c = a + b;         // Element-wise addition
+/// mdecpp::VectorXd c = a + b;         // Element-wise addition
 /// a *= 3.0;                           // Scalar multiplication
 ///
 /// // GPU memory (CUDA)
-/// mdecpp::VectorNd gpu_vec(mdecpp::MemoryType::kDevice, 1000);
+/// mdecpp::VectorXd gpu_vec(mdecpp::MemoryType::kDevice, 1000);
 /// gpu_vec.UseDevice(true);
 /// const double* dev_ptr = gpu_vec.Read(true);  // Device pointer
 ///
 /// // Non-owning reference
 /// double data[10];
-/// mdecpp::VectorNd ref;
+/// mdecpp::VectorXd ref;
 /// ref.MakeRef(data, mdecpp::MShape<10>(), false);
 ///
 /// // Serialization
@@ -128,7 +128,7 @@ void Swap(MArray<T, Shape, Layout>&, MArray<T, Shape, Layout>&);
 /// specification.
 ///
 /// @tparam T Element type (must be trivial/POD type)
-/// @tparam Shape Shape type (e.g., MShape<3, 4> or MShape<kDynamicExtent>)
+/// @tparam Shape Shape type (e.g., MShape<3, 4> or MShape<kDynamic>)
 /// @tparam Layout Memory layout (LayoutLeft for column-major, LayoutRight for
 /// row-major)
 ///
@@ -150,9 +150,11 @@ void Swap(MArray<T, Shape, Layout>&, MArray<T, Shape, Layout>&);
 template <typename T, typename Shape, typename Layout>
 class MArray {
  public:
-  /// Type alias for the associated span type
+  /// Type aliases
   using Span = MSpan<Shape, Layout>;
   using DType = T;
+  using SType = Shape;
+  using LType = Layout;
 
   /// Get the rank (number of dimensions) of the array
   static constexpr int GetRank() { return Shape::GetRank(); }
@@ -962,8 +964,7 @@ struct DTensorAlias<T, std::integer_sequence<int, Extents...>> {
 /// Matrix<int>) DTensor<float, 5> t5(2, 3, 4, 5, 6);         // 5D tensor
 /// @endcode
 template <typename T, int Rank>
-using DTensor =
-    typename details::DTensorAlias<T, repeat_int_t<kDynamicExtent, Rank>>::Type;
+using DTensor = typename details::DTensorAlias<T, RepeatDynamic<Rank>>::Type;
 
 /// @brief Generic dynamic-size vector type
 /// @tparam T Element type
@@ -987,8 +988,7 @@ using DVector = DTensor<T, 1>;
 /// DMatrix<float> fm(3, 4);    // 3x4 matrix of floats
 /// @endcode
 template <typename T>
-using DMatrix =
-    typename details::DTensorAlias<T, repeat_int_t<kDynamicExtent, 2>>::Type;
+using DMatrix = typename details::DTensorAlias<T, RepeatDynamic<2>>::Type;
 
 /// @brief Generic static-size tensor type with arbitrary extents
 /// @tparam T Element type
@@ -1028,82 +1028,119 @@ template <typename T, int M, int N>
 using SMatrix = MArray<T, MShape<M, N>>;
 
 // ============================================================================
-// Concrete type aliases for specific types (for backward compatibility)
+// Explicit template instantiations and type aliases
 // ============================================================================
 
-// Dynamic-size vectors and matrices
-using VectorNi = DVector<int>;
-using VectorNf = DVector<float>;
-using VectorNd = DVector<double>;
+/// Macro for generating dynamic-size vector instantiations and aliases
+#define MDECPP_MAKE_DYNAMIC_VECTOR(Type, Suffix)        \
+  extern template class MArray<Type, MShape<kDynamic>>; \
+  using VectorX##Suffix = MArray<Type, MShape<kDynamic>>;
 
-using MatrixNi = DMatrix<int>;
-using MatrixNf = DMatrix<float>;
-using MatrixNd = DMatrix<double>;
+/// Macro for generating dynamic-size matrix instantiations and aliases
+#define MDECPP_MAKE_DYNAMIC_MATRIX(Type, Suffix)                  \
+  extern template class MArray<Type, MShape<kDynamic, kDynamic>>; \
+  using MatrixX##Suffix = MArray<Type, MShape<kDynamic, kDynamic>>;
 
-// Static-size vectors (1D, 2D, 3D)
-using Vector1i = SVector<int, 1>;
-using Vector2i = SVector<int, 2>;
-using Vector3i = SVector<int, 3>;
-using Vector1f = SVector<float, 1>;
-using Vector2f = SVector<float, 2>;
-using Vector3f = SVector<float, 3>;
-using Vector1d = SVector<double, 1>;
-using Vector2d = SVector<double, 2>;
-using Vector3d = SVector<double, 3>;
+/// Macro for generating static-size vector instantiations and aliases
+#define MDECPP_MAKE_STATIC_VECTOR(Type, Suffix, Size) \
+  extern template class MArray<Type, MShape<Size>>;   \
+  using Vector##Size##Suffix = MArray<Type, MShape<Size>>;
 
-// Static-size matrices (1x1, 2x2, 3x3)
-using Matrix1i = SMatrix<int, 1, 1>;
-using Matrix2i = SMatrix<int, 2, 2>;
-using Matrix3i = SMatrix<int, 3, 3>;
-using Matrix1f = SMatrix<float, 1, 1>;
-using Matrix2f = SMatrix<float, 2, 2>;
-using Matrix3f = SMatrix<float, 3, 3>;
-using Matrix1d = SMatrix<double, 1, 1>;
-using Matrix2d = SMatrix<double, 2, 2>;
-using Matrix3d = SMatrix<double, 3, 3>;
-
-// ============================================================================
-// Type aliases and template instantiations
-// ============================================================================
-
-/// Macro for generating dynamic-size array type aliases
-#define MDECPP_MAKE_DYNAMIC_MARRAYS(Type, Suffix)             \
-  extern template class MArray<Type, MShape<kDynamicExtent>>; \
-  extern template class MArray<Type, MShape<kDynamicExtent, kDynamicExtent>>;
-
-/// Macro for generating static-size array type aliases
-#define MDECPP_MAKE_STATIC_MARRAYS(Type, Suffix, Size) \
-  extern template class MArray<Type, MShape<Size>>;    \
-  extern template class MArray<Type, MShape<Size, Size>>;
+/// Macro for generating static-size vector instantiations and aliases
+#define MDECPP_MAKE_STATIC_MATRIX(Type, Suffix, Size)     \
+  extern template class MArray<Type, MShape<Size, Size>>; \
+  using Matrix##Size##Suffix = MArray<Type, MShape<Size, Size>>;
 
 // Generate aliases for dynamic-size arrays
-MDECPP_MAKE_DYNAMIC_MARRAYS(int, i)
-MDECPP_MAKE_DYNAMIC_MARRAYS(float, f)
-MDECPP_MAKE_DYNAMIC_MARRAYS(double, d)
+MDECPP_MAKE_DYNAMIC_VECTOR(int, i)
+MDECPP_MAKE_DYNAMIC_VECTOR(float, f)
+MDECPP_MAKE_DYNAMIC_VECTOR(double, d)
+MDECPP_MAKE_DYNAMIC_MATRIX(int, i)
+MDECPP_MAKE_DYNAMIC_MATRIX(float, f)
+MDECPP_MAKE_DYNAMIC_MATRIX(double, d)
 
 // Generate aliases for static-size arrays (1D, 2D, 3D)
-MDECPP_MAKE_STATIC_MARRAYS(int, i, 1)
-MDECPP_MAKE_STATIC_MARRAYS(int, i, 2)
-MDECPP_MAKE_STATIC_MARRAYS(int, i, 3)
-MDECPP_MAKE_STATIC_MARRAYS(float, f, 1)
-MDECPP_MAKE_STATIC_MARRAYS(float, f, 2)
-MDECPP_MAKE_STATIC_MARRAYS(float, f, 3)
-MDECPP_MAKE_STATIC_MARRAYS(double, d, 1)
-MDECPP_MAKE_STATIC_MARRAYS(double, d, 2)
-MDECPP_MAKE_STATIC_MARRAYS(double, d, 3)
+MDECPP_MAKE_STATIC_VECTOR(int, i, 1)
+MDECPP_MAKE_STATIC_VECTOR(int, i, 2)
+MDECPP_MAKE_STATIC_VECTOR(int, i, 3)
+MDECPP_MAKE_STATIC_VECTOR(float, f, 1)
+MDECPP_MAKE_STATIC_VECTOR(float, f, 2)
+MDECPP_MAKE_STATIC_VECTOR(float, f, 3)
+MDECPP_MAKE_STATIC_VECTOR(double, d, 1)
+MDECPP_MAKE_STATIC_VECTOR(double, d, 2)
+MDECPP_MAKE_STATIC_VECTOR(double, d, 3)
+MDECPP_MAKE_STATIC_MATRIX(int, i, 1)
+MDECPP_MAKE_STATIC_MATRIX(int, i, 2)
+MDECPP_MAKE_STATIC_MATRIX(int, i, 3)
+MDECPP_MAKE_STATIC_MATRIX(float, f, 1)
+MDECPP_MAKE_STATIC_MATRIX(float, f, 2)
+MDECPP_MAKE_STATIC_MATRIX(float, f, 3)
+MDECPP_MAKE_STATIC_MATRIX(double, d, 1)
+MDECPP_MAKE_STATIC_MATRIX(double, d, 2)
+MDECPP_MAKE_STATIC_MATRIX(double, d, 3)
 
-#undef MDECPP_MAKE_DYNAMIC_MARRAYS
-#undef MDECPP_MAKE_STATIC_MARRAYS
+#undef MDECPP_MAKE_DYNAMIC_VECTOR
+#undef MDECPP_MAKE_DYNAMIC_MATRIX
+#undef MDECPP_MAKE_STATIC_VECTOR
+#undef MDECPP_MAKE_STATIC_MATRIX
 
+// ============================================================================
 // Type traits
+// ============================================================================
+// Helper type trait to check for MArray types
 template <typename T>
-struct is_marray : std::false_type {};
+struct IsMArray : std::false_type {};
 
 template <typename T, typename Shape, typename Layout>
-struct is_marray<MArray<T, Shape, Layout>> : std::true_type {};
+struct IsMArray<MArray<T, Shape, Layout>> : std::true_type {};
 
 template <typename T>
-inline constexpr bool is_marray_v = is_marray<std::decay_t<T>>::value;
+inline constexpr bool kIsMArray = IsMArray<std::decay_t<T>>::value;
+
+// Helper type trait to check for vector types
+template <typename T>
+struct IsVector : std::false_type {};
+
+template <typename T, int N, typename Layout>
+struct IsVector<MArray<T, MShape<N>, Layout>> : std::true_type {};
+
+template <typename T>
+inline constexpr bool kIsVector = IsVector<std::decay_t<T>>::value;
+
+template <typename T>
+struct IsDVector : std::false_type {};
+
+template <typename T, typename Layout>
+struct IsDVector<MArray<T, MShape<kDynamic>, Layout>> : std::true_type {};
+
+template <typename T>
+inline constexpr bool kIsDVector = IsDVector<std::decay_t<T>>::value;
+
+template <typename T>
+inline constexpr bool kIsSVector = kIsVector<T> && !kIsDVector<T>;
+
+// Helper type trait to check for matrix types
+template <typename T>
+struct IsMatrix : std::false_type {};
+
+template <typename T, int M, int N, typename Layout>
+struct IsMatrix<MArray<T, MShape<M, N>, Layout>> : std::true_type {};
+
+template <typename T>
+inline constexpr bool kIsMatrix = IsMatrix<std::decay_t<T>>::value;
+
+template <typename T>
+struct IsDMatrix : std::false_type {};
+
+template <typename T, typename Layout>
+struct IsDMatrix<MArray<T, MShape<kDynamic, kDynamic>, Layout>>
+    : std::true_type {};
+
+template <typename T>
+inline constexpr bool kIsDMatrix = IsDMatrix<std::decay_t<T>>::value;
+
+template <typename T>
+inline constexpr bool kIsSMatrix = kIsMatrix<T> && !kIsDMatrix<T>;
 
 }  // namespace mdecpp
 

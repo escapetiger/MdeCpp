@@ -9,10 +9,10 @@
 
 #include <cmath>
 #include "gtest/gtest.h"
-#include "algebra/eigen.h"
 #include "generic/marray.h"
 
 #ifdef MDECPP_USE_EIGEN
+#include "algebra/eigen.h"
 
 namespace mdecpp {
 

@@ -111,7 +111,7 @@ int main() {
   // Example 6: Dynamic shape
   {
     mout << "Example 6: Dynamic shape MIndex and MIterator\n";
-    using Shape = MShape<kDynamicExtent, kDynamicExtent>;
+    using Shape = MShape<kDynamic, kDynamic>;
 
     // Create 4x3 array at runtime
     MIndex<Shape, LayoutLeft> idx(Shape{4, 3});

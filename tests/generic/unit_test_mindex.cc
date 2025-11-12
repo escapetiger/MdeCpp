@@ -220,7 +220,7 @@ TEST(MIndexTest, LayoutRightRoundtrip) {
 // =============================================================================
 
 TEST(MIndexTest, DynamicShape) {
-  using Shape = MShape<kDynamicExtent, kDynamicExtent>;
+  using Shape = MShape<kDynamic, kDynamic>;
   MIndex<Shape, LayoutLeft> idx(3, 4);
 
   EXPECT_EQ(idx.GetRank(), 2);
@@ -399,7 +399,7 @@ TEST(MIteratorTest, LayoutRight3DIteration) {
 // =============================================================================
 
 TEST(MIteratorTest, DynamicShape) {
-  using Shape = MShape<kDynamicExtent, kDynamicExtent>;
+  using Shape = MShape<kDynamic, kDynamic>;
   MIterator<Shape, LayoutLeft> it(3, 2);
 
   EXPECT_EQ(it.GetRank(), 2);
