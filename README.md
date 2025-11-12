@@ -6,15 +6,15 @@ MdeCpp is a comprehensive C++ library for solving differential equations. Its go
 
 The project is under development.
 
-09/11/2025: Design project layout.
+2025/11/09: Design project layout.
 
-10/11/2025: Add unit tests on CPU.
+2025/11/10: Add unit tests on CPU.
 
-11/11/2025: Add unit tests on GPU.
+2025/11/11: Add unit tests on GPU.
 
-12/11/2025: Add MIndex/MIterator; Add algebraic operators; Add Eigen interface; Add LUP interface.
+2025/11/12: Add MIndex/MIterator; Add algebraic operators; Add Eigen interface; Add LUP interface.
 
-13/11/2025: Add random module.
+2025/11/13: Add random module. Compilation of random is too slow.
 
 ## Team
 
