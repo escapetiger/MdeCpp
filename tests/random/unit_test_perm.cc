@@ -37,10 +37,10 @@ TEST(PrimeTest, LargerPrimes) {
 TEST(PrimeTest, Caching) {
   Prime& p = Prime::Get();
 
-  int initial_size = p.CacheSize();
+  int initial_size = p.GetSize();
   // Request a prime beyond what previous tests cached (LargerPrimes caches 100)
   p.Find(initial_size + 10, true);
-  int after_size = p.CacheSize();
+  int after_size = p.GetSize();
 
   EXPECT_GT(after_size, initial_size);
   EXPECT_GE(after_size, initial_size + 10);
@@ -62,7 +62,7 @@ TEST(PrimeTest, CacheAccess) {
   Prime& p = Prime::Get();
   p.Find(10, true);  // Find 10th prime
 
-  const int* cache = p.Cache();
+  const int* cache = p.GetData();
   ASSERT_NE(cache, nullptr);
 
   // Cache is 1-indexed: cache[1] is the 1st prime
@@ -75,7 +75,7 @@ TEST(PrimeTest, CacheSumAccess) {
   Prime& p = Prime::Get();
   p.Find(5, true);  // Find 5th prime
 
-  const int* cache_sum = p.CacheSum();
+  const int* cache_sum = p.GetCumsum();
   ASSERT_NE(cache_sum, nullptr);
 
   // Cumulative sum: cache_sum[i] = sum of first i primes (1-indexed)
@@ -161,7 +161,7 @@ TEST(RadicalInverseMultiDimTest, HigherDimensions) {
 // ============================================================================
 
 TEST(LowDiscrepancyPermutationTest, CacheNotNull) {
-  const int* cache = LowDiscrepancyPermutation::Get().Cache();
+  const int* cache = LowDiscrepancyPermutation::Get().GetData();
   ASSERT_NE(cache, nullptr);
 }
 
@@ -177,9 +177,9 @@ TEST(LowDiscrepancyPermutationTest, PermutationValues) {
   Prime& prime = Prime::Get();
   prime.Find(10, true);  // Find up to 10th prime
 
-  const int* cache = LowDiscrepancyPermutation::Get().Cache();
-  const int* primes = prime.Cache();
-  const int* prime_sums = prime.CacheSum();
+  const int* cache = LowDiscrepancyPermutation::Get().GetData();
+  const int* primes = prime.GetData();
+  const int* prime_sums = prime.GetCumsum();
 
   // Check that first prime (2) permutation is identity (0-indexed array, 0 and 1)
   for (int i = 0; i < 2; ++i) {

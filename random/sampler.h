@@ -256,9 +256,9 @@ class HaltonSampler : public RandomSampler<T, Generator> {
  private:
   void Init(int max_dim) {
     Prime::Get().Find(base_dim_ + max_dim, true);
-    const int* primes = Prime::Get().Cache();
-    const int* prime_sums = Prime::Get().CacheSum();
-    const int* permutation = LowDiscrepancyPermutation::Get().Cache();
+    const int* primes = Prime::Get().GetData();
+    const int* prime_sums = Prime::Get().GetCumsum();
+    const int* permutation = LowDiscrepancyPermutation::Get().GetData();
     for (int i = 0; i < max_dim; ++i) {
       base_[i] = primes[base_dim_ + i];
       permutation_[i] =
@@ -353,9 +353,9 @@ class HammersleySampler : public RandomSampler<T, Generator> {
  private:
   void Init(int max_dim) {
     Prime::Get().Find(base_dim_ + max_dim, true);
-    const int* primes = Prime::Get().Cache();
-    const int* prime_sums = Prime::Get().CacheSum();
-    const int* permutation = LowDiscrepancyPermutation::Get().Cache();
+    const int* primes = Prime::Get().GetData();
+    const int* prime_sums = Prime::Get().GetCumsum();
+    const int* permutation = LowDiscrepancyPermutation::Get().GetData();
     for (int i = 0; i < max_dim - 1; ++i) {
       base_[i] = primes[base_dim_ + i];
       permutation_[i] = (const int*)(&permutation[prime_sums[base_dim_ + i]]);

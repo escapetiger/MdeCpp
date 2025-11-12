@@ -50,27 +50,27 @@ class Prime {
  public:
   /// @brief Get pointer to cached prime numbers (1-indexed array)
   /// @return Pointer to array of cached primes
-  int* Cache() noexcept { return cache_; }
+  int* GetData() noexcept { return data_; }
 
   /// @brief Get const pointer to cached prime numbers (1-indexed array)
   /// @return Const pointer to array of cached primes
-  const int* Cache() const noexcept { return cache_; }
+  const int* GetData() const noexcept { return data_; }
 
   /// @brief Get pointer to cumulative sum of cached primes (1-indexed array)
   /// @return Pointer to array of cumulative sums
-  int* CacheSum() noexcept { return cache_sum_; }
+  int* GetCumsum() noexcept { return cumsum_; }
 
   /// @brief Get const pointer to cumulative sum of cached primes (1-indexed)
   /// @return Const pointer to array of cumulative sums
-  const int* CacheSum() const noexcept { return cache_sum_; }
+  const int* GetCumsum() const noexcept { return cumsum_; }
 
   /// @brief Get number of primes currently cached
   /// @return Number of cached primes
-  int CacheSize() const noexcept { return cache_size_; }
+  int GetSize() const noexcept { return size_; }
 
   /// @brief Get current cache capacity
   /// @return Current capacity of cache arrays
-  int CacheCapacity() const noexcept { return cache_capacity_; }
+  int GetCapcity() const noexcept { return capacity_; }
 
   /**
    * @brief Access the singleton instance
@@ -109,8 +109,8 @@ class Prime {
   int Find(int n, bool enable_cache = true) {
     // If cache is enabled and the prime is already cached, return it
     // Cache uses 1-based indexing: cache_[n] stores the nth prime
-    if (enable_cache && n <= cache_size_) {
-      return cache_[n];
+    if (enable_cache && n <= size_) {
+      return data_[n];
     }
 
     // Start with an estimated upper bound using the prime number theorem
@@ -150,32 +150,32 @@ class Prime {
         int result = primes[n - 1];
 
         // Cache primes if necessary
-        if (enable_cache && prime_count > cache_size_) {
+        if (enable_cache && prime_count > size_) {
           // Number of new primes to cache
-          int new_prime_count = prime_count - cache_size_;
+          int new_prime_count = prime_count - size_;
 
           // Expand cache capacity if needed (add 1 for 1-based indexing)
-          while (cache_size_ + new_prime_count >= cache_capacity_) {
-            cache_capacity_ *= 2;
-            int* new_cache = new int[cache_capacity_];
-            int* new_cache_sum = new int[cache_capacity_];
+          while (size_ + new_prime_count >= capacity_) {
+            capacity_ *= 2;
+            int* new_cache = new int[capacity_];
+            int* new_cache_sum = new int[capacity_];
             // Copy existing cached values (1-indexed)
-            for (int i = 0; i <= cache_size_; ++i) {
-              new_cache[i] = cache_[i];
-              new_cache_sum[i] = cache_sum_[i];
+            for (int i = 0; i <= size_; ++i) {
+              new_cache[i] = data_[i];
+              new_cache_sum[i] = cumsum_[i];
             }
-            delete[] cache_;
-            delete[] cache_sum_;
-            cache_ = new_cache;
-            cache_sum_ = new_cache_sum;
+            delete[] data_;
+            delete[] cumsum_;
+            data_ = new_cache;
+            cumsum_ = new_cache_sum;
           }
 
           // Copy only the NEW primes to cache (1-indexed storage)
           // Start from cache_size_ (already cached) and add new ones
-          for (int i = cache_size_; i < prime_count; ++i) {
-            ++cache_size_;
-            cache_[cache_size_] = primes[i];
-            cache_sum_[cache_size_] = cache_sum_[cache_size_ - 1] + primes[i];
+          for (int i = size_; i < prime_count; ++i) {
+            ++size_;
+            data_[size_] = primes[i];
+            cumsum_[size_] = cumsum_[size_ - 1] + primes[i];
           }
         }
 
@@ -202,18 +202,14 @@ class Prime {
    * Initializes cache arrays with capacity of 32 primes.
    * The cache is expanded dynamically as needed.
    */
-  Prime()
-      : cache_(new int[32]),
-        cache_sum_(new int[32]),
-        cache_size_(0),
-        cache_capacity_(32) {
-    cache_sum_[0] = 0;
+  Prime() : data_(new int[32]), cumsum_(new int[32]), size_(0), capacity_(32) {
+    cumsum_[0] = 0;
   }
 
   /// @brief Private destructor to clean up cache arrays
   ~Prime() {
-    delete[] cache_;
-    delete[] cache_sum_;
+    delete[] data_;
+    delete[] cumsum_;
   }
 
   // Delete copy and move constructors/operators
@@ -222,20 +218,18 @@ class Prime {
   Prime(Prime&&) = delete;
   Prime& operator=(Prime&&) = delete;
 
-  int* cache_;          ///< Cache to store found primes
-  int* cache_sum_;      ///< Cache to store the cumulative sum of primes
-  int cache_size_;      ///< Current number of cached primes
-  int cache_capacity_;  ///< Current capacity of cache arrays
+  int* data_;     ///< Cache to store found primes
+  int* cumsum_;   ///< Cache to store the cumulative sum of primes
+  int size_;      ///< Current number of cached primes
+  int capacity_;  ///< Current capacity of cache arrays
 
-  /**
-   * @brief Estimate upper bound for nth prime using prime number theorem
-   *
-   * Uses the approximation: p_n ≈ n * (ln(n) + ln(ln(n)))
-   * For small n (< 6), returns a conservative estimate of 15.
-   *
-   * @param n The index of the prime
-   * @return Estimated upper bound for the nth prime
-   */
+  /// @brief Estimate upper bound for nth prime using prime number theorem
+  ///
+  /// Uses the approximation: p_n ≈ n * (ln(n) + ln(ln(n)))
+  /// For small n (< 6), returns a conservative estimate of 15.
+  ///
+  /// @param n The index of the prime
+  /// @return Estimated upper bound for the nth prime
   int EstimateUpperBound(int n) {
     if (n < 6) {
       return 15;
@@ -377,11 +371,11 @@ class LowDiscrepancyPermutation {
  public:
   /// @brief Get pointer to cached permutations
   /// @return Pointer to permutation cache
-  int* Cache() noexcept { return cache_; }
+  int* GetData() noexcept { return data_; }
 
   /// @brief Get const pointer to cached permutations
   /// @return Const pointer to permutation cache
-  const int* Cache() const noexcept { return cache_; }
+  const int* GetData() const noexcept { return data_; }
 
   /// @brief Access the singleton instance
   /// @return Reference to the LowDiscrepancyPermutation singleton
@@ -391,7 +385,7 @@ class LowDiscrepancyPermutation {
   }
 
  private:
-  int* cache_;  ///< Flattened array of all permutations
+  int* data_;  ///< Flattened array of all permutations
 
   /// @brief Private constructor for singleton pattern
   ///
@@ -410,14 +404,14 @@ class LowDiscrepancyPermutation {
   /// @note Prime cache uses 1-based indexing: primes[i] is the ith prime
   LowDiscrepancyPermutation() {
     Prime& p = Prime::Get();
-    int* primes = p.Cache();
-    int* prime_sums = p.CacheSum();
-    int prime_count = p.CacheSize();
+    int* primes = p.GetData();
+    int* prime_sums = p.GetCumsum();
+    int prime_count = p.GetSize();
 
     // Allocate memory for all permutations (using 1-indexed prime_sums)
-    cache_ = new int[prime_sums[prime_count]];
+    data_ = new int[prime_sums[prime_count]];
 
-    int* offset = cache_;
+    int* offset = data_;
     for (int i = 1; i <= prime_count; ++i) {
       const int pi = primes[i];
       for (int j = 0; j < pi; ++j) {
@@ -432,7 +426,7 @@ class LowDiscrepancyPermutation {
   }
 
   /// @brief Private destructor to clean up cache
-  ~LowDiscrepancyPermutation() { delete[] cache_; }
+  ~LowDiscrepancyPermutation() { delete[] data_; }
 
   // Delete copy and move constructors/operators
   LowDiscrepancyPermutation(const LowDiscrepancyPermutation&) = delete;
