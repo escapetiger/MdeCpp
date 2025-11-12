@@ -10,144 +10,211 @@
 #ifndef MDECPP_SAMPLER_H_
 #define MDECPP_SAMPLER_H_
 
+#include <algorithm>
 #include <cstdint>
 #include <limits>
-#include <algorithm>
+#include <type_traits>
 
-#include "generic/globals.h"
-#include "generic/error.h"
 #include "generic/casts.h"
-#include "generic/uarray.h"
-#include "generic/numeric.h"
+#include "generic/error.h"
+#include "generic/globals.h"
+#include "generic/marray.h"
 #include "generic/mindex.h"
+#include "generic/numeric.h"
+#include "generic/uarray.h"
 #include "random/generator.h"
-#include "random/prime.h"
-#include "random/permutation.h"
+#include "random/perm.h"
 
 namespace mdecpp {
 
+/// @brief Clamp a value to [0, 1) range for quasi-random sequences
+/// @tparam T Floating-point type
+/// @param x Input value
+/// @return Value clamped to [0, 1 - epsilon)
 template <typename T>
 T Variate(T x) {
   return Min<T, T>(x, static_cast<T>(1) - Limit<T>::kEpsilon);
 }
 
-// random sampler base
-template <typename T, typename Generator>
+/// @brief Base class for all random samplers
+///
+/// Provides common interface and generator management for random number
+/// sampling strategies.
+///
+/// @tparam T The floating-point type for samples (float or double)
+/// @tparam Generator The random number generator type (default:
+/// UniformGenerator<T>)
+template <typename T, typename Generator = UniformGenerator<T>>
 class RandomSampler {
  protected:
-  Generator* generator_;
-  bool own_;
+  Generator* generator_;  ///< Pointer to the random number generator
+  bool own_;              ///< Whether this sampler owns the generator
 
  public:
+  /// @brief Default constructor - creates and owns a new generator
   RandomSampler() : generator_(new Generator()), own_(true) { Reset(); }
 
+  /// @brief Constructor with external generator
+  /// @param generator Pointer to external generator (not owned)
   explicit RandomSampler(Generator* generator)
       : generator_(generator), own_(false) {
     Reset();
   }
 
+  /// @brief Virtual destructor
   virtual ~RandomSampler() {
     if (own_) {
       delete generator_;
     }
   }
 
+  /// @brief Reset the generator with a new seed
   void Reset() { generator_->Reset(); }
 };
 
-// pseudo random sequence
-template <typename T>
-class PseudoSampler : public RandomSampler<T, UniformGenerator<T>> {
+/// @brief Pseudo-random number sampler using uniform distribution
+///
+/// Generates uniformly distributed pseudo-random numbers in [0, 1).
+/// Uses a pseudo-random number generator (default: Splitmix64).
+///
+/// @tparam T The floating-point type for samples
+/// @tparam Generator The random number generator type
+template <typename T, typename Generator = UniformGenerator<T>>
+class PseudoSampler : public RandomSampler<T, Generator> {
  protected:
-  using Base = RandomSampler<T, UniformGenerator<T>>;
+  using Base = RandomSampler<T, Generator>;
 
  public:
+  /// @brief Default constructor
   PseudoSampler() : Base() {}
 
-  explicit PseudoSampler(UniformGenerator<T>* generator) : Base(generator) {}
+  /// @brief Constructor with external generator
+  /// @param generator Pointer to external generator
+  explicit PseudoSampler(Generator* generator) : Base(generator) {}
 
-  void Sample(int m, T* buffer) {
+  /// @brief Sample into a 1D buffer (vector)
+  /// @tparam Buffer MArray type (must be 1D)
+  /// @param buffer Output buffer for samples
+  template <typename Buffer>
+  std::enable_if_t<kIsVector<Buffer>> Sample(Buffer& buffer) {
+    const int m = buffer.GetSize();
+    T* data = buffer.HostWrite();
     for (int i = 0; i < m; ++i) {
-      buffer[i] = this->generator_->Next();
+      data[i] = this->generator_->Next();
     }
   }
 
-  void Sample(int m, int n, T* buffer) {
-    int bound[2] = {m, n};
-    for (int i = 0; i < m * n; ++i) {
-      buffer[i] = this->generator_->Next();
-    }
-  }
-
-  void Sample(int m, int n, T** buffer) {
-    for (int i = 0; i < m; ++i) {
-      for (int j = 0; j < n; ++j) {
-        buffer[i][j] = this->generator_->Next();
+  /// @brief Sample into a 2D buffer (matrix)
+  /// @tparam Buffer MArray type (must be 2D)
+  /// @param buffer Output buffer for samples (m x n matrix, column-major)
+  template <typename Buffer>
+  std::enable_if_t<kIsMatrix<Buffer>> Sample(Buffer& buffer) {
+    const int m = buffer.GetExtent(0);
+    const int n = buffer.GetExtent(1);
+    T* data = buffer.HostWrite();
+    // Column-major: iterate columns (j), then rows (i)
+    for (int j = 0; j < n; ++j) {
+      for (int i = 0; i < m; ++i) {
+        data[i + j * m] = this->generator_->Next();
       }
     }
   }
 };
 
-// Latin sequence
-template <typename T>
-class LatinSampler : public RandomSampler<T, UniformGenerator<T>> {
+/// @brief Latin Hypercube Sampling (LHS) for stratified quasi-random sequences
+///
+/// Latin Hypercube Sampling stratifies the sample space by dividing each
+/// dimension into equally probable intervals, ensuring better space-filling
+/// properties than pure random sampling.
+///
+/// @tparam T The floating-point type for samples
+/// @tparam Generator The random number generator type
+template <typename T, typename Generator = UniformGenerator<T>>
+class LatinSampler : public RandomSampler<T, Generator> {
  protected:
-  using Base = RandomSampler<T, UniformGenerator<T>>;
+  using Base = RandomSampler<T, Generator>;
+  bool jitter_;  ///< Whether to jitter samples within strata
 
  public:
+  /// @brief Constructor
+  /// @param jitter Whether to add random jitter within each stratum
   explicit LatinSampler(bool jitter = false) : Base(), jitter_(jitter) {}
 
-  explicit LatinSampler(UniformGenerator<T>* generator, bool jitter = false)
+  /// @brief Constructor with external generator
+  /// @param generator Pointer to external generator
+  /// @param jitter Whether to add random jitter within each stratum
+  explicit LatinSampler(Generator* generator, bool jitter = false)
       : Base(generator), jitter_(jitter) {}
 
-  void Sample(int m, T* buffer) {
-    T delta = 1. / static_cast<T>(m);
+  /// @brief Sample into a 1D buffer (vector)
+  /// @tparam Buffer MArray type (must be 1D)
+  /// @param buffer Output buffer for samples (length m)
+
+  template <typename Buffer>
+  std::enable_if_t<kIsVector<Buffer>> Sample(Buffer& buffer) {
+    const int m = buffer.GetSize();
+    T* data = buffer.HostWrite();
+    const T delta = static_cast<T>(1) / static_cast<T>(m);
+
     for (int j = 0; j < m; ++j) {
-      T p = (jitter_) ? this->generator_->Next() : .5;
-      buffer[j] = (j + p) * delta;
+      T p = jitter_ ? this->generator_->Next() : static_cast<T>(0.5);
+      data[j] = (j + p) * delta;
     }
-    std::random_shuffle(buffer, buffer + m);
+    std::random_shuffle(data, data + m);
   }
 
-  void Sample(int m, int n, T* buffer) {
-    T delta = 1. / static_cast<T>(n);
-    for (int i = 0; i < m; ++i) {
-      for (int j = 0; j < n; ++j) {
-        T p = (jitter_) ? this->generator_->Next() : .5;
-        buffer[i * n + j] = (j + p) * delta;
+  /// @brief Sample into a 2D buffer (matrix)
+  /// @tparam Buffer MArray type (must be 2D)
+  /// @param buffer Output buffer for samples (m x n matrix, column-major)
+
+  template <typename Buffer>
+  std::enable_if_t<kIsMatrix<Buffer>> Sample(Buffer& buffer) {
+    const int m = buffer.GetExtent(0);
+    const int n = buffer.GetExtent(1);
+    T* data = buffer.HostWrite();
+    const T delta = static_cast<T>(1) / static_cast<T>(m);
+
+    // Column-major: each column is shuffled independently
+    for (int j = 0; j < n; ++j) {
+      for (int i = 0; i < m; ++i) {
+        T p = jitter_ ? this->generator_->Next() : static_cast<T>(0.5);
+        data[i + j * m] = (i + p) * delta;
       }
-      std::random_shuffle(&buffer[i * n], &buffer[(i + 1) * n]);
+      std::random_shuffle(&data[j * m], &data[(j + 1) * m]);
     }
   }
-
-  void Sample(int m, int n, T** buffer) {
-    T delta = 1. / static_cast<T>(m);
-    for (int i = 0; i < m; ++i) {
-      for (int j = 0; j < n; ++j) {
-        T p = (jitter_) ? this->generator_->Next() : .5;
-        buffer[i][j] = (j + p) * delta;
-      }
-      std::random_shuffle(&(buffer[i][0]), &(buffer[i][n]));
-    }
-  }
-
- private:
-  bool jitter_;
 };
 
-// Halton sequence
-template <typename T>
-class HaltonSampler : public RandomSampler<T, UniformGenerator<T>> {
+/// @brief Halton quasi-random sequence sampler
+///
+/// Halton sequences are low-discrepancy sequences used in quasi-Monte Carlo
+/// methods. They provide better uniform coverage of the sample space compared
+/// to pseudo-random sampling.
+///
+/// @tparam T The floating-point type for samples
+/// @tparam Generator The random number generator type
+template <typename T, typename Generator = UniformGenerator<T>>
+class HaltonSampler : public RandomSampler<T, Generator> {
  protected:
-  using Base = RandomSampler<T, UniformGenerator<T>>;
+  using Base = RandomSampler<T, Generator>;
+  UArray<int> base_;                ///< Prime bases for each dimension
+  UArray<const int*> permutation_;  ///< Permutations for scrambling
+  int base_dim_;                    ///< Base dimension offset
 
  public:
+  /// @brief Constructor
+  /// @param max_dim Maximum number of dimensions
+  /// @param base_dim Base dimension offset (default: 0)
   explicit HaltonSampler(int max_dim = 10, int base_dim = 0)
       : Base(), base_(max_dim), permutation_(max_dim), base_dim_(base_dim) {
     Init(max_dim);
   }
 
-  explicit HaltonSampler(UniformGenerator<T>* generator, int max_dim = 10,
+  /// @brief Constructor with external generator
+  /// @param generator Pointer to external generator
+  /// @param max_dim Maximum number of dimensions
+  /// @param base_dim Base dimension offset
+  explicit HaltonSampler(Generator* generator, int max_dim = 10,
                          int base_dim = 0)
       : Base(generator),
         base_(max_dim),
@@ -156,44 +223,48 @@ class HaltonSampler : public RandomSampler<T, UniformGenerator<T>> {
     Init(max_dim);
   }
 
+  /// @brief Sample into a 1D buffer (vector)
+  /// @tparam Buffer MArray type (must be 1D)
+  /// @param buffer Output buffer for samples (length m)
+
+  template <typename Buffer>
+  std::enable_if_t<kIsVector<Buffer>> Sample(Buffer& buffer) {
+    const int m = buffer.GetSize();
+    T* data = buffer.HostWrite();
+    for (int j = 0; j < m; ++j) {
+      data[j] = SampleHalton(0, j);
+    }
+  }
+
+  /// @brief Sample into a 2D buffer (matrix)
+  /// @tparam Buffer MArray type (must be 2D)
+  /// @param buffer Output buffer for samples (m x n matrix, column-major)
+
+  template <typename Buffer>
+  std::enable_if_t<kIsMatrix<Buffer>> Sample(Buffer& buffer) {
+    const int m = buffer.GetExtent(0);
+    const int n = buffer.GetExtent(1);
+    T* data = buffer.HostWrite();
+    // Column-major: iterate columns (j), then rows (i)
+    for (int j = 0; j < n; ++j) {
+      for (int i = 0; i < m; ++i) {
+        data[i + j * m] = SampleHalton(j, i);
+      }
+    }
+  }
+
+ private:
   void Init(int max_dim) {
     Prime::Get().Find(base_dim_ + max_dim, true);
     const int* primes = Prime::Get().Cache();
     const int* prime_sums = Prime::Get().CacheSum();
-    const int* permutation = LowDiscrepencyPermutation<int>::Get().Cache();
+    const int* permutation = LowDiscrepancyPermutation::Get().Cache();
     for (int i = 0; i < max_dim; ++i) {
       base_[i] = primes[base_dim_ + i];
       permutation_[i] =
           (const int*)(&permutation[prime_sums[base_dim_ + i - 1]]);
     }
   }
-
-  void Sample(int m, T* buffer) {
-    for (int j = 0; j < m; ++j) {
-      buffer[j] = SampleHalton(0, j);
-    }
-  }
-
-  void Sample(int m, int n, T* buffer) {
-    for (int i = 0; i < m; ++i) {
-      for (int j = 0; j < n; ++j) {
-        buffer[i * n + j] = SampleHalton(j, i);
-      }
-    }
-  }
-
-  void Sample(int m, int n, T** buffer) {
-    for (int i = 0; i < m; ++i) {
-      for (int j = 0; j < n; ++j) {
-        buffer[i][j] = SampleHalton(j, i);
-      }
-    }
-  }
-
- private:
-  UArray<int> base_;
-  UArray<const int*> permutation_;
-  int base_dim_;
 
   T SampleHalton(int dim, int offset) {
     T radical_inverse = RadicalInverse<T>(base_dim_ + dim, base_[dim],
@@ -202,71 +273,94 @@ class HaltonSampler : public RandomSampler<T, UniformGenerator<T>> {
   }
 };
 
-// Hammersley sequence
-template <typename T>
-class HammersleySampler : public RandomSampler<T, UniformGenerator<T>> {
+/// @brief Hammersley quasi-random sequence sampler
+///
+/// Hammersley sequences are similar to Halton sequences but use a simpler
+/// construction for the first dimension, making them particularly efficient
+/// for 2D sampling.
+///
+/// @tparam T The floating-point type for samples
+/// @tparam Generator The random number generator type
+template <typename T, typename Generator = UniformGenerator<T>>
+class HammersleySampler : public RandomSampler<T, Generator> {
  protected:
-  using Base = RandomSampler<T, UniformGenerator<T>>;
+  using Base = RandomSampler<T, Generator>;
+  T inv_max_samples_;               ///< 1 / max_samples for first dimension
+  UArray<int> base_;                ///< Prime bases for dimensions > 0
+  UArray<const int*> permutation_;  ///< Permutations for scrambling
+  int base_dim_;                    ///< Base dimension offset
 
  public:
+  /// @brief Constructor
+  /// @param max_samples Maximum number of samples
+  /// @param max_dim Maximum number of dimensions
+  /// @param base_dim Base dimension offset
   explicit HammersleySampler(int max_samples, int max_dim = 10,
                              int base_dim = 0)
       : Base(),
         base_(max_dim - 1),
         permutation_(max_dim - 1),
         base_dim_(base_dim),
-        inv_max_samples_(1. / static_cast<T>(max_samples)) {
+        inv_max_samples_(static_cast<T>(1) / static_cast<T>(max_samples)) {
     Init(max_dim);
   }
 
-  explicit HammersleySampler(UniformGenerator<T>* generator, int max_samples,
+  /// @brief Constructor with external generator
+  /// @param generator Pointer to external generator
+  /// @param max_samples Maximum number of samples
+  /// @param max_dim Maximum number of dimensions
+  /// @param base_dim Base dimension offset
+  explicit HammersleySampler(Generator* generator, int max_samples,
                              int max_dim = 10, int base_dim = 0)
       : Base(generator),
         base_(max_dim - 1),
         permutation_(max_dim - 1),
         base_dim_(base_dim),
-        inv_max_samples_(1. / static_cast<T>(max_samples)) {
+        inv_max_samples_(static_cast<T>(1) / static_cast<T>(max_samples)) {
     Init(max_dim);
   }
 
-  void Init(int max_dim) {
-    Prime::Get().Find(base_dim_ + max_dim, true);
-    const int* primes = Prime::Get().Cache();
-    const int* prime_sums = Prime::Get().CacheSum();
-    const int* permutation = LowDiscrepencyPermutation<int>::Get().Cache();
-    for (int i = 0; i < max_dim - 1; ++i) {
-      base_[i] = primes[base_dim_ + i];
-      permutation_[i] = (const int*)(&permutation[prime_sums[base_dim_ + i]]);
-    }
-  }
+  /// @brief Sample into a 1D buffer (vector)
+  /// @tparam Buffer MArray type (must be 1D)
+  /// @param buffer Output buffer for samples (length m)
 
-  void Sample(int m, T* buffer) {
+  template <typename Buffer>
+  std::enable_if_t<kIsVector<Buffer>> Sample(Buffer& buffer) {
+    const int m = buffer.GetSize();
+    T* data = buffer.HostWrite();
     for (int j = 0; j < m; ++j) {
-      buffer[j] = SampleHammersley(0, j);
+      data[j] = SampleHammersley(0, j);
     }
   }
 
-  void Sample(int m, int n, T* buffer) {
-    for (int i = 0; i < m; ++i) {
-      for (int j = 0; j < n; ++j) {
-        buffer[i * n + j] = SampleHammersley(j, i);
-      }
-    }
-  }
+  /// @brief Sample into a 2D buffer (matrix)
+  /// @tparam Buffer MArray type (must be 2D)
+  /// @param buffer Output buffer for samples (m x n matrix, column-major)
 
-  void Sample(int m, int n, T** buffer) {
-    for (int i = 0; i < m; ++i) {
-      for (int j = 0; j < n; ++j) {
-        buffer[i][j] = SampleHammersley(j, i);
+  template <typename Buffer>
+  std::enable_if_t<kIsMatrix<Buffer>> Sample(Buffer& buffer) {
+    const int m = buffer.GetExtent(0);
+    const int n = buffer.GetExtent(1);
+    T* data = buffer.HostWrite();
+    // Column-major: iterate columns (j), then rows (i)
+    for (int j = 0; j < n; ++j) {
+      for (int i = 0; i < m; ++i) {
+        data[i + j * m] = SampleHammersley(j, i);
       }
     }
   }
 
  private:
-  T inv_max_samples_;
-  UArray<int> base_;
-  UArray<const int*> permutation_;
-  int base_dim_;
+  void Init(int max_dim) {
+    Prime::Get().Find(base_dim_ + max_dim, true);
+    const int* primes = Prime::Get().Cache();
+    const int* prime_sums = Prime::Get().CacheSum();
+    const int* permutation = LowDiscrepancyPermutation::Get().Cache();
+    for (int i = 0; i < max_dim - 1; ++i) {
+      base_[i] = primes[base_dim_ + i];
+      permutation_[i] = (const int*)(&permutation[prime_sums[base_dim_ + i]]);
+    }
+  }
 
   T SampleHammersley(int dim, int offset) {
     if (dim == 0) {
@@ -279,102 +373,14 @@ class HammersleySampler : public RandomSampler<T, UniformGenerator<T>> {
   }
 };
 
-// Stratified sampling
-template <typename T>
-class StratifiedSampler : public RandomSampler<T, UniformGenerator<T>> {
- protected:
-  using Base = RandomSampler<T, UniformGenerator<T>>;
-
- public:
-  explicit StratifiedSampler(int strata_count, int max_dim = 10,
-                             bool jitter = false)
-      : Base(), strata_(max_dim), delta_(max_dim), jitter_(jitter) {
-    std::fill(strata_.begin(), strata_.end(), strata_count);
-    for (int i = 0; i < max_dim; ++i) {
-      delta_[i] = 1. / static_cast<T>(strata_[i]);
-    }
-  }
-
-  explicit StratifiedSampler(UniformGenerator<T>* generator, int strata_count,
-                             int max_dim = 10, bool jitter = false)
-      : Base(generator), strata_(max_dim), delta_(max_dim), jitter_(jitter) {
-    std::fill(strata_.begin(), strata_.end(), strata_count);
-    for (int i = 0; i < max_dim; ++i) {
-      delta_[i] = 1. / static_cast<T>(strata_[i]);
-    }
-  }
-
-  explicit StratifiedSampler(int max_dim, const int* strata,
-                             bool jitter = false)
-      : Base(), strata_(max_dim, strata), delta_(max_dim), jitter_(jitter) {
-    for (int i = 0; i < max_dim; ++i) {
-      delta_[i] = 1. / static_cast<T>(strata_[i]);
-    }
-  }
-
-  explicit StratifiedSampler(UniformGenerator<T>* generator,
-                             const UArray<int>& strata, bool jitter = false)
-      : Base(generator),
-        strata_(strata),
-        delta_(strata.GetSize()),
-        jitter_(jitter) {
-    for (int i = 0; i < strata.GetSize(); ++i) {
-      delta_[i] = 1. / static_cast<T>(strata_[i]);
-    }
-  }
-
-  void Sample(int m, T* buffer) {
-    for (int i = 0; i < m; ++i) {
-      T p = (jitter_) ? this->generator_->Next() : 0.5;
-      buffer[i] = Variate<T>((i + p) * delta_[0]);
-    }
-    std::random_shuffle(buffer, buffer + m);
-  }
-
-  void Sample(int m, int n, T* buffer) {
-    MDECPP_VERIFY(m == TotalStrata(n),
-                  "strata size and sample number mismatched");
-
-    DIterator<2> it(strata_);
-    for (it.Reset(); !it.IsExhausted(); ++it) {
-      int i = it.GetCount();
-      T p = (jitter_) ? this->generator_->Next() : 0.5;
-      for (int j = 0; j < n; ++j) {
-        buffer[i * n + j] = Variate<T>((it.GetIndex()[j] + p) * delta_[j]);
-      }
-      std::random_shuffle(&buffer[i * n], &buffer[(i + 1) * n]);
-    }
-  }
-
-  void Sample(int m, int n, T** buffer) {
-    MDECPP_VERIFY(m == TotalStrata(n),
-                  "strata size and sample number mismatched");
-    IndexIterator<> it(strata_);
-    for (it.Reset(); !it.IsExhausted(); ++it) {
-      int i = it.GetCount();
-      T p = (jitter_) ? this->generator_->Next() : 0.5;
-      for (int j = 0; j < n; ++j) {
-        buffer[i][j] = Variate<T>((it.GetIndex()[j] + p) * delta_[j]);
-      }
-      std::random_shuffle(&buffer[i], &buffer[i] + n);
-    }
-  }
-
- private:
-  UArray<int> strata_;
-  UArray<T> delta_;
-  bool jitter_;
-
-  int TotalStrata(int size) const {
-    int result = 1;
-    for (int i = 0; i < size; ++i) {
-      result *= strata_[i];
-    }
-    return result;
-  }
-};
-
-// Sobol sequence (deterministic)
+/// @brief Sobol sequence (deterministic)
+///
+/// Sobol sequences are low-discrepancy sequences widely used in
+/// quasi-Monte Carlo methods for high-dimensional integration and sampling.
+/// They provide better uniform coverage of the sample space compared to
+/// pseudo-random sampling.
+///
+/// @tparam T The floating-point type for samples
 template <typename T>
 class SobolSampler {
  protected:
@@ -405,10 +411,11 @@ class SobolSampler {
 #define LOG_MAX 62
     //
     //  Here, we have commented out the definition of ATMOST, because
-    //  in some cases, a compiler was complaining that the value of ATMOST could
-    //  not seem to be properly stored.  We only need ATMOST in order to specify
-    //  MAXCOL, so as long as we set MAXCOL (below) to what we expect it should
-    //  be, we may be able to get around this difficulty. JVB, 24 January 2006.
+    //  in some cases, a compiler was complaining that the value of ATMOST
+    //  could not seem to be properly stored.  We only need ATMOST in order to
+    //  specify MAXCOL, so as long as we set MAXCOL (below) to what we expect
+    //  it should be, we may be able to get around this difficulty. JVB, 24
+    //  January 2006.
     //
     // static int64_t atmost = 4611686018427387903;
     //
@@ -549,9 +556,9 @@ class SobolSampler {
           v[i][j] = 0;
         }
       }
-//
-//  Initialize (part of) V.
-//
+      //
+      //  Initialize (part of) V.
+      //
 #include "sobol.inc"
       //
       //  Check parameters.
@@ -717,23 +724,43 @@ class SobolSampler {
  public:
   explicit SobolSampler(int64_t skip = 0) : seed_(skip) {}
 
+  /// @brief Reset the sequence to the beginning
   void Reset() { seed_ = 0; }
 
-  void Sample(int m, T* buffer) {
+  /// @brief Sample into a 1D buffer (vector)
+  /// @tparam Buffer MArray type (must be 1D)
+  /// @param buffer Output buffer for samples
+
+  template <typename Buffer>
+  std::enable_if_t<kIsVector<Buffer>> Sample(Buffer& buffer) {
+    const int m = buffer.GetSize();
+    T* data = buffer.HostWrite();
+
+    // Sample m points in 1D
     for (int i = 0; i < m; ++i) {
-      SampleSobol(1, buffer);
+      SampleSobol(1, &data[i]);
     }
   }
 
-  void Sample(int m, int n, T* buffer) {
-    for (int i = 0; i < m; ++i) {
-      SampleSobol(n, &(buffer[i * n]));
-    }
-  }
+  /// @brief Sample into a 2D buffer (matrix)
+  /// @tparam Buffer MArray type (must be 2D)
+  /// @param buffer Output buffer for samples (m x n matrix, column-major)
 
-  void Sample(int m, int n, T** buffer) {
+  template <typename Buffer>
+  std::enable_if_t<kIsMatrix<Buffer>> Sample(Buffer& buffer) {
+    const int m = buffer.GetExtent(0);  // Number of samples
+    const int n = buffer.GetExtent(1);  // Dimension
+    T* data = buffer.HostWrite();
+
+    // Sample m points in n dimensions
+    // Store in column-major: data[i + j * m] is sample i, dimension j
+    UArray<T> temp(n);
     for (int i = 0; i < m; ++i) {
-      SampleSobol(n, &(buffer[i][0]));
+      SampleSobol(n, temp.begin());
+      // Copy to column-major layout
+      for (int j = 0; j < n; ++j) {
+        data[i + j * m] = temp[j];
+      }
     }
   }
 
@@ -741,189 +768,252 @@ class SobolSampler {
   int64_t seed_;
 };
 
-// normal sampler
-template <typename T>
-class NormalSampler : public RandomSampler<T, NormalGenerator<T>> {
+/// @brief Multivariate normal distribution sampler
+///
+/// Generates samples from a multivariate normal distribution using
+/// Cholesky decomposition of the covariance matrix.
+///
+/// @tparam T The floating-point type for samples
+/// @tparam Generator The random number generator type
+template <typename T, typename Generator = NormalGenerator<T>>
+class NormalSampler : public RandomSampler<T, Generator> {
  protected:
-  using Base = RandomSampler<T, NormalGenerator<T>>;
+  using Base = RandomSampler<T, Generator>;
+  DVector<T> mean_;        ///< Mean vector
+  DMatrix<T> covariance_;  ///< Covariance matrix
+  DMatrix<T> transform_;   ///< Cholesky decomposition (lower triangular)
 
  public:
-  NormalSampler(int size, const T* mean, const T* covariance)
+  /// @brief Constructor with mean vector and covariance matrix
+  /// @param mean Mean vector (DVector)
+  /// @param covariance Covariance matrix (DMatrix, column-major)
+  NormalSampler(const DVector<T>& mean, const DMatrix<T>& covariance)
       : Base(),
-        size_(size),
-        mean_(size, mean),
-        covariance_(size * size, covariance),
-        transform_(size * size) {
-    std::fill(transform_.begin(), transform_.end(), 0.);
-    SetCovariance(size, covariance);
+        mean_(mean),
+        covariance_(covariance),
+        transform_(mean.GetSize(), mean.GetSize()) {
+    MDECPP_VERIFY(covariance.GetExtent(0) == covariance.GetExtent(1),
+                  "Covariance matrix must be square");
+    MDECPP_VERIFY(mean.GetSize() == covariance.GetExtent(0),
+                  "Mean and covariance dimensions must match");
+    ComputeCholesky();
   }
 
-  NormalSampler(NormalGenerator<T>* generator, int size, const T* mean,
-                const T* covariance)
+  /// @brief Constructor with external generator
+  /// @param generator Pointer to external generator
+  /// @param mean Mean vector (DVector)
+  /// @param covariance Covariance matrix (DMatrix, column-major)
+  NormalSampler(Generator* generator, const DVector<T>& mean,
+                const DMatrix<T>& covariance)
       : Base(generator),
-        size_(size),
-        mean_(size, mean),
-        covariance_(size * size, covariance),
-        transform_(size * size) {
-    std::fill(transform_.begin(), transform_.end(), 0.);
-    SetCovariance(size, covariance);
+        mean_(mean),
+        covariance_(covariance),
+        transform_(mean.GetSize(), mean.GetSize()) {
+    MDECPP_VERIFY(covariance.GetExtent(0) == covariance.GetExtent(1),
+                  "Covariance matrix must be square");
+    MDECPP_VERIFY(mean.GetSize() == covariance.GetExtent(0),
+                  "Mean and covariance dimensions must match");
+    ComputeCholesky();
   }
 
-  void SetMean(int size, const T* mean) {
-    std::copy(mean, mean + size, mean_.begin());
-  }
+  /// @brief Sample into a 1D buffer (vector)
+  /// @tparam Buffer MArray type (must be 1D)
+  /// @param buffer Output buffer for samples
+  template <typename Buffer>
+  std::enable_if_t<kIsVector<Buffer>> Sample(Buffer& buffer) {
+    const int m = buffer.GetSize();
+    T* data = buffer.HostWrite();
+    const T* mean_data = mean_.HostRead();
+    const T* transform_data = transform_.HostRead();
+    const int n = mean_.GetSize();
 
-  void SetCovariance(int size, const T* covariance) {
-    std::copy(covariance, covariance + size * size, covariance_.begin());
-    SetTransform();
-  }
+    MDECPP_VERIFY(n == 1, "Use 2D Sample for multivariate distribution");
 
-  void Sample(int m, T* buffer) {
-    MDECPP_VERIFY(size_ >= 1, "invalid point dimension");
+    // 1D case: scalar normal
     for (int i = 0; i < m; ++i) {
       T z = this->generator_->Next();
-      buffer[i] = mean_[0] + transform_[0] * z;
+      data[i] = mean_data[0] + transform_data[0] * z;
     }
   }
 
-  void Sample(int m, int n, T* buffer) {
-    MDECPP_VERIFY(size_ >= n, "invalid point dimension");
-    for (int i = 0; i < m; ++i) {
-      UArray<T> z(n);
-      std::fill(z.begin(), z.end(), 0.);
-      for (int j = 0; j < n; ++j) {
-        z[j] = this->generator_->Next();
-      }
-      for (int j = 0; j < n; ++j) {
-        for (int k = 0; k <= j; ++k) {
-          buffer[i * n + j] += transform_[j * n + k] * z[k];
-        }
-        buffer[i * n + j] += mean_[j];
-      }
-    }
-  }
+  /// @brief Sample into a 2D buffer (matrix)
+  /// @tparam Buffer MArray type (must be 2D)
+  /// @param buffer Output buffer for samples (m x n matrix, column-major)
+  template <typename Buffer>
+  std::enable_if_t<kIsMatrix<Buffer>> Sample(Buffer& buffer) {
+    const int m = buffer.GetExtent(0);  // Number of samples
+    const int n = buffer.GetExtent(1);  // Dimension
+    T* data = buffer.HostWrite();
+    const T* mean_data = mean_.HostRead();
+    const T* transform_data = transform_.HostRead();
 
-  void Sample(int m, int n, T** buffer) {
-    MDECPP_VERIFY(size_ >= n, "invalid point dimension");
+    MDECPP_VERIFY(n <= mean_.GetSize(),
+                  "Buffer dimension exceeds distribution dimension");
+
+    // Generate m samples of n-dimensional vectors
+    DVector<T> z(n);
     for (int i = 0; i < m; ++i) {
-      UArray<T> z(n);
-      std::fill(z.begin(), z.end(), 0.);
+      // Generate standard normal samples
+      T* z_data = z.HostWrite();
       for (int j = 0; j < n; ++j) {
-        z[j] = this->generator_->Next();
+        z_data[j] = this->generator_->Next();
       }
+
+      // Transform: x = mean + L * z (L is lower triangular)
+      // Column-major: data[i + j * m] is sample i, dimension j
+      const T* z_read = z.HostRead();
       for (int j = 0; j < n; ++j) {
+        T sum = 0.0;
         for (int k = 0; k <= j; ++k) {
-          buffer[i * n + j] += transform_[j * n + k] * z[k];
+          // transform_ is column-major: L[j, k] = transform_[j + k * n]
+          sum += transform_data[j + k * n] * z_read[k];
         }
-        buffer[i * n + j] += mean_[j];
+        data[i + j * m] = mean_data[j] + sum;
       }
     }
   }
 
  private:
-  int size_;
-  UArray<T> mean_;
-  UArray<T> covariance_;
-  UArray<T> transform_;
+  /// @brief Compute Cholesky decomposition of covariance matrix
+  ///
+  /// Computes L such that Σ = L * L^T where L is lower triangular.
+  /// Uses column-major storage for both input and output.
+  void ComputeCholesky() {
+    const int n = mean_.GetSize();
+    T* L = transform_.HostWrite();
+    const T* Sigma = covariance_.HostRead();
 
-  void SetTransform() {
-    for (int i = 0; i < size_; ++i) {
-      for (int j = 0; j <= i; ++j) {
+    // Initialize to zero
+    for (int i = 0; i < n * n; ++i) {
+      L[i] = 0.0;
+    }
+
+    // Cholesky-Banachiewicz algorithm (column-major)
+    for (int j = 0; j < n; ++j) {
+      for (int i = j; i < n; ++i) {
         T sum = 0.0;
-        if (j == i) {  // Diagonal elements
-          for (int k = 0; k < j; ++k) {
-            sum += transform_[j * size_ + k] * transform_[j * size_ + k];
-          }
-          transform_[j * size_ + j] =
-              std::sqrt(covariance_[j * size_ + j] - sum);
-        } else {  // Off-diagonal elements
-          for (int k = 0; k < j; ++k) {
-            sum += transform_[i * size_ + k] * transform_[j * size_ + k];
-          }
-          transform_[i * size_ + j] =
-              (covariance_[i * size_ + j] - sum) / transform_[j * size_ + j];
+        for (int k = 0; k < j; ++k) {
+          // L[i,k] * L[j,k] in column-major: L[i + k*n] * L[j + k*n]
+          sum += L[i + k * n] * L[j + k * n];
+        }
+
+        if (i == j) {
+          // Diagonal element: L[j,j] = sqrt(Σ[j,j] - sum)
+          L[j + j * n] = std::sqrt(Sigma[j + j * n] - sum);
+        } else {
+          // Off-diagonal: L[i,j] = (Σ[i,j] - sum) / L[j,j]
+          L[i + j * n] = (Sigma[i + j * n] - sum) / L[j + j * n];
         }
       }
     }
   }
 };
 
-// uniform sampler on unit hypersphere
-template <typename T>
-class SphericalSampler : public RandomSampler<T, NormalGenerator<T>> {
+/// @brief Uniform sampler on unit hypersphere
+///
+/// Generates uniformly distributed samples on the surface of a unit
+/// hypersphere in n-dimensional space using the normalization method.
+///
+/// @tparam T The floating-point type for samples
+/// @tparam Generator The random number generator type
+template <typename T, typename Generator = NormalGenerator<T>>
+class SphericalSampler : public RandomSampler<T, Generator> {
  protected:
-  using Base = RandomSampler<T, NormalGenerator<T>>;
+  using Base = RandomSampler<T, Generator>;
+  int n_dims_;                           ///< Dimension of the hypersphere
+  NormalSampler<T, Generator>* normal_;  ///< Internal normal sampler
 
  public:
-  explicit SphericalSampler(int n_dims = 1) : Base(), normal_(nullptr) {
-    Reset(n_dims);
+  /// @brief Constructor
+  /// @param n_dims Dimension of the hypersphere (default: 3 for unit sphere)
+  explicit SphericalSampler(int n_dims = 3)
+      : Base(), normal_(nullptr), n_dims_(n_dims) {
+    Initialize();
   }
 
-  explicit SphericalSampler(NormalGenerator<T>* generator, int n_dims = 1)
-      : Base(generator), normal_(nullptr) {
-    Reset(n_dims);
+  /// @brief Constructor with external generator
+  /// @param generator Pointer to external generator
+  /// @param n_dims Dimension of the hypersphere
+  explicit SphericalSampler(Generator* generator, int n_dims = 3)
+      : Base(generator), normal_(nullptr), n_dims_(n_dims) {
+    Initialize();
   }
 
+  /// @brief Destructor
   ~SphericalSampler() { delete normal_; }
 
-  void Reset(int n_dims) {
-    n_dims_ = n_dims;
-    UArray<T> mean(n_dims);
-    std::fill(mean.begin(), mean.end(), 0.);
-    UArray<T> covariance(n_dims * n_dims);
-    std::fill(covariance.begin(), covariance.end(), 0.);
-    for (int i = 0; i < n_dims; ++i) {
-      covariance[i * n_dims + i] = 1.;
-    }
-    if (normal_) {
-      delete normal_;
-    }
-    normal_ = new NormalSampler<T>(this->generator_, n_dims, mean, covariance);
-  }
+  /// @brief Sample into a 1D buffer (vector)
+  /// @tparam Buffer MArray type (must be 1D)
+  /// @param buffer Output buffer for samples
+  /// @note For 1D, samples are ±1 (endpoints of unit circle)
+  template <typename Buffer>
+  std::enable_if_t<kIsVector<Buffer>> Sample(Buffer& buffer) {
+    const int m = buffer.GetSize();
+    T* data = buffer.HostWrite();
 
-  void Sample(int m, T* buffer) {
-    normal_->Sample(m, buffer);
+    // For 1D case, samples are just ±1
     for (int i = 0; i < m; ++i) {
-      buffer[i] /= std::abs(buffer[i]);
+      T z = this->generator_->Next();
+      data[i] = (z >= 0.0) ? 1.0 : -1.0;
     }
   }
 
-  void Sample(int m, int n, T* buffer) {
-    MDECPP_VERIFY(n <= n_dims_, "invalid point dimension");
-    normal_->Sample(m, n, buffer);
+  /// @brief Sample into a 2D buffer (matrix)
+  /// @tparam Buffer MArray type (must be 2D)
+  /// @param buffer Output buffer for samples (m x n matrix, column-major)
+  template <typename Buffer>
+  std::enable_if_t<kIsMatrix<Buffer>> Sample(Buffer& buffer) {
+    const int m = buffer.GetExtent(0);  // Number of samples
+    const int n = buffer.GetExtent(1);  // Dimension
+    MDECPP_VERIFY(n <= n_dims_, "Buffer dimension exceeds sphere dimension");
+
+    // Sample from standard normal and normalize
+    normal_->Sample(buffer);
+
+    T* data = buffer.HostWrite();
+
+    // Normalize each sample to unit length
+    // Column-major: data[i + j * m] is sample i, dimension j
     for (int i = 0; i < m; ++i) {
-      T norm = 0.;
+      // Compute norm
+      T norm = 0.0;
       for (int j = 0; j < n; ++j) {
-        norm += std::pow(buffer[i * n + j], 2);
+        T val = data[i + j * m];
+        norm += val * val;
       }
       norm = std::sqrt(norm);
-      for (int j = 0; j < n; ++j) {
-        buffer[i * n + j] /= norm;
-      }
-    }
-  }
 
-  void Sample(int m, int n, T** buffer) {
-    MDECPP_VERIFY(n <= n_dims_, "invalid point dimension");
-    if (n != n_dims_) {
-      Reset(n);
-    }
-    normal_->Sample(m, n, buffer);
-    for (int i = 0; i < m; ++i) {
-      T norm = 0.;
+      // Normalize
       for (int j = 0; j < n; ++j) {
-        norm += std::pow(buffer[i * n + j], 2);
-      }
-      norm = std::sqrt(norm);
-      for (int j = 0; j < n; ++j) {
-        buffer[i * n + j] /= norm;
+        data[i + j * m] /= norm;
       }
     }
   }
 
  private:
-  int n_dims_;
-  NormalSampler<T>* normal_;
+  /// @brief Initialize the internal normal sampler
+  void Initialize() {
+    // Create zero mean and identity covariance
+    DVector<T> mean(n_dims_);
+    DMatrix<T> covariance(n_dims_, n_dims_);
+
+    T* mean_data = mean.HostWrite();
+    T* cov_data = covariance.HostWrite();
+
+    for (int i = 0; i < n_dims_; ++i) {
+      mean_data[i] = 0.0;
+    }
+
+    // Identity covariance (column-major)
+    for (int j = 0; j < n_dims_; ++j) {
+      for (int i = 0; i < n_dims_; ++i) {
+        cov_data[i + j * n_dims_] = (i == j) ? 1.0 : 0.0;
+      }
+    }
+
+    normal_ =
+        new NormalSampler<T, Generator>(this->generator_, mean, covariance);
+  }
 };
 
 }  // namespace mdecpp

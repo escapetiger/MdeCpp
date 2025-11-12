@@ -280,9 +280,10 @@ inline Tensor operator/(Scalar lhs, const Tensor& rhs) {
 /// @param lhs Left-hand side array
 /// @param rhs Right-hand side array
 /// @return True if arrays have same shape and all elements are equal
-template <typename Tensor, typename T = typename Tensor::DType,
+template <typename Tensor,
           typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
 inline bool operator==(const Tensor& lhs, const Tensor& rhs) {
+  using T = typename Tensor::DType;
   if (lhs.GetSize() != rhs.GetSize()) return false;
   if (lhs.GetShape().GetSize() != rhs.GetShape().GetSize()) return false;
 
@@ -305,7 +306,7 @@ inline bool operator==(const Tensor& lhs, const Tensor& rhs) {
 /// @param lhs Left-hand side array
 /// @param rhs Right-hand side array
 /// @return True if arrays differ in shape or any element
-template <typename Tensor, typename T = typename Tensor::DType,
+template <typename Tensor,
           typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
 inline bool operator!=(const Tensor& lhs, const Tensor& rhs) {
   return !(lhs == rhs);
@@ -327,11 +328,11 @@ inline bool operator!=(const Tensor& lhs, const Tensor& rhs) {
 /// VectorXd y(4);
 /// Abs(x, y);  // y = {1.0, 2.0, 3.0, 4.0}
 /// @endcode
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
-inline void Abs(const Tensor& x, Tensor& y) {
+template <typename Tensor>
+inline std::enable_if_t<kIsMArray<Tensor>> Abs(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
+  using T = typename Tensor::DType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -344,8 +345,7 @@ inline void Abs(const Tensor& x, Tensor& y) {
 /// @tparam Shape Shape type
 /// @param x Input array
 /// @return New array with abs(x[i]) for each element
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
+template <typename Tensor>
 inline Tensor Abs(const Tensor& x) {
   Tensor y(x.GetShape());
   Abs(x, y);
@@ -357,11 +357,11 @@ inline Tensor Abs(const Tensor& x) {
 /// @tparam Shape Shape type
 /// @param x Input array
 /// @param y Output array
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
-inline void Sqrt(const Tensor& x, Tensor& y) {
+template <typename Tensor>
+inline std::enable_if_t<kIsMArray<Tensor>> Sqrt(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
+  using T = typename Tensor::DType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -370,8 +370,7 @@ inline void Sqrt(const Tensor& x, Tensor& y) {
 }
 
 /// @brief Element-wise square root (functional style)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
+template <typename Tensor>
 inline Tensor Sqrt(const Tensor& x) {
   Tensor y(x.GetShape());
   Sqrt(x, y);
@@ -379,11 +378,11 @@ inline Tensor Sqrt(const Tensor& x) {
 }
 
 /// @brief Element-wise exponential function (in-place)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
-inline void Exp(const Tensor& x, Tensor& y) {
+template <typename Tensor>
+inline std::enable_if_t<kIsMArray<Tensor>> Exp(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
+  using T = typename Tensor::DType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -392,8 +391,7 @@ inline void Exp(const Tensor& x, Tensor& y) {
 }
 
 /// @brief Element-wise exponential function (functional style)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
+template <typename Tensor>
 inline Tensor Exp(const Tensor& x) {
   Tensor y(x.GetShape());
   Exp(x, y);
@@ -401,11 +399,11 @@ inline Tensor Exp(const Tensor& x) {
 }
 
 /// @brief Element-wise natural logarithm (in-place)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
-inline void Log(const Tensor& x, Tensor& y) {
+template <typename Tensor>
+inline std::enable_if_t<kIsMArray<Tensor>> Log(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
+  using T = typename Tensor::DType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -414,8 +412,7 @@ inline void Log(const Tensor& x, Tensor& y) {
 }
 
 /// @brief Element-wise natural logarithm (functional style)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
+template <typename Tensor>
 inline Tensor Log(const Tensor& x) {
   Tensor y(x.GetShape());
   Log(x, y);
@@ -423,11 +420,11 @@ inline Tensor Log(const Tensor& x) {
 }
 
 /// @brief Element-wise base-10 logarithm (in-place)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
-inline void Log10(const Tensor& x, Tensor& y) {
+template <typename Tensor>
+inline std::enable_if_t<kIsMArray<Tensor>> Log10(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
+  using T = typename Tensor::DType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -436,8 +433,7 @@ inline void Log10(const Tensor& x, Tensor& y) {
 }
 
 /// @brief Element-wise base-10 logarithm (functional style)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
+template <typename Tensor>
 inline Tensor Log10(const Tensor& x) {
   Tensor y(x.GetShape());
   Log10(x, y);
@@ -445,11 +441,11 @@ inline Tensor Log10(const Tensor& x) {
 }
 
 /// @brief Element-wise sine function (in-place)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
-inline void Sin(const Tensor& x, Tensor& y) {
+template <typename Tensor>
+inline std::enable_if_t<kIsMArray<Tensor>> Sin(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
+  using T = typename Tensor::DType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -458,8 +454,7 @@ inline void Sin(const Tensor& x, Tensor& y) {
 }
 
 /// @brief Element-wise sine function (functional style)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
+template <typename Tensor>
 inline Tensor Sin(const Tensor& x) {
   Tensor y(x.GetShape());
   Sin(x, y);
@@ -467,11 +462,11 @@ inline Tensor Sin(const Tensor& x) {
 }
 
 /// @brief Element-wise cosine function (in-place)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
-inline void Cos(const Tensor& x, Tensor& y) {
+template <typename Tensor>
+inline std::enable_if_t<kIsMArray<Tensor>> Cos(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
+  using T = typename Tensor::DType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -480,8 +475,7 @@ inline void Cos(const Tensor& x, Tensor& y) {
 }
 
 /// @brief Element-wise cosine function (functional style)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
+template <typename Tensor>
 inline Tensor Cos(const Tensor& x) {
   Tensor y(x.GetShape());
   Cos(x, y);
@@ -489,11 +483,11 @@ inline Tensor Cos(const Tensor& x) {
 }
 
 /// @brief Element-wise tangent function (in-place)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
-inline void Tan(const Tensor& x, Tensor& y) {
+template <typename Tensor>
+inline std::enable_if_t<kIsMArray<Tensor>> Tan(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
+  using T = typename Tensor::DType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -502,8 +496,7 @@ inline void Tan(const Tensor& x, Tensor& y) {
 }
 
 /// @brief Element-wise tangent function (functional style)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
+template <typename Tensor>
 inline Tensor Tan(const Tensor& x) {
   Tensor y(x.GetShape());
   Tan(x, y);
@@ -511,11 +504,11 @@ inline Tensor Tan(const Tensor& x) {
 }
 
 /// @brief Element-wise arc sine function (in-place)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
-inline void Asin(const Tensor& x, Tensor& y) {
+template <typename Tensor>
+inline std::enable_if_t<kIsMArray<Tensor>> Asin(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
+  using T = typename Tensor::DType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -524,8 +517,7 @@ inline void Asin(const Tensor& x, Tensor& y) {
 }
 
 /// @brief Element-wise arc sine function (functional style)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
+template <typename Tensor>
 inline Tensor Asin(const Tensor& x) {
   Tensor y(x.GetShape());
   Asin(x, y);
@@ -533,11 +525,11 @@ inline Tensor Asin(const Tensor& x) {
 }
 
 /// @brief Element-wise arc cosine function (in-place)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
-inline void Acos(const Tensor& x, Tensor& y) {
+template <typename Tensor>
+inline std::enable_if_t<kIsMArray<Tensor>> Acos(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
+  using T = typename Tensor::DType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -546,8 +538,7 @@ inline void Acos(const Tensor& x, Tensor& y) {
 }
 
 /// @brief Element-wise arc cosine function (functional style)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
+template <typename Tensor>
 inline Tensor Acos(const Tensor& x) {
   Tensor y(x.GetShape());
   Acos(x, y);
@@ -555,11 +546,11 @@ inline Tensor Acos(const Tensor& x) {
 }
 
 /// @brief Element-wise arc tangent function (in-place)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
-inline void Atan(const Tensor& x, Tensor& y) {
+template <typename Tensor>
+inline std::enable_if_t<kIsMArray<Tensor>> Atan(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
+  using T = typename Tensor::DType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -568,8 +559,7 @@ inline void Atan(const Tensor& x, Tensor& y) {
 }
 
 /// @brief Element-wise arc tangent function (functional style)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
+template <typename Tensor>
 inline Tensor Atan(const Tensor& x) {
   Tensor y(x.GetShape());
   Atan(x, y);
@@ -577,11 +567,11 @@ inline Tensor Atan(const Tensor& x) {
 }
 
 /// @brief Element-wise hyperbolic sine function (in-place)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
-inline void Sinh(const Tensor& x, Tensor& y) {
+template <typename Tensor>
+inline std::enable_if_t<kIsMArray<Tensor>> Sinh(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
+  using T = typename Tensor::DType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -590,8 +580,7 @@ inline void Sinh(const Tensor& x, Tensor& y) {
 }
 
 /// @brief Element-wise hyperbolic sine function (functional style)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
+template <typename Tensor>
 inline Tensor Sinh(const Tensor& x) {
   Tensor y(x.GetShape());
   Sinh(x, y);
@@ -599,11 +588,11 @@ inline Tensor Sinh(const Tensor& x) {
 }
 
 /// @brief Element-wise hyperbolic cosine function (in-place)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
-inline void Cosh(const Tensor& x, Tensor& y) {
+template <typename Tensor>
+inline std::enable_if_t<kIsMArray<Tensor>> Cosh(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
+  using T = typename Tensor::DType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -612,8 +601,7 @@ inline void Cosh(const Tensor& x, Tensor& y) {
 }
 
 /// @brief Element-wise hyperbolic cosine function (functional style)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
+template <typename Tensor>
 inline Tensor Cosh(const Tensor& x) {
   Tensor y(x.GetShape());
   Cosh(x, y);
@@ -621,11 +609,11 @@ inline Tensor Cosh(const Tensor& x) {
 }
 
 /// @brief Element-wise hyperbolic tangent function (in-place)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
-inline void Tanh(const Tensor& x, Tensor& y) {
+template <typename Tensor>
+inline std::enable_if_t<kIsMArray<Tensor>> Tanh(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
+  using T = typename Tensor::DType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -634,8 +622,7 @@ inline void Tanh(const Tensor& x, Tensor& y) {
 }
 
 /// @brief Element-wise hyperbolic tangent function (functional style)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
+template <typename Tensor>
 inline Tensor Tanh(const Tensor& x) {
   Tensor y(x.GetShape());
   Tanh(x, y);
@@ -643,11 +630,11 @@ inline Tensor Tanh(const Tensor& x) {
 }
 
 /// @brief Element-wise floor function (in-place)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
-inline void Floor(const Tensor& x, Tensor& y) {
+template <typename Tensor>
+inline std::enable_if_t<kIsMArray<Tensor>> Floor(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
+  using T = typename Tensor::DType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -656,8 +643,7 @@ inline void Floor(const Tensor& x, Tensor& y) {
 }
 
 /// @brief Element-wise floor function (functional style)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
+template <typename Tensor>
 inline Tensor Floor(const Tensor& x) {
   Tensor y(x.GetShape());
   Floor(x, y);
@@ -665,11 +651,11 @@ inline Tensor Floor(const Tensor& x) {
 }
 
 /// @brief Element-wise ceiling function (in-place)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
-inline void Ceil(const Tensor& x, Tensor& y) {
+template <typename Tensor>
+inline std::enable_if_t<kIsMArray<Tensor>> Ceil(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
+  using T = typename Tensor::DType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -678,8 +664,7 @@ inline void Ceil(const Tensor& x, Tensor& y) {
 }
 
 /// @brief Element-wise ceiling function (functional style)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
+template <typename Tensor>
 inline Tensor Ceil(const Tensor& x) {
   Tensor y(x.GetShape());
   Ceil(x, y);
@@ -687,11 +672,11 @@ inline Tensor Ceil(const Tensor& x) {
 }
 
 /// @brief Element-wise square function (in-place)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
-inline void Square(const Tensor& x, Tensor& y) {
+template <typename Tensor>
+inline std::enable_if_t<kIsMArray<Tensor>> Square(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
+  using T = typename Tensor::DType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -700,8 +685,7 @@ inline void Square(const Tensor& x, Tensor& y) {
 }
 
 /// @brief Element-wise square function (functional style)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
+template <typename Tensor>
 inline Tensor Square(const Tensor& x) {
   Tensor y(x.GetShape());
   Square(x, y);
@@ -718,12 +702,13 @@ inline Tensor Square(const Tensor& x) {
 /// @param a First input array
 /// @param b Second input array
 /// @param c Output array: max(a[i], b[i])
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
-inline void Max(const Tensor& a, const Tensor& b, Tensor& c) {
+template <typename Tensor>
+inline std::enable_if_t<kIsMArray<Tensor>> Max(const Tensor& a, const Tensor& b,
+                                               Tensor& c) {
   MDECPP_ASSERT(a.GetSize() == b.GetSize(), "array size mismatch");
   MDECPP_ASSERT(a.GetSize() == c.GetSize(), "array size mismatch");
   const int N = a.GetSize();
+  using T = typename Tensor::DType;
   T* cdata = c.ReadWrite();
   const T* adata = a.Read();
   const T* bdata = b.Read();
@@ -734,8 +719,7 @@ inline void Max(const Tensor& a, const Tensor& b, Tensor& c) {
 }
 
 /// @brief Element-wise maximum of two arrays (functional style)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
+template <typename Tensor>
 inline Tensor Max(const Tensor& a, const Tensor& b) {
   Tensor c(a.GetShape());
   Max(a, b, c);
@@ -748,9 +732,10 @@ inline Tensor Max(const Tensor& a, const Tensor& b) {
 /// @param a First input array
 /// @param b Second input array
 /// @param c Output array: min(a[i], b[i])
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
-inline void Min(const Tensor& a, const Tensor& b, Tensor& c) {
+template <typename Tensor>
+inline std::enable_if_t<kIsMArray<Tensor>> Min(const Tensor& a, const Tensor& b,
+                                               Tensor& c) {
+  using T = typename Tensor::DType;
   MDECPP_ASSERT(a.GetSize() == b.GetSize(), "array size mismatch");
   MDECPP_ASSERT(a.GetSize() == c.GetSize(), "array size mismatch");
   const int N = a.GetSize();
@@ -764,8 +749,7 @@ inline void Min(const Tensor& a, const Tensor& b, Tensor& c) {
 }
 
 /// @brief Element-wise minimum of two arrays (functional style)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
+template <typename Tensor>
 inline Tensor Min(const Tensor& a, const Tensor& b) {
   Tensor c(a.GetShape());
   Min(a, b, c);
@@ -776,9 +760,11 @@ inline Tensor Min(const Tensor& a, const Tensor& b) {
 /// @param base Base array
 /// @param exp Exponent array
 /// @param result Output array: pow(base[i], exp[i])
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
-inline void Pow(const Tensor& base, const Tensor& exp, Tensor& result) {
+template <typename Tensor>
+inline std::enable_if_t<kIsMArray<Tensor>> Pow(const Tensor& base,
+                                               const Tensor& exp,
+                                               Tensor& result) {
+  using T = typename Tensor::DType;
   MDECPP_ASSERT(base.GetSize() == exp.GetSize(), "array size mismatch");
   MDECPP_ASSERT(base.GetSize() == result.GetSize(), "array size mismatch");
   const int N = base.GetSize();
@@ -791,8 +777,7 @@ inline void Pow(const Tensor& base, const Tensor& exp, Tensor& result) {
 }
 
 /// @brief Element-wise power function (functional style)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
+template <typename Tensor>
 inline Tensor Pow(const Tensor& base, const Tensor& exp) {
   Tensor result(base.GetShape());
   Pow(base, exp, result);
@@ -800,9 +785,9 @@ inline Tensor Pow(const Tensor& base, const Tensor& exp) {
 }
 
 /// @brief Element-wise power with scalar exponent (in-place)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
-inline void Pow(const Tensor& base, const T& exp, Tensor& result) {
+template <typename Tensor, typename T = typename Tensor::DType>
+inline std::enable_if_t<kIsMArray<Tensor>> Pow(const Tensor& base, const T& exp,
+                                               Tensor& result) {
   MDECPP_ASSERT(base.GetSize() == result.GetSize(), "array size mismatch");
   const int N = base.GetSize();
   T* rdata = result.ReadWrite();
@@ -813,8 +798,7 @@ inline void Pow(const Tensor& base, const T& exp, Tensor& result) {
 }
 
 /// @brief Element-wise power with scalar exponent (functional style)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
+template <typename Tensor, typename T = typename Tensor::DType>
 inline Tensor Pow(const Tensor& base, const T& exp) {
   Tensor result(base.GetShape());
   Pow(base, exp, result);
@@ -984,9 +968,9 @@ inline T Norm(const Tensor& x, int p = 2) {
 /// @param x Input array
 /// @param y Output normalized array
 /// @param p Norm parameter (default: 2 for L2 norm)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
-inline void Normalize(const Tensor& x, Tensor& y, int p = 2) {
+template <typename Tensor, typename T = typename Tensor::DType>
+inline std::enable_if_t<kIsMArray<Tensor>> Normalize(const Tensor& x, Tensor& y,
+                                                     int p = 2) {
   T norm = Norm(x, p);
   MDECPP_ASSERT(norm > static_cast<T>(0), "cannot normalize zero vector");
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
@@ -1000,8 +984,7 @@ inline void Normalize(const Tensor& x, Tensor& y, int p = 2) {
 }
 
 /// @brief Normalize array to unit p-norm (functional style)
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
+template <typename Tensor, typename T = typename Tensor::DType>
 inline Tensor Normalize(const Tensor& x, int p = 2) {
   Tensor y(x.GetShape());
   Normalize(x, y, p);
@@ -1014,8 +997,7 @@ inline Tensor Normalize(const Tensor& x, int p = 2) {
 /// @param a First input array
 /// @param b Second input array
 /// @return Dot product: sum(a[i] * b[i])
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
+template <typename Tensor, typename T = typename Tensor::DType>
 inline T Dot(const Tensor& a, const Tensor& b) {
   MDECPP_ASSERT(a.GetSize() == b.GetSize(), "array size mismatch");
   const int N = a.GetSize();
@@ -1045,9 +1027,9 @@ inline T Dot(const Tensor& a, const Tensor& b) {
 /// MatrixXd C(3, 5);  // 3x5 result
 /// MatMul(A, B, C);   // C = A * B
 /// @endcode
-template <typename Matrix, typename T = typename Matrix::DType,
-          typename Enabled = std::enable_if_t<kIsMatrix<Matrix>>>
-inline void MatMul(const Matrix& A, const Matrix& B, Matrix& C) {
+template <typename Matrix>
+inline std::enable_if_t<kIsMatrix<Matrix>> MatMul(const Matrix& A,
+                                                  const Matrix& B, Matrix& C) {
   MDECPP_ASSERT(A.GetRank() == 2 && B.GetRank() == 2 && C.GetRank() == 2,
                 "all arguments must be 2D matrices");
 
@@ -1059,6 +1041,7 @@ inline void MatMul(const Matrix& A, const Matrix& B, Matrix& C) {
   MDECPP_ASSERT(C.GetExtent(0) == M && C.GetExtent(1) == N,
                 "output matrix has wrong dimensions");
 
+  using T = typename Matrix::DType;
   const T* Adata = A.Read();
   const T* Bdata = B.Read();
   T* Cdata = C.ReadWrite();
@@ -1083,9 +1066,9 @@ inline void MatMul(const Matrix& A, const Matrix& B, Matrix& C) {
 /// @param A Left matrix (M x K)
 /// @param B Right matrix (K x N)
 /// @return Result matrix C = A * B (M x N)
-template <typename Matrix, typename T = typename Matrix::DType,
-          typename Enabled = std::enable_if_t<kIsMatrix<Matrix>>>
-inline Matrix MatMul(const Matrix& A, const Matrix& B) {
+template <typename Matrix>
+inline std::enable_if_t<kIsMatrix<Matrix>, Matrix> MatMul(const Matrix& A,
+                                                          const Matrix& B) {
   MDECPP_ASSERT(A.GetRank() == 2 && B.GetRank() == 2,
                 "both arguments must be 2D matrices");
   MDECPP_ASSERT(A.GetExtent(1) == B.GetExtent(0), "matrix dimension mismatch");
@@ -1111,10 +1094,9 @@ inline Matrix MatMul(const Matrix& A, const Matrix& B) {
 /// VectorXd y(3);     // length-3 result
 /// MatMul(A, x, y);   // y = A * x
 /// @endcode
-template <
-    typename Matrix, typename Vector, typename T = typename Vector::DType,
-    typename Enabled = std::enable_if_t<kIsMatrix<Matrix> && kIsVector<Vector>>>
-inline void MatMul(const Matrix& A, const Vector& x, Vector& y) {
+template <typename Matrix, typename Vector, typename T = typename Vector::DType>
+inline std::enable_if_t<kIsMatrix<Matrix> && kIsVector<Vector>> MatMul(
+    const Matrix& A, const Vector& x, Vector& y) {
   MDECPP_ASSERT(A.GetRank() == 2, "A must be a 2D matrix");
   MDECPP_ASSERT(x.GetRank() == 1 && y.GetRank() == 1,
                 "x and y must be 1D vectors");
@@ -1148,9 +1130,7 @@ inline void MatMul(const Matrix& A, const Vector& x, Vector& y) {
 /// @param A Matrix (M x N)
 /// @param x Input vector (length N)
 /// @return Result vector y = A * x (length M)
-template <
-    typename Matrix, typename Vector,
-    typename Enabled = std::enable_if_t<kIsMatrix<Matrix> && kIsVector<Vector>>>
+template <typename Matrix, typename Vector>
 inline Vector MatMul(const Matrix& A, const Vector& x) {
   MDECPP_ASSERT(A.GetRank() == 2, "A must be a 2D matrix");
   MDECPP_ASSERT(x.GetRank() == 1, "x must be a 1D vector");

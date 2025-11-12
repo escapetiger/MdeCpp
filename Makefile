@@ -49,6 +49,10 @@ unit-test-generic:
 unit-test-algebra:
 	@ctest --test-dir $(BUILD_DIR) -R algebra.* --output-on-failure
 
+.PHONY: unit-test-random
+unit-test-random:
+	@ctest --test-dir $(BUILD_DIR) -R random.* --output-on-failure
+
 .PHONY: clean
 clean:
 	@cmake --build $(BUILD_DIR) --target clean

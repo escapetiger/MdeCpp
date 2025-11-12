@@ -7,9 +7,8 @@
 # E-mail: yicaim@stu.xmu.edu.cn
 # ============================================================================
 
-list(APPEND HDRS 
-    prime.h
-    permutation.h
+list(APPEND HDRS
+    perm.h
     generator.h
     sampler.h
 )
