@@ -5,6 +5,11 @@
 # Also ignore OS-specific files like .DS_Store on Mac
 # ------------------------------------------------------------------------------
 
+# Cache files
+/CMakeFiles/
+/Testing/
+CMakeCache.txt
+
 # VsCode settings
 /.vscode/
 
@@ -28,7 +33,3 @@ miniapps/vpfp/vpfp1d
 # Claude
 CLAUDE.md
 
-# Cache files
-CMakeFiles/
-CMakeCache.txt
-Testing/
