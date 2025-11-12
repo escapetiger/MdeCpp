@@ -940,17 +940,6 @@ void MArray<T, Shape, Layout>::Load(std::istream& in, int fmt) {
 
 // Helper template to generate MShape with N dynamic extents
 namespace details {
-// template <typename T, int Rank, int... Extents>
-// struct DTensorAlias {
-//   using Type =
-//       typename DTensorAlias<T, Rank - 1, kDynamicExtent, Extents...>::Type;
-// };
-
-// template <typename T, int... Extents>
-// struct DTensorAlias<T, 0, Extents...> {
-//   using Type = MArray<T, MShape<Extents...>>;
-// };
-
 template <typename T, class Seq>
 struct DTensorAlias;
 
