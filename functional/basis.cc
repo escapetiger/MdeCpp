@@ -11,28 +11,4 @@
 
 namespace mdecpp {
 
-// Explicit template instantiations for HermiteBasis
-template class HermiteBasis<double>;
-template class HermiteBasis<float>;
-
-// Explicit template instantiations for LegendreBasis
-template class LegendreBasis<double>;
-template class LegendreBasis<float>;
-
-// Explicit template instantiations for ChebyshevBasis
-template class ChebyshevBasis<double>;
-template class ChebyshevBasis<float>;
-
-// Explicit template instantiations for FourierBasis
-template class FourierBasis<double>;
-template class FourierBasis<float>;
-
-// Explicit template instantiations for SphericalHarmonicBasis
-template class SphericalHarmonicBasis<double>;
-template class SphericalHarmonicBasis<float>;
-
-// Explicit template instantiations for RbfKernelBasis
-template class RadialBasis<double>;
-template class RadialBasis<float>;
-
 }  // namespace mdecpp

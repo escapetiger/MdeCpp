@@ -29,9 +29,9 @@ namespace mdecpp {
 #endif
 
 #ifdef MDECPP_USE_SINGLE
-typedef float real_t;
+using real_t = float;
 #elif defined MDECPP_USE_DOUBLE
-typedef double real_t;
+using real_t = double;
 #else
 #error "Either DOUBLE or SINGLE precision must be specified"
 #endif

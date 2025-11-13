@@ -13,11 +13,11 @@ CMakeCache.txt
 # VsCode settings
 /.vscode/
 
-# Typical build directory
+# Typical build 
 /build/
 
-# Development directory
-/dev/
+# Legacy files
+/legacy/
 
 # config
 config/user.cmake

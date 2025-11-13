@@ -8,13 +8,12 @@
 # ============================================================================
 
 list(APPEND SRCS 
-    mfunction.cc
     basis.cc
     linear.cc
 )
 
 list(APPEND HDRS
-    mfunction.h
+    operator.h
     linear.h
     basis.h
 )

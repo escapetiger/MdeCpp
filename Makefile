@@ -53,6 +53,10 @@ unit-test-algebra:
 unit-test-random:
 	@ctest --test-dir $(BUILD_DIR) -R random.* --output-on-failure
 
+.PHONY: unit-test-functional
+unit-test-functional:
+	@ctest --test-dir $(BUILD_DIR) -R functional.* --output-on-failure
+
 .PHONY: clean
 clean:
 	@cmake --build $(BUILD_DIR) --target clean

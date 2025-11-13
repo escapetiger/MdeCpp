@@ -11,16 +11,5 @@
 
 namespace mdecpp {
 
-// Explicit template instantiations for Constant
-template class Constant<double>;
-template class Constant<float>;
-
-// Explicit template instantiations for Linear
-template class Linear<double>;
-template class Linear<float>;
-
-// Explicit template instantiations for Affine
-template class Affine<double>;
-template class Affine<float>;
 
 }  // namespace mdecpp
