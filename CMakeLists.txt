@@ -268,7 +268,7 @@ message(STATUS "MDECPP git string: ${MDECPP_GIT_STRING}")
 # Headers and sources
 set(SOURCES "")
 set(HEADERS "")
-set(MDECPP_SOURCE_DIRS generic algebra random)
+set(MDECPP_SOURCE_DIRS generic algebra random functional)
 
 foreach(DIR IN LISTS MDECPP_SOURCE_DIRS)
   add_subdirectory(${DIR})

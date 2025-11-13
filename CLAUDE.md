@@ -8,6 +8,8 @@ MdeCpp is a performance-oriented scientific C++ library for solving differential
 
 **Inspiration**: Based on MFEM (modular parallel C++ library for finite element methods).
 
+**Philosophy**: Performance-oriented, readable, testable, and maintainable scientific C++. Minimal surprises, explicit ownership, and consistent APIs. Do not introduce new third-party dependencies without prior approval.
+
 ## Build System
 
 ### Configuration
@@ -78,6 +80,7 @@ make tests                  # Build all tests
 make unit-test_all          # Run all tests
 make unit-test-generic      # Run only generic layer tests
 make unit-test-algebra      # Run only algebra layer tests
+make unit-test-random       # Run only random module tests
 
 # Or use ctest directly
 cd build
@@ -90,7 +93,7 @@ ctest -R algebra.OpsTest.Abs -V     # Run a specific test case
 
 **Test organization**:
 
-- Tests are organized by layer: `tests/generic/`, `tests/algebra/`
+- Tests are organized by layer: `tests/generic/`, `tests/algebra/`, `tests/random/` (note: random module compilation can be slow)
 - Test files follow naming patterns:
   - `unit_test_*.cc`: CPU test files
   - `gpu_unit_test_*.cc`: GPU-specific test files (only built when `MDECPP_USE_CUDA=ON`)
@@ -128,6 +131,14 @@ The codebase follows a **strictly layered architecture** where each layer depend
 - Each layer may **only include headers** from itself or lower layers
 - Higher layers cannot be included in lower layers (prevents circular dependencies)
 - The `dev/` directory contains experimental/work-in-progress modules not yet integrated into the main library
+
+### Source Directories
+
+The library is built from the following source directories (as defined in CMakeLists.txt):
+
+- `generic/`: Foundation layer (Layer 0)
+- `algebra/`: Algebra layer (Layer 1)
+- `random/`: Random number generation utilities (recently integrated; compilation may be slow)
 
 ### Core Components
 
@@ -192,8 +203,8 @@ This project strictly follows the [Google C++ Style Guide](https://google.github
 ### Documentation
 
 - Use Doxygen-style comments for all public APIs
-- Multi-line: `/** ... */`
-- Single-line: `///`
+- **Preferred style**: Always use `///` for consistency (as per `docs/std.md`)
+- Multi-line comments can also use `/** ... */` format
 - Every public class, function, and constant must have a Doxygen block
 
 ## Code Linting
@@ -290,4 +301,6 @@ make git-help
 - `examples/`: Example programs demonstrating library usage
 - `tests/`: Unit tests using GoogleTest (when `MDECPP_USE_GTEST` is enabled)
 - `miniapps/`: Mini-applications for specific use cases (e.g., `vpfp/` for Vlasov-Poisson-Fokker-Planck)
-- `dev/`: Experimental modules not yet integrated (fem, integrate, mesh, random, etc.)
+- `dev/`: Experimental modules not yet integrated (fem, integrate, mesh, etc.)
+- `random/`: Random number generation module (integrated as of 2025/11/13; note: compilation can be slow)
+- `docs/std.md`: Detailed coding standards document - authoritative source for style rules

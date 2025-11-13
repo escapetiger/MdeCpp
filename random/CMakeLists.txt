@@ -7,12 +7,17 @@
 # E-mail: yicaim@stu.xmu.edu.cn
 # ============================================================================
 
+list(APPEND SRCS
+)
+
 list(APPEND HDRS
     perm.h
     generator.h
     sampler.h
 )
 
+convert_filenames_to_full_paths(SRCS)
 convert_filenames_to_full_paths(HDRS)
 
+set(SOURCES ${SOURCES} ${SRCS} PARENT_SCOPE)
 set(HEADERS ${HEADERS} ${HDRS} PARENT_SCOPE)

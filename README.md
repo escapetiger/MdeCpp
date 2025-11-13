@@ -14,7 +14,7 @@ The project is under development.
 
 2025/11/12: Add MIndex/MIterator; Add algebraic operators; Add Eigen interface; Add LUP interface.
 
-2025/11/13: Add random module. Compilation of random is too slow.
+2025/11/13: Add random module; Add functional module.
 
 ## Team
 
