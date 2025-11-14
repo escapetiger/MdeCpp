@@ -49,6 +49,19 @@ class Basis : public Operator<Basis<Derived>> {
 
   /// @brief Destructor
   ~Basis() = default;
+
+ protected:
+  /// @brief Forward EvalImpl to derived class via CRTP
+  template <typename Input, typename Output>
+  void EvalImpl(const Input& X, Output& Y) const {
+    static_cast<const Derived*>(this)->EvalImpl(X, Y);
+  }
+
+  /// @brief Forward DiffImpl to derived class via CRTP
+  template <typename Input, typename Output>
+  void DiffImpl(const Input& X, Output& dY, int dim) const {
+    static_cast<const Derived*>(this)->DiffImpl(X, dY, dim);
+  }
 };
 
 /// @brief Base class for orthogonal basis functions with mass matrix (CRTP)
@@ -129,6 +142,7 @@ class OrthogonalPolynomialBasis : public OrthogonalBasis<T, Derived> {
   using Self = OrthogonalPolynomialBasis<T, Derived>;
   using Base = OrthogonalBasis<T, Derived>;
   friend class OrthogonalBasis<T, Derived>;
+  friend class Basis<Derived>;
 
  public:
   /// @brief Constructor for orthogonal polynomial basis
@@ -317,6 +331,111 @@ class LegendreBasis : public OrthogonalPolynomialBasis<T, LegendreBasis<T>> {
   /// @brief Get interval bounds
   T GetLow() const { return low_; }
   T GetHigh() const { return high_; }
+
+  /// @brief Compute k-th order derivative of Legendre basis
+  ///
+  /// @tparam Input Input array type
+  /// @tparam Output Output array type
+  /// @param X Input array (n_dims × batch_size)
+  /// @param dY Output k-th derivative array (n_codims × batch_size)
+  /// @param k Order of derivative (k >= 0)
+  ///
+  /// Computes the k-th derivative using the derivative recurrence relation:
+  /// For standard Legendre polynomials on [-1, 1]:
+  /// - (n-k)P^{(k)}_n = (2n-1)*x*P^{(k)}_{n-1} - (n+k-1)*P^{(k)}_{n-2}
+  /// - P^{(k)}_n = 0 for n < k
+  /// - P^{(k)}_k = (2k-1)!! (double factorial)
+  ///
+  /// For transformed interval [low, high], derivatives are scaled by
+  /// (2/(high-low))^k
+  template <typename Input, typename Output>
+  void DiffK(const Input& X, Output& dY, int k) const {
+    MDECPP_VERIFY(k >= 0, "Derivative order must be non-negative");
+
+    const int batch_size = X.GetSize() / this->n_dims_;
+    T* dY_data = dY.Write();
+
+    if (k == 0) {
+      // Zero-th derivative is just evaluation
+      this->EvalImpl(X, dY);
+      return;
+    }
+
+    // All derivatives of order k for polynomials of degree < k are zero
+    const int total_size = this->n_codims_ * batch_size;
+    for (int i = 0; i < total_size; ++i) {
+      dY_data[i] = T(0);
+    }
+
+    if (k > this->max_degree_) {
+      // All derivatives are zero
+      return;
+    }
+
+    const T* X_data = X.Read();
+    const T deriv_scale = std::pow(scale_, k);  // Scale factor for derivatives
+
+    // P^{(k)}_k(x) = (2k-1)!! * scale^k for standard polynomials
+    // For normalized: multiply by normalization constant
+    T double_factorial = T(1);
+    for (int i = 1; i <= k; ++i) {
+      double_factorial *= T(2 * i - 1);
+    }
+
+    T pk_k_value = double_factorial * deriv_scale;
+    if (this->is_normalized_) {
+      pk_k_value *= std::sqrt(T(2 * k + 1) / T(2));
+    }
+
+    // Set P^{(k)}_k = (2k-1)!! * scale^k for all points
+    for (int i = 0; i < batch_size; ++i) {
+      dY_data[k + i * this->n_codims_] = pk_k_value;
+    }
+
+    if (k + 1 > this->max_degree_) return;
+
+    // P^{(k)}_{k+1}(x) using the recurrence or direct formula
+    // For k-th derivative: P^{(k)}_{k+1}(x) = (2k+1)*x*P^{(k)}_k
+    for (int i = 0; i < batch_size; ++i) {
+      T x_transformed = scale_ * X_data[i * this->n_dims_] - shift_;
+      T pk_kp1_value = T(2 * k + 1) * x_transformed * pk_k_value;
+
+      if (this->is_normalized_) {
+        pk_kp1_value *= std::sqrt(T(2 * k + 3) / T(2 * k + 1));
+      }
+
+      dY_data[(k + 1) + i * this->n_codims_] = pk_kp1_value;
+    }
+
+    if (k + 2 > this->max_degree_) return;
+
+    // Use recurrence relation for n >= k+2:
+    // (n-k)*P^{(k)}_n = (2n-1)*x*P^{(k)}_{n-1} - (n+k-1)*P^{(k)}_{n-2}
+    for (int n = k + 2; n <= this->max_degree_; ++n) {
+      for (int i = 0; i < batch_size; ++i) {
+        T x_transformed = scale_ * X_data[i * this->n_dims_] - shift_;
+
+        if (this->is_normalized_) {
+          // Normalized recurrence
+          T factor1 = T(2 * n - 1) * std::sqrt(T(2 * n + 1) / T(2 * n - 1));
+          T factor2 = std::sqrt(T(2 * n + 1) / T(2 * n - 3));
+          dY_data[n + i * this->n_codims_] =
+              (factor1 * x_transformed *
+                   dY_data[(n - 1) + i * this->n_codims_] -
+               T(n + k - 1) * factor2 *
+                   dY_data[(n - 2) + i * this->n_codims_]) /
+              T(n - k);
+        } else {
+          // Standard recurrence
+          dY_data[n + i * this->n_codims_] =
+              (T(2 * n - 1) * x_transformed *
+                   dY_data[(n - 1) + i * this->n_codims_] -
+               T(n + k - 1) * dY_data[(n - 2) + i * this->n_codims_]) /
+              T(n - k);
+        }
+      }
+    }
+  }
 
   /// @brief Update mass matrix when normalization changes
   void UpdateMassMatrix() {
@@ -573,6 +692,7 @@ class FourierBasis : public OrthogonalBasis<T, FourierBasis<T>> {
   using Self = FourierBasis<T>;
   using Base = OrthogonalBasis<T, Self>;
   friend class OrthogonalBasis<T, Self>;
+  friend class Basis<Self>;
 
  public:
   /// @brief Constructor
@@ -725,6 +845,7 @@ class SphericalHarmonicBasis
   using Self = SphericalHarmonicBasis<T>;
   using Base = OrthogonalBasis<T, Self>;
   friend class OrthogonalBasis<T, Self>;
+  friend class Basis<Self>;
 
  public:
   /// @brief Constructor
@@ -883,6 +1004,66 @@ class SphericalHarmonicBasis
   }
 };
 
+/// @brief Base class for interpolation-based basis functions (CRTP)
+///
+/// InterpolateBasis provides common infrastructure for basis functions
+/// defined at a set of prescribed nodes/centers. This includes storage
+/// and management of node locations.
+///
+/// @tparam T Numeric type (e.g., double, float)
+/// @tparam Derived The derived class type (CRTP pattern)
+template <typename T, typename Derived>
+class InterpolateBasis : public Basis<Derived> {
+ public:
+  using Self = InterpolateBasis<T, Derived>;
+  using Base = Basis<Derived>;
+
+ protected:
+  /// @brief Constructor
+  ///
+  /// @param nodes Matrix of node locations (n_dims × n_codims)
+  template <typename Matrix>
+  explicit InterpolateBasis(const Matrix& nodes)
+      : Base(nodes.GetExtent(0), nodes.GetExtent(1)),
+        nodes_(nodes.GetExtent(0), nodes.GetExtent(1)) {
+    // Copy nodes
+    T* nodes_data = nodes_.Write();
+    const T* input_nodes = nodes.Read();
+    const int total_size = nodes.GetSize();
+    for (int i = 0; i < total_size; ++i) {
+      nodes_data[i] = input_nodes[i];
+    }
+  }
+
+  /// @brief Destructor
+  ~InterpolateBasis() = default;
+
+ public:
+  /// @brief Get nodes
+  const DMatrix<T>& GetNodes() const { return nodes_; }
+
+  /// @brief Set new nodes
+  ///
+  /// @param nodes New node locations (n_dims × n_codims)
+  template <typename Matrix>
+  void SetNodes(const Matrix& nodes) {
+    MDECPP_VERIFY(nodes.GetExtent(0) == this->n_dims_,
+                  "Node dimension must match n_dims");
+    MDECPP_VERIFY(nodes.GetExtent(1) == this->n_codims_,
+                  "Number of nodes must match n_codims");
+
+    T* nodes_data = nodes_.Write();
+    const T* input_nodes = nodes.Read();
+    const int total_size = nodes.GetSize();
+    for (int i = 0; i < total_size; ++i) {
+      nodes_data[i] = input_nodes[i];
+    }
+  }
+
+ protected:
+  DMatrix<T> nodes_;  ///< Node locations (n_dims × n_codims)
+};
+
 /// @brief Radial basis function (RBF) (CRTP)
 ///
 /// RadialBasis generates radial basis functions centered at specified
@@ -891,15 +1072,16 @@ class SphericalHarmonicBasis
 ///
 /// @tparam T Numeric type (e.g., double, float)
 template <typename T>
-class RadialBasis : public Basis<RadialBasis<T>> {
+class RadialBasis : public InterpolateBasis<T, RadialBasis<T>> {
  public:
   using Self = RadialBasis<T>;
-  using Base = Basis<Self>;
+  using Base = InterpolateBasis<T, Self>;
+  friend class InterpolateBasis<T, Self>;
   friend class Basis<Self>;
 
  public:
   /// @brief RBF kernel types
-  enum class KernelType {
+  enum class Kernel {
     kGaussian,             ///< exp(-ε²r²)
     kMultiquadric,         ///< sqrt(1 + ε²r²)
     kInverseMultiquadric,  ///< 1/sqrt(1 + ε²r²)
@@ -908,58 +1090,46 @@ class RadialBasis : public Basis<RadialBasis<T>> {
 
   /// @brief Constructor
   ///
-  /// @param n_dims Input dimension
-  /// @param n_centers Number of RBF centers
-  /// @param centers Matrix of center locations (n_centers × n_dims)
+  /// @param nodes Matrix of node locations (n_dims × n_codims)
   /// @param epsilon Shape parameter
   /// @param kernel Kernel type
-  template <typename CenterArray>
-  RadialBasis(int n_dims, int n_centers, const CenterArray& centers,
-              T epsilon = T(1), KernelType kernel = KernelType::kGaussian)
-      : Base(n_dims, n_centers),
-        n_centers_(n_centers),
-        epsilon_(epsilon),
-        kernel_type_(kernel),
-        centers_(n_centers, n_dims) {
-    // Copy centers
-    T* centers_data = centers_.Write();
-    const T* input_centers = centers.Read();
-    const int total_size = n_centers * n_dims;
-    for (int i = 0; i < total_size; ++i) {
-      centers_data[i] = input_centers[i];
-    }
-  }
+  template <typename Matrix>
+  explicit RadialBasis(const Matrix& nodes, T epsilon = T(1),
+                       Kernel kernel = Kernel::kGaussian)
+      : Base(nodes), epsilon_(epsilon), kernel_(kernel) {}
 
   /// @brief Destructor
   ~RadialBasis() = default;
-
-  /// @brief Get number of centers
-  int NCenters() const { return n_centers_; }
 
   /// @brief Get shape parameter
   T Epsilon() const { return epsilon_; }
 
   /// @brief Get kernel type
-  KernelType GetKernel() const { return kernel_type_; }
+  Kernel GetKernel() const { return kernel_; }
 
  protected:
   /// @brief Evaluation implementation via static dispatch (CRTP)
   ///
-  /// @param X_data Pointer to input data (n_dims × batch_size)
-  /// @param Y_data Pointer to output data (n_codims × batch_size)
-  /// @param batch_size Number of points to evaluate
+  /// @tparam Input Input array type
+  /// @tparam Output Output array type
+  /// @param X Input data (n_dims × batch_size)
+  /// @param Y Output data (n_codims × batch_size)
   ///
   /// Evaluates RBF kernel φ(||x - c_i||) for each center c_i
-  void DoEvalImpl(const T* X_data, T* Y_data, int batch_size) const {
-    const T* centers_data = centers_.Read();
+  template <typename Input, typename Output>
+  void EvalImpl(const Input& X, Output& Y) const {
+    const int batch_size = X.GetSize() / this->n_dims_;
+    const T* X_data = X.Read();
+    T* Y_data = Y.Write();
+    const T* nodes_data = this->nodes_.Read();
 
     for (int i = 0; i < batch_size; ++i) {
-      for (int j = 0; j < n_centers_; ++j) {
-        // Compute distance r = ||X[:][i] - centers_[j]||
+      for (int j = 0; j < this->n_codims_; ++j) {
+        // Compute distance r = ||X[:][i] - nodes_[j]||
         T r_sq = T(0);
         for (int k = 0; k < this->n_dims_; ++k) {
-          T diff = X_data[k + i * this->n_dims_] -
-                   centers_data[k + j * this->n_dims_];
+          T diff =
+              X_data[k + i * this->n_dims_] - nodes_data[k + j * this->n_dims_];
           r_sq += diff * diff;
         }
         T r = std::sqrt(r_sq);
@@ -970,26 +1140,31 @@ class RadialBasis : public Basis<RadialBasis<T>> {
     }
   }
 
-  /// @brief Derivative implementation via static dispatch (CRTP)
-  ///
-  /// @param X_data Pointer to input data (n_dims × batch_size)
-  /// @param dY_data Pointer to output derivative data (n_codims × batch_size)
-  /// @param batch_size Number of points to evaluate
-  /// @param dim Dimension index for partial derivative
-  ///
-  /// Stub implementation - sets derivatives to zero (should be implemented)
-  void DoDiffImpl(const T* X_data, T* dY_data, int batch_size, int dim) const {
-    // Stub: set derivatives to zero (should be implemented properly)
-    for (int i = 0; i < this->n_codims_ * batch_size; ++i) {
-      dY_data[i] = T(0);
-    }
-  }
+  // /// @brief Derivative implementation via static dispatch (CRTP)
+  // ///
+  // /// @tparam Input Input array type
+  // /// @tparam Output Output array type
+  // /// @param X Input data (n_dims × batch_size)
+  // /// @param dY Output derivative data (n_codims × batch_size)
+  // /// @param dim Dimension index for partial derivative
+  // ///
+  // /// Stub implementation - sets derivatives to zero (should be implemented)
+  // template <typename Input, typename Output>
+  // void DiffImpl(const Input& X, Output& dY, int dim) const {
+  //   (void)X;
+  //   (void)dim;
+  //   const int batch_size = X.GetSize() / this->n_dims_;
+  //   T* dY_data = dY.Write();
+
+  //   // Stub: set derivatives to zero (should be implemented properly)
+  //   for (int i = 0; i < this->n_codims_ * batch_size; ++i) {
+  //     dY_data[i] = T(0);
+  //   }
+  // }
 
  private:
-  int n_centers_;           ///< Number of RBF centers
-  T epsilon_;               ///< Shape parameter
-  KernelType kernel_type_;  ///< Kernel type
-  DMatrix<T> centers_;      ///< Center locations (n_centers × n_dims)
+  T epsilon_;      ///< Shape parameter
+  Kernel kernel_;  ///< Kernel type
 
   /// @brief Evaluate RBF kernel at distance r
   ///
@@ -999,17 +1174,17 @@ class RadialBasis : public Basis<RadialBasis<T>> {
     T eps_r = epsilon_ * r;
     T eps_r_sq = eps_r * eps_r;
 
-    switch (kernel_type_) {
-      case KernelType::kGaussian:
+    switch (kernel_) {
+      case Kernel::kGaussian:
         return std::exp(-eps_r_sq);
 
-      case KernelType::kMultiquadric:
+      case Kernel::kMultiquadric:
         return std::sqrt(T(1) + eps_r_sq);
 
-      case KernelType::kInverseMultiquadric:
+      case Kernel::kInverseMultiquadric:
         return T(1) / std::sqrt(T(1) + eps_r_sq);
 
-      case KernelType::kThinPlateSpline:
+      case Kernel::kThinPlateSpline:
         if (r < T(1e-10)) {
           return T(0);
         }
@@ -1017,6 +1192,184 @@ class RadialBasis : public Basis<RadialBasis<T>> {
 
       default:
         return T(0);
+    }
+  }
+};
+
+/// @brief Cardinal basis using barycentric interpolation (CRTP)
+///
+/// CardinalBasis provides cardinal interpolation basis functions
+/// using barycentric coordinates for efficient evaluation. Given a set of
+/// node points, this basis produces functions that are 1 at their corresponding
+/// node and 0 at all other nodes.
+///
+/// The barycentric formula provides numerically stable and efficient
+/// evaluation: For basis function i at point x:
+///   φ_i(x) = (w_i / ||x - x_i||) / Σ_j (w_j / ||x - x_j||)
+/// where w_i are barycentric weights computed from inter-node distances.
+///
+/// @tparam T Numeric type (e.g., double, float)
+template <typename T>
+class CardinalBasis : public InterpolateBasis<T, CardinalBasis<T>> {
+ public:
+  using Self = CardinalBasis<T>;
+  using Base = InterpolateBasis<T, Self>;
+  friend class InterpolateBasis<T, Self>;
+  friend class Basis<Self>;
+
+ public:
+  /// @brief Constructor
+  ///
+  /// @param nodes Matrix of node locations (n_dims × n_nodes)
+  template <typename Matrix>
+  explicit CardinalBasis(const Matrix& nodes)
+      : Base(nodes), weights_(this->n_codims_) {
+    // Compute barycentric weights
+    UpdateWeights();
+  }
+
+  /// @brief Destructor
+  ~CardinalBasis() = default;
+
+  /// @brief Get barycentric weights
+  const DVector<T>& GetWeights() const { return weights_; }
+
+  /// @brief Set new nodes and update weights
+  ///
+  /// @param nodes New node locations (n_dims × n_codims)
+  template <typename Matrix>
+  void SetNodes(const Matrix& nodes) {
+    MDECPP_VERIFY(nodes.GetSize() == this->n_dims_ * this->n_codims_,
+                  "Node array size must match n_dims * n_codims");
+
+    T* nodes_data = this->nodes_.Write();
+    const T* input_nodes = nodes.Read();
+    const int total_size = this->n_dims_ * this->n_codims_;
+    for (int i = 0; i < total_size; ++i) {
+      nodes_data[i] = input_nodes[i];
+    }
+
+    UpdateWeights();
+  }
+
+ protected:
+  /// @brief Evaluation implementation via static dispatch (CRTP)
+  ///
+  /// @tparam Input Input array type
+  /// @tparam Output Output array type
+  /// @param X Input data (n_dims × batch_size)
+  /// @param Y Output data (n_codims × batch_size)
+  ///
+  /// Evaluates cardinal basis functions using barycentric formula:
+  /// φ_i(x) = (w_i / ||x - x_i||) / Σ_j (w_j / ||x - x_j||)
+  /// When x coincides with node i, φ_i(x) = 1 and all others are 0.
+  template <typename Input, typename Output>
+  void EvalImpl(const Input& X, Output& Y) const {
+    const int batch_size = X.GetSize() / this->n_dims_;
+    const T* X_data = X.Read();
+    T* Y_data = Y.Write();
+    const T* nodes_data = this->nodes_.Read();
+    const T* weights_data = weights_.Read();
+
+    // For each evaluation point
+    for (int i = 0; i < batch_size; ++i) {
+      // Compute distances to all nodes and apply barycentric formula
+      T sum_P = T(0);
+      bool exact_match = false;
+      int match_idx = -1;
+
+      // First pass: compute P_j = w_j / ||x - x_j|| and check for exact matches
+      for (int j = 0; j < this->n_codims_; ++j) {
+        T dist_sq = T(0);
+        for (int k = 0; k < this->n_dims_; ++k) {
+          T diff =
+              X_data[k + i * this->n_dims_] - nodes_data[k + j * this->n_dims_];
+          dist_sq += diff * diff;
+        }
+
+        if (dist_sq < T(1e-14)) {
+          // Exact match with node j
+          exact_match = true;
+          match_idx = j;
+          break;
+        }
+
+        T dist = std::sqrt(dist_sq);
+        T P_j = weights_data[j] / dist;
+        Y_data[j + i * this->n_codims_] = P_j;
+        sum_P += P_j;
+      }
+
+      if (exact_match) {
+        // Set basis function to 1 at matching node, 0 elsewhere
+        for (int j = 0; j < this->n_codims_; ++j) {
+          Y_data[j + i * this->n_codims_] = (j == match_idx) ? T(1) : T(0);
+        }
+      } else {
+        // Normalize: φ_j = P_j / Σ P_k
+        for (int j = 0; j < this->n_codims_; ++j) {
+          Y_data[j + i * this->n_codims_] /= sum_P;
+        }
+      }
+    }
+  }
+
+  // /// @brief Derivative implementation via static dispatch (CRTP)
+  // ///
+  // /// @tparam Input Input array type
+  // /// @tparam Output Output array type
+  // /// @param X Input data (n_dims × batch_size)
+  // /// @param dY Output derivative data (n_codims × batch_size)
+  // /// @param dim Dimension index for partial derivative
+  // ///
+  // /// Stub implementation - sets derivatives to zero (should be implemented)
+  // template <typename Input, typename Output>
+  // void DiffImpl(const Input& X, Output& dY, int dim) const {
+  //   (void)X;
+  //   (void)dim;
+  //   const int batch_size = X.GetSize() / this->n_dims_;
+  //   T* dY_data = dY.Write();
+
+  //   // Stub: set derivatives to zero (should be implemented properly)
+  //   for (int i = 0; i < this->n_codims_ * batch_size; ++i) {
+  //     dY_data[i] = T(0);
+  //   }
+  // }
+
+ private:
+  DVector<T> weights_;  ///< Barycentric weights (n_nodes)
+
+  /// @brief Compute barycentric weights for interpolation
+  ///
+  /// Weights are computed as reciprocals of products of inter-node distances:
+  /// w_i = 1 / Π_{j≠i} ||x_i - x_j||
+  ///
+  /// This computation is O(n²) in the number of nodes.
+  void UpdateWeights() {
+    const T* nodes_data = this->nodes_.Read();
+    T* weights_data = weights_.Write();
+
+    for (int i = 0; i < this->n_codims_; ++i) {
+      T weight_product = T(1);
+
+      for (int j = 0; j < this->n_codims_; ++j) {
+        if (i == j) continue;
+
+        // Compute distance ||x_i - x_j||
+        T dist_sq = T(0);
+        for (int k = 0; k < this->n_dims_; ++k) {
+          T diff = nodes_data[k + i * this->n_dims_] -
+                   nodes_data[k + j * this->n_dims_];
+          dist_sq += diff * diff;
+        }
+
+        T dist = std::sqrt(dist_sq);
+        MDECPP_VERIFY(dist > T(1e-14),
+                      "Duplicate nodes detected - nodes must be distinct");
+        weight_product *= dist;
+      }
+
+      weights_data[i] = T(1) / weight_product;
     }
   }
 };

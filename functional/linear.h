@@ -11,6 +11,7 @@
 #define MDECPP_LINEAR_H_
 
 #include "./operator.h"
+#include "algebra/algops.h"
 
 namespace mdecpp {
 
@@ -70,11 +71,7 @@ class Constant : public Operator<Constant<T>> {
   template <typename Input, typename Output>
   void EvalImpl(const Input& X, Output& Y) const {
     (void)X;  // Unused parameter
-    const int total_size = Y.GetSize();
-    T* Y_data = Y.Write();
-    for (int i = 0; i < total_size; ++i) {
-      Y_data[i] = value_;
-    }
+    Y.SetConstants(value_);
   }
 
   /// @brief Implementation of derivative for constant operator
@@ -88,35 +85,23 @@ class Constant : public Operator<Constant<T>> {
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     (void)X;    // Unused parameter
     (void)dim;  // Unused parameter
-    const int total_size = dY.GetSize();
-    T* dY_data = dY.Write();
-    for (int i = 0; i < total_size; ++i) {
-      dY_data[i] = T(0);
-    }
+    dY.SetZeros();
   }
 
   /// @brief Forward mode: Jv = 0 (Jacobian is zero)
   template <typename Input, typename Tangent, typename Output>
   void ForwardImpl(const Input& X, const Tangent& v, Output& Jv) const {
-    (void)X;
-    (void)v;
-    const int total_size = Jv.GetSize();
-    T* Jv_data = Jv.Write();
-    for (int i = 0; i < total_size; ++i) {
-      Jv_data[i] = T(0);
-    }
+    (void)X;  // Unused parameter
+    (void)v;  // Unused parameter
+    Jv.SetZeros();
   }
 
   /// @brief Backward mode: J^T z = 0 (Jacobian is zero)
   template <typename Input, typename Adjoint, typename Output>
   void BackwardImpl(const Input& X, const Adjoint& z, Output& JTz) const {
-    (void)X;
-    (void)z;
-    const int total_size = JTz.GetSize();
-    T* JTz_data = JTz.Write();
-    for (int i = 0; i < total_size; ++i) {
-      JTz_data[i] = T(0);
-    }
+    (void)X;  // Unused parameter
+    (void)z;  // Unused parameter
+    JTz.SetZeros();
   }
 
  private:
@@ -146,12 +131,7 @@ class Linear : public Operator<Linear<T>> {
   /// Creates a linear operator f: R^n → R^m with A = 0 (zero matrix).
   explicit Linear(int n_dims, int n_codims)
       : Base(n_dims, n_codims), A_(n_codims, n_dims) {
-    // Initialize to zero
-    T* A_data = A_.Write();
-    const int total_size = n_codims * n_dims;
-    for (int i = 0; i < total_size; ++i) {
-      A_data[i] = T(0);
-    }
+    A_.SetZeros();
   }
 
   /// @brief Destructor
@@ -173,12 +153,8 @@ class Linear : public Operator<Linear<T>> {
   /// Sets A = scale * I for square matrices.
   /// For non-square matrices, sets A(i,i) = scale where valid.
   void SetIdentity(T scale = T(1)) {
-    T* A_data = A_.Write();
-    for (int j = 0; j < this->n_dims_; ++j) {
-      for (int i = 0; i < this->n_codims_; ++i) {
-        A_data[i + j * this->n_codims_] = (i == j) ? scale : T(0);
-      }
-    }
+    A_.SetIdentity();
+    A_ *= scale;
   }
 
   /// @brief Check if operator has analytical derivative
@@ -202,22 +178,9 @@ class Linear : public Operator<Linear<T>> {
   /// Computes Y = A * X for all points (pure linear transformation).
   template <typename Input, typename Output>
   void EvalImpl(const Input& X, Output& Y) const {
-    const int batch_size = X.GetSize() / this->n_dims_;
-    const T* X_data = X.Read();
-    const T* A_data = A_.Read();
-    T* Y_data = Y.Write();
-
     // Y = A * X where A is (n_codims × n_dims), X is (n_dims × batch_size)
-    for (int p = 0; p < batch_size; ++p) {
-      for (int i = 0; i < this->n_codims_; ++i) {
-        T sum = T(0);
-        for (int j = 0; j < this->n_dims_; ++j) {
-          sum +=
-              A_data[i + j * this->n_codims_] * X_data[j + p * this->n_dims_];
-        }
-        Y_data[i + p * this->n_codims_] = sum;
-      }
-    }
+    // Result Y is (n_codims × batch_size)
+    MatMul(A_, X, Y);
   }
 
   /// @brief Implementation of derivative for linear operator
@@ -231,6 +194,7 @@ class Linear : public Operator<Linear<T>> {
   template <typename Input, typename Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     (void)X;  // Unused parameter
+    // TODO(generic/marray.h): View of subarray
     const int batch_size = X.GetSize() / this->n_dims_;
     const T* A_data = A_.Read();
     T* dY_data = dY.Write();
@@ -246,45 +210,15 @@ class Linear : public Operator<Linear<T>> {
   /// @brief Forward mode: Jv = Av
   template <typename Input, typename Tangent, typename Output>
   void ForwardImpl(const Input& X, const Tangent& v, Output& Jv) const {
-    (void)X;  // Unused for linear operator
-    const int batch_size = v.GetSize() / this->n_dims_;
-    const T* v_data = v.Read();
-    const T* A_data = A_.Read();
-    T* Jv_data = Jv.Write();
-
-    // Jv = A * v
-    for (int p = 0; p < batch_size; ++p) {
-      for (int i = 0; i < this->n_codims_; ++i) {
-        T sum = T(0);
-        for (int j = 0; j < this->n_dims_; ++j) {
-          sum +=
-              A_data[i + j * this->n_codims_] * v_data[j + p * this->n_dims_];
-        }
-        Jv_data[i + p * this->n_codims_] = sum;
-      }
-    }
+    (void)X;            // Unused for linear operator
+    MatMul(A_, v, Jv);  // Jv = A * v
   }
 
   /// @brief Backward mode: J^T z = A^T z
   template <typename Input, typename Adjoint, typename Output>
   void BackwardImpl(const Input& X, const Adjoint& z, Output& JTz) const {
-    (void)X;  // Unused for linear operator
-    const int batch_size = z.GetSize() / this->n_codims_;
-    const T* z_data = z.Read();
-    const T* A_data = A_.Read();
-    T* JTz_data = JTz.Write();
-
-    // JTz = A^T * z
-    for (int p = 0; p < batch_size; ++p) {
-      for (int j = 0; j < this->n_dims_; ++j) {
-        T sum = T(0);
-        for (int i = 0; i < this->n_codims_; ++i) {
-          sum +=
-              A_data[i + j * this->n_codims_] * z_data[i + p * this->n_codims_];
-        }
-        JTz_data[j + p * this->n_dims_] = sum;
-      }
-    }
+    (void)X;                         // Unused for linear operator
+    MatMul(A_.Transpose(), z, JTz);  // JTz = A^T * z
   }
 
  private:
@@ -315,15 +249,8 @@ class Affine : public Operator<Affine<T>> {
   /// Creates an affine operator f: R^n → R^m with A = 0 and b = 0.
   explicit Affine(int n_dims, int n_codims)
       : Base(n_dims, n_codims), A_(n_codims, n_dims), b_(n_codims) {
-    // Initialize to zero
-    T* A_data = A_.Write();
-    T* b_data = b_.Write();
-    for (int i = 0; i < n_codims * n_dims; ++i) {
-      A_data[i] = T(0);
-    }
-    for (int i = 0; i < n_codims; ++i) {
-      b_data[i] = T(0);
-    }
+    A_.SetZeros();
+    b_.SetZeros();
   }
 
   /// @brief Destructor
@@ -345,16 +272,9 @@ class Affine : public Operator<Affine<T>> {
 
   /// @brief Set to identity transform with optional scaling and translation
   void SetIdentity(T scale = T(1), T translation = T(0)) {
-    T* A_data = A_.Write();
-    T* b_data = b_.Write();
-    for (int j = 0; j < this->n_dims_; ++j) {
-      for (int i = 0; i < this->n_codims_; ++i) {
-        A_data[i + j * this->n_codims_] = (i == j) ? scale : T(0);
-      }
-    }
-    for (int i = 0; i < this->n_codims_; ++i) {
-      b_data[i] = translation;
-    }
+    A_.SetIdentity();
+    A_ *= scale;
+    b_.SetConstants(translation);
   }
 
   /// @brief Check if operator has analytical derivative
@@ -373,21 +293,19 @@ class Affine : public Operator<Affine<T>> {
   /// @brief Implementation of affine operator evaluation
   template <typename Input, typename Output>
   void EvalImpl(const Input& X, Output& Y) const {
-    const int batch_size = X.GetSize() / this->n_dims_;
-    const T* X_data = X.Read();
-    const T* A_data = A_.Read();
-    const T* b_data = b_.Read();
-    T* Y_data = Y.Write();
-
     // Y = A * X + b
+    MatMul(A_, X, Y);
+
+    // TODO(generic/marray.h): broadcast add
+
+    // Add bias b to each column of Y
+    const int batch_size = X.GetSize() / this->n_dims_;
+    const T* b_data = b_.Read();
+    T* Y_data = Y.ReadWrite();
+
     for (int p = 0; p < batch_size; ++p) {
       for (int i = 0; i < this->n_codims_; ++i) {
-        T sum = b_data[i];
-        for (int j = 0; j < this->n_dims_; ++j) {
-          sum +=
-              A_data[i + j * this->n_codims_] * X_data[j + p * this->n_dims_];
-        }
-        Y_data[i + p * this->n_codims_] = sum;
+        Y_data[i + p * this->n_codims_] += b_data[i];
       }
     }
   }
@@ -396,6 +314,8 @@ class Affine : public Operator<Affine<T>> {
   template <typename Input, typename Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     (void)X;  // Unused parameter
+
+    // TODO(generic/marray.h): View of subarray
     const int batch_size = X.GetSize() / this->n_dims_;
     const T* A_data = A_.Read();
     T* dY_data = dY.Write();
@@ -411,45 +331,15 @@ class Affine : public Operator<Affine<T>> {
   /// @brief Forward mode: Jv = Av (bias doesn't affect Jacobian)
   template <typename Input, typename Tangent, typename Output>
   void ForwardImpl(const Input& X, const Tangent& v, Output& Jv) const {
-    (void)X;
-    const int batch_size = v.GetSize() / this->n_dims_;
-    const T* v_data = v.Read();
-    const T* A_data = A_.Read();
-    T* Jv_data = Jv.Write();
-
-    // Jv = A * v
-    for (int p = 0; p < batch_size; ++p) {
-      for (int i = 0; i < this->n_codims_; ++i) {
-        T sum = T(0);
-        for (int j = 0; j < this->n_dims_; ++j) {
-          sum +=
-              A_data[i + j * this->n_codims_] * v_data[j + p * this->n_dims_];
-        }
-        Jv_data[i + p * this->n_codims_] = sum;
-      }
-    }
+    (void)X;            // Unused parameter
+    MatMul(A_, v, Jv);  // Jv = A * v
   }
 
   /// @brief Backward mode: J^T z = A^T z (bias doesn't affect Jacobian)
   template <typename Input, typename Adjoint, typename Output>
   void BackwardImpl(const Input& X, const Adjoint& z, Output& JTz) const {
-    (void)X;
-    const int batch_size = z.GetSize() / this->n_codims_;
-    const T* z_data = z.Read();
-    const T* A_data = A_.Read();
-    T* JTz_data = JTz.Write();
-
-    // JTz = A^T * z
-    for (int p = 0; p < batch_size; ++p) {
-      for (int j = 0; j < this->n_dims_; ++j) {
-        T sum = T(0);
-        for (int i = 0; i < this->n_codims_; ++i) {
-          sum +=
-              A_data[i + j * this->n_codims_] * z_data[i + p * this->n_codims_];
-        }
-        JTz_data[j + p * this->n_dims_] = sum;
-      }
-    }
+    (void)X;            // Unused parameter
+    MatMul(A_.Transpose(), z, JTz);  // JTz = A^T * z
   }
 
  private:

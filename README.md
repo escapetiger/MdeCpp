@@ -16,7 +16,7 @@ The project is under development.
 
 2025/11/13: Add random module; Add functional module.
 
-2025/11/14: Add view/permute support for MArray.
+2025/11/14: Add view/permute support for MArray; Add functional module.
 
 ## Team
 

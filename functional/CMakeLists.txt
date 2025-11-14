@@ -16,6 +16,7 @@ list(APPEND HDRS
     operator.h
     linear.h
     basis.h
+    nonlinear.h
 )
 
 convert_filenames_to_full_paths(SRCS)

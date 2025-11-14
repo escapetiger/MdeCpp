@@ -1385,7 +1385,6 @@ template <typename T, int... Extents>
 struct DTensorAlias<T, std::integer_sequence<int, Extents...>> {
   using Type = MArray<T, MShape<Extents...>>;
 };
-
 }  // namespace details
 
 /// @brief Generic dynamic-size tensor type with arbitrary rank

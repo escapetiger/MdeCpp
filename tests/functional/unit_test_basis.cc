@@ -85,10 +85,10 @@ TYPED_TEST(LegendreBasisTest, DerivativeAtZero) {
 }
 
 TYPED_TEST(LegendreBasisTest, IntervalScaling) {
-  // Test with custom interval [-2, 2]
-  LegendreBasis<real_t> basis(2, -2.0_r, 2.0_r, false);
+  // Test with custom interval [-0.5, 0.5]
+  LegendreBasis<real_t> basis(2, -0.5_r, 0.5_r, false);
 
-  // Test at x = 0 (center of [-2, 2])
+  // Test at x = 0 (center of [-0.5, 0.5])
   DMatrix<real_t> X(this->kMemType, 1, 1);
   X << 0.0_r;
 
@@ -103,6 +103,50 @@ TYPED_TEST(LegendreBasisTest, IntervalScaling) {
   EXPECT_NEAR(Y_result[2], -0.5_r, 1e-10);
 }
 
+TYPED_TEST(LegendreBasisTest, IntervalScalingDerivatives) {
+  // Test derivatives on custom interval [-0.5, 0.5]
+  // scale = 2/(high-low) = 2/1 = 2
+  // So derivatives are scaled by powers of 2
+  LegendreBasis<real_t> basis(3, -0.5_r, 0.5_r, false);
+
+  // Test at x = 0 (center of interval)
+  DMatrix<real_t> X(this->kMemType, 1, 1);
+  X << 0.0_r;
+
+  // Test 1st derivative (scaled by 2^1 = 2)
+  DMatrix<real_t> Y1(this->kMemType, 4, 1);
+  basis.DiffK(X, Y1, 1);
+  const real_t* Y1_result = Y1.HostRead();
+
+  // P'_0(0) = 0, P'_1(0) = 1*2 = 2, P'_2(0) = 0, P'_3(0) = -1.5*2 = -3
+  EXPECT_NEAR(Y1_result[0], 0.0_r, 1e-10);
+  EXPECT_NEAR(Y1_result[1], 2.0_r, 1e-10);
+  EXPECT_NEAR(Y1_result[2], 0.0_r, 1e-10);
+  EXPECT_NEAR(Y1_result[3], -3.0_r, 1e-10);
+
+  // Test 2nd derivative (scaled by 2^2 = 4)
+  DMatrix<real_t> Y2(this->kMemType, 4, 1);
+  basis.DiffK(X, Y2, 2);
+  const real_t* Y2_result = Y2.HostRead();
+
+  // P''_0(0) = 0, P''_1(0) = 0, P''_2(0) = 3*4 = 12, P''_3(0) = 0
+  EXPECT_NEAR(Y2_result[0], 0.0_r, 1e-10);
+  EXPECT_NEAR(Y2_result[1], 0.0_r, 1e-10);
+  EXPECT_NEAR(Y2_result[2], 12.0_r, 1e-10);
+  EXPECT_NEAR(Y2_result[3], 0.0_r, 1e-10);
+
+  // Test 3rd derivative (scaled by 2^3 = 8)
+  DMatrix<real_t> Y3(this->kMemType, 4, 1);
+  basis.DiffK(X, Y3, 3);
+  const real_t* Y3_result = Y3.HostRead();
+
+  // P'''_0(0) = 0, P'''_1(0) = 0, P'''_2(0) = 0, P'''_3(0) = 15*8 = 120
+  EXPECT_NEAR(Y3_result[0], 0.0_r, 1e-10);
+  EXPECT_NEAR(Y3_result[1], 0.0_r, 1e-10);
+  EXPECT_NEAR(Y3_result[2], 0.0_r, 1e-10);
+  EXPECT_NEAR(Y3_result[3], 120.0_r, 1e-10);
+}
+
 TYPED_TEST(LegendreBasisTest, NormalizedBasis) {
   LegendreBasis<real_t> basis(2, -1, 1, true);
 
@@ -113,6 +157,83 @@ TYPED_TEST(LegendreBasisTest, NormalizedBasis) {
   // Normalized basis should have identity mass matrix
   for (int i = 0; i < 3; ++i) {
     EXPECT_NEAR(mass_data[i], 1.0_r, 1e-10);
+  }
+}
+
+TYPED_TEST(LegendreBasisTest, ArbitraryOrderDerivative) {
+  LegendreBasis<real_t> basis(4);  // max_degree = 4
+
+  // Test at x = 0
+  DMatrix<real_t> X(this->kMemType, 1, 1);
+  X << 0.0_r;
+
+  // Test 0-th derivative (should equal evaluation)
+  DMatrix<real_t> Y0(this->kMemType, 5, 1);
+  basis.DiffK(X, Y0, 0);
+  const real_t* Y0_result = Y0.HostRead();
+
+  // P_0(0) = 1, P_1(0) = 0, P_2(0) = -0.5, P_3(0) = 0, P_4(0) = 3/8
+  EXPECT_NEAR(Y0_result[0], 1.0_r, 1e-10);
+  EXPECT_NEAR(Y0_result[1], 0.0_r, 1e-10);
+  EXPECT_NEAR(Y0_result[2], -0.5_r, 1e-10);
+  EXPECT_NEAR(Y0_result[3], 0.0_r, 1e-10);
+  EXPECT_NEAR(Y0_result[4], 3.0_r/8.0_r, 1e-10);
+
+  // Test 1st derivative
+  DMatrix<real_t> Y1(this->kMemType, 5, 1);
+  basis.DiffK(X, Y1, 1);
+  const real_t* Y1_result = Y1.HostRead();
+
+  // P'_0(0) = 0, P'_1(0) = 1, P'_2(0) = 0, P'_3(0) = -3/2, P'_4(0) = 0
+  EXPECT_NEAR(Y1_result[0], 0.0_r, 1e-10);
+  EXPECT_NEAR(Y1_result[1], 1.0_r, 1e-10);
+  EXPECT_NEAR(Y1_result[2], 0.0_r, 1e-10);
+  EXPECT_NEAR(Y1_result[3], -1.5_r, 1e-10);
+  EXPECT_NEAR(Y1_result[4], 0.0_r, 1e-10);
+
+  // Test 2nd derivative
+  DMatrix<real_t> Y2(this->kMemType, 5, 1);
+  basis.DiffK(X, Y2, 2);
+  const real_t* Y2_result = Y2.HostRead();
+
+  // P''_0(0) = 0, P''_1(0) = 0, P''_2(0) = 3, P''_3(0) = 0, P''_4(0) = -15/2
+  EXPECT_NEAR(Y2_result[0], 0.0_r, 1e-10);
+  EXPECT_NEAR(Y2_result[1], 0.0_r, 1e-10);
+  EXPECT_NEAR(Y2_result[2], 3.0_r, 1e-10);
+  EXPECT_NEAR(Y2_result[3], 0.0_r, 1e-10);
+  EXPECT_NEAR(Y2_result[4], -7.5_r, 1e-10);
+
+  // Test 3rd derivative
+  DMatrix<real_t> Y3(this->kMemType, 5, 1);
+  basis.DiffK(X, Y3, 3);
+  const real_t* Y3_result = Y3.HostRead();
+
+  // P'''_0(0) = 0, P'''_1(0) = 0, P'''_2(0) = 0, P'''_3(0) = 15, P'''_4(0) = 0
+  EXPECT_NEAR(Y3_result[0], 0.0_r, 1e-10);
+  EXPECT_NEAR(Y3_result[1], 0.0_r, 1e-10);
+  EXPECT_NEAR(Y3_result[2], 0.0_r, 1e-10);
+  EXPECT_NEAR(Y3_result[3], 15.0_r, 1e-10);
+  EXPECT_NEAR(Y3_result[4], 0.0_r, 1e-10);
+
+  // Test 4th derivative
+  DMatrix<real_t> Y4(this->kMemType, 5, 1);
+  basis.DiffK(X, Y4, 4);
+  const real_t* Y4_result = Y4.HostRead();
+
+  // P^{(4)}_0 through P^{(4)}_3 = 0, P^{(4)}_4 = 105 (constant)
+  EXPECT_NEAR(Y4_result[0], 0.0_r, 1e-10);
+  EXPECT_NEAR(Y4_result[1], 0.0_r, 1e-10);
+  EXPECT_NEAR(Y4_result[2], 0.0_r, 1e-10);
+  EXPECT_NEAR(Y4_result[3], 0.0_r, 1e-10);
+  EXPECT_NEAR(Y4_result[4], 105.0_r, 1e-10);
+
+  // Test derivative order > max_degree (should all be zero)
+  DMatrix<real_t> Y5(this->kMemType, 5, 1);
+  basis.DiffK(X, Y5, 5);
+  const real_t* Y5_result = Y5.HostRead();
+
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_NEAR(Y5_result[i], 0.0_r, 1e-10);
   }
 }
 
@@ -393,27 +514,26 @@ using RadialBasisTest = BaseTest<MemType>;
 TYPED_TEST_SUITE(RadialBasisTest, AllMemoryTypes);
 
 TYPED_TEST(RadialBasisTest, GaussianConstructorAndDimensions) {
-  // Create dummy centers
-  DMatrix<real_t> centers(this->kMemType, 5, 3);
-  real_t centers_data[15] = {0};
-  centers.CopyFromHost(centers_data);
+  // Create nodes matrix (n_dims × n_nodes = 3 × 5)
+  DMatrix<real_t> nodes(this->kMemType, 3, 5);
+  real_t nodes_data[15] = {0};
+  nodes.CopyFromHost(nodes_data);
 
-  RadialBasis<real_t> basis(3, 5, centers, 1.0_r,
-                            RadialBasis<real_t>::KernelType::kGaussian);
+  RadialBasis<real_t> basis(nodes, 1.0_r,
+                            RadialBasis<real_t>::Kernel::kGaussian);
 
   EXPECT_EQ(basis.GetNDims(), 3);
   EXPECT_EQ(basis.GetNCodims(), 5);
-  EXPECT_EQ(basis.NCenters(), 5);
 }
 
 TYPED_TEST(RadialBasisTest, GaussianEvaluationAtCenter) {
-  // Set centers
-  DMatrix<real_t> centers(this->kMemType, 3, 2);
-  real_t centers_data[] = {0.0_r, 0.0_r, 1.0_r, 0.0_r, 0.0_r, 1.0_r};
-  centers.CopyFromHost(centers_data);
+  // Set nodes matrix (n_dims × n_nodes = 2 × 3)
+  DMatrix<real_t> nodes(this->kMemType, 2, 3);
+  real_t nodes_data[] = {0.0_r, 0.0_r, 1.0_r, 0.0_r, 0.0_r, 1.0_r};
+  nodes.CopyFromHost(nodes_data);
 
-  RadialBasis<real_t> basis(2, 3, centers, 1.0_r,
-                            RadialBasis<real_t>::KernelType::kGaussian);
+  RadialBasis<real_t> basis(nodes, 1.0_r,
+                            RadialBasis<real_t>::Kernel::kGaussian);
 
   // Evaluate at first center
   DMatrix<real_t> X(this->kMemType, 2, 1);
@@ -433,13 +553,13 @@ TYPED_TEST(RadialBasisTest, GaussianEvaluationAtCenter) {
 }
 
 TYPED_TEST(RadialBasisTest, MultiquadricEvaluation) {
-  // Set centers
-  DMatrix<real_t> centers(this->kMemType, 2, 1);
-  real_t centers_data[] = {0.0_r, 2.0_r};
-  centers.CopyFromHost(centers_data);
+  // Set nodes matrix (n_dims × n_nodes = 1 × 2)
+  DMatrix<real_t> nodes(this->kMemType, 1, 2);
+  real_t nodes_data[] = {0.0_r, 2.0_r};
+  nodes.CopyFromHost(nodes_data);
 
-  RadialBasis<real_t> basis(1, 2, centers, 1.0_r,
-                            RadialBasis<real_t>::KernelType::kMultiquadric);
+  RadialBasis<real_t> basis(nodes, 1.0_r,
+                            RadialBasis<real_t>::Kernel::kMultiquadric);
 
   // Evaluate at x = 0
   DMatrix<real_t> X(this->kMemType, 1, 1);
@@ -457,14 +577,14 @@ TYPED_TEST(RadialBasisTest, MultiquadricEvaluation) {
 }
 
 TYPED_TEST(RadialBasisTest, InverseMultiquadricEvaluation) {
-  // Set centers
-  DMatrix<real_t> centers(MemoryType::kHost, 2, 1);
-  real_t centers_data[] = {0.0_r, 2.0_r};
-  centers.CopyFromHost(centers_data);
+  // Set nodes matrix (n_dims × n_nodes = 1 × 2)
+  DMatrix<real_t> nodes(MemoryType::kHost, 1, 2);
+  real_t nodes_data[] = {0.0_r, 2.0_r};
+  nodes.CopyFromHost(nodes_data);
 
   RadialBasis<real_t> basis(
-      1, 2, centers, 1.0_r,
-      RadialBasis<real_t>::KernelType::kInverseMultiquadric);
+      nodes, 1.0_r,
+      RadialBasis<real_t>::Kernel::kInverseMultiquadric);
 
   // Evaluate at x = 0
   DMatrix<real_t> X(this->kMemType, 1, 1);
@@ -482,13 +602,13 @@ TYPED_TEST(RadialBasisTest, InverseMultiquadricEvaluation) {
 }
 
 TYPED_TEST(RadialBasisTest, ThinPlateSplineEvaluation) {
-  // Set centers
-  DMatrix<real_t> centers(this->kMemType, 2, 1);
-  real_t centers_data[] = {0.0_r, 1.0_r};
-  centers.CopyFromHost(centers_data);
+  // Set nodes matrix (n_dims × n_nodes = 1 × 2)
+  DMatrix<real_t> nodes(this->kMemType, 1, 2);
+  real_t nodes_data[] = {0.0_r, 1.0_r};
+  nodes.CopyFromHost(nodes_data);
 
-  RadialBasis<real_t> basis(1, 2, centers, 1.0_r,
-                            RadialBasis<real_t>::KernelType::kThinPlateSpline);
+  RadialBasis<real_t> basis(nodes, 1.0_r,
+                            RadialBasis<real_t>::Kernel::kThinPlateSpline);
 
   // Evaluate at x = 2
   DMatrix<real_t> X(this->kMemType, 1, 1);
@@ -506,15 +626,146 @@ TYPED_TEST(RadialBasisTest, ThinPlateSplineEvaluation) {
 }
 
 TYPED_TEST(RadialBasisTest, GetEpsilon) {
-  // Create dummy centers
-  DMatrix<real_t> centers(this->kMemType, 3, 2);
-  real_t centers_data[6] = {0};
-  centers.CopyFromHost(centers_data);
+  // Create nodes matrix (n_dims × n_nodes = 2 × 3)
+  DMatrix<real_t> nodes(this->kMemType, 2, 3);
+  real_t nodes_data[6] = {0};
+  nodes.CopyFromHost(nodes_data);
 
-  RadialBasis<real_t> basis(2, 3, centers, 2.5_r,
-                            RadialBasis<real_t>::KernelType::kGaussian);
+  RadialBasis<real_t> basis(nodes, 2.5_r,
+                            RadialBasis<real_t>::Kernel::kGaussian);
 
   EXPECT_EQ(basis.Epsilon(), 2.5_r);
+}
+
+// ============================================================================
+// Cardinal Kernel Basis Tests
+// ============================================================================
+
+template <typename MemType>
+using CardinalBasisTest = BaseTest<MemType>;
+
+TYPED_TEST_SUITE(CardinalBasisTest, AllMemoryTypes);
+
+TYPED_TEST(CardinalBasisTest, ConstructorAndDimensions) {
+  // Create 3 nodes in 2D: (0,0), (1,0), (0,1)
+  // Column-major layout: each column is one node
+  DMatrix<real_t> nodes(this->kMemType, 2, 3);
+  nodes << 0.0_r, 0.0_r,  // node 0: (0,0)
+           1.0_r, 0.0_r,  // node 1: (1,0)
+           0.0_r, 1.0_r;  // node 2: (0,1)
+
+  CardinalBasis<real_t> basis(nodes);
+
+  EXPECT_EQ(basis.GetNDims(), 2);
+  EXPECT_EQ(basis.GetNCodims(), 3);
+}
+
+TYPED_TEST(CardinalBasisTest, CardinalProperty) {
+  // Create 3 nodes in 1D: x = 0, 1, 2
+  DMatrix<real_t> nodes(this->kMemType, 1, 3);
+  nodes << 0.0_r, 1.0_r, 2.0_r;
+
+  CardinalBasis<real_t> basis(nodes);
+
+  // Evaluate at the nodes - should get identity matrix
+  DMatrix<real_t> X(this->kMemType, 1, 3);
+  X << 0.0_r, 1.0_r, 2.0_r;
+
+  DMatrix<real_t> Y(this->kMemType, 3, 3);
+  basis.Eval(X, Y);
+
+  const real_t* Y_result = Y.HostRead();
+
+  // Column-major layout: each column is evaluation at one point
+  // At x=0: basis_0=1, basis_1=0, basis_2=0
+  EXPECT_NEAR(Y_result[0], 1.0_r, 1e-10);  // basis_0(x=0)
+  EXPECT_NEAR(Y_result[1], 0.0_r, 1e-10);  // basis_1(x=0)
+  EXPECT_NEAR(Y_result[2], 0.0_r, 1e-10);  // basis_2(x=0)
+
+  // At x=1: basis_0=0, basis_1=1, basis_2=0
+  EXPECT_NEAR(Y_result[3], 0.0_r, 1e-10);  // basis_0(x=1)
+  EXPECT_NEAR(Y_result[4], 1.0_r, 1e-10);  // basis_1(x=1)
+  EXPECT_NEAR(Y_result[5], 0.0_r, 1e-10);  // basis_2(x=1)
+
+  // At x=2: basis_0=0, basis_1=0, basis_2=1
+  EXPECT_NEAR(Y_result[6], 0.0_r, 1e-10);  // basis_0(x=2)
+  EXPECT_NEAR(Y_result[7], 0.0_r, 1e-10);  // basis_1(x=2)
+  EXPECT_NEAR(Y_result[8], 1.0_r, 1e-10);  // basis_2(x=2)
+}
+
+TYPED_TEST(CardinalBasisTest, PartitionOfUnity) {
+  // Create 4 nodes in 1D: x = -1, 0, 1, 2
+  DMatrix<real_t> nodes(this->kMemType, 1, 4);
+  nodes << -1.0_r, 0.0_r, 1.0_r, 2.0_r;
+
+  CardinalBasis<real_t> basis(nodes);
+
+  // Evaluate at a non-node point x = 0.5
+  DMatrix<real_t> X(this->kMemType, 1, 1);
+  X << 0.5_r;
+
+  DMatrix<real_t> Y(this->kMemType, 4, 1);
+  basis.Eval(X, Y);
+
+  const real_t* Y_result = Y.HostRead();
+
+  // All basis functions should be non-negative
+  for (int i = 0; i < 4; ++i) {
+    EXPECT_GE(Y_result[i], 0.0_r);
+  }
+
+  // Sum should equal 1 (partition of unity)
+  real_t sum = 0.0_r;
+  for (int i = 0; i < 4; ++i) {
+    sum += Y_result[i];
+  }
+  EXPECT_NEAR(sum, 1.0_r, 1e-10);
+}
+
+TYPED_TEST(CardinalBasisTest, TwoDimensionalNodes) {
+  // Create 4 nodes forming a unit square: (0,0), (1,0), (0,1), (1,1)
+  // Column-major layout: each column is one node
+  DMatrix<real_t> nodes(this->kMemType, 2, 4);
+  nodes << 0.0_r, 0.0_r,  // node 0: (0,0)
+           1.0_r, 0.0_r,  // node 1: (1,0)
+           0.0_r, 1.0_r,  // node 2: (0,1)
+           1.0_r, 1.0_r;  // node 3: (1,1)
+
+  CardinalBasis<real_t> basis(nodes);
+
+  // Evaluate at the first node (0, 0)
+  DMatrix<real_t> X(this->kMemType, 2, 1);
+  X << 0.0_r, 0.0_r;
+
+  DMatrix<real_t> Y(this->kMemType, 4, 1);
+  basis.Eval(X, Y);
+
+  const real_t* Y_result = Y.HostRead();
+
+  // At node 0: basis_0=1, all others=0
+  EXPECT_NEAR(Y_result[0], 1.0_r, 1e-10);
+  EXPECT_NEAR(Y_result[1], 0.0_r, 1e-10);
+  EXPECT_NEAR(Y_result[2], 0.0_r, 1e-10);
+  EXPECT_NEAR(Y_result[3], 0.0_r, 1e-10);
+}
+
+TYPED_TEST(CardinalBasisTest, GetWeights) {
+  // Create 3 equally spaced nodes in 1D: x = 0, 1, 2
+  DMatrix<real_t> nodes(this->kMemType, 1, 3);
+  nodes << 0.0_r, 1.0_r, 2.0_r;
+
+  CardinalBasis<real_t> basis(nodes);
+
+  const DVector<real_t>& weights = basis.GetWeights();
+  const real_t* w = weights.HostRead();
+
+  // For equally spaced nodes, outer weights should have larger magnitude
+  // w_0 = 1 / (|0-1| * |0-2|) = 1 / 2
+  // w_1 = 1 / (|1-0| * |1-2|) = 1 / 1 = 1
+  // w_2 = 1 / (|2-0| * |2-1|) = 1 / 2
+  EXPECT_NEAR(w[0], 0.5_r, 1e-10);
+  EXPECT_NEAR(w[1], 1.0_r, 1e-10);
+  EXPECT_NEAR(w[2], 0.5_r, 1e-10);
 }
 
 }  // namespace mdecpp
