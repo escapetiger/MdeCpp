@@ -8,8 +8,7 @@
 // ============================================================================
 
 #include <gtest/gtest.h>
-
-#include "random/generator.h"
+#include "common.h"
 
 namespace mdecpp {
 
@@ -137,11 +136,11 @@ TEST(Xoroshiro128PlusTest, MinMax) {
 // UniformGenerator Tests
 // ============================================================================
 
-TEST(UniformGeneratorTest, DoubleRange) {
-  UniformGenerator<double> gen(0.0, 1.0);
+TEST(UniformGeneratorTest, RealRange) {
+  UniformGenerator<real_t> gen(0.0, 1.0);
 
   for (int i = 0; i < 100; ++i) {
-    double val = gen.Next();
+    real_t val = gen.Next();
     EXPECT_GE(val, 0.0);
     EXPECT_LT(val, 1.0);
   }
@@ -158,9 +157,9 @@ TEST(UniformGeneratorTest, IntegerRange) {
 }
 
 TEST(UniformGeneratorTest, Reset) {
-  UniformGenerator<double, TimeSeed> gen(0.0, 1.0);
+  UniformGenerator<real_t, TimeSeed> gen(0.0, 1.0);
   gen.Reset();  // Should not crash
-  double val = gen.Next();
+  real_t val = gen.Next();
   EXPECT_GE(val, 0.0);
   EXPECT_LT(val, 1.0);
 }
@@ -170,16 +169,16 @@ TEST(UniformGeneratorTest, Reset) {
 // ============================================================================
 
 TEST(NormalGeneratorTest, MeanStdDev) {
-  NormalGenerator<double> gen(0.0, 1.0);
+  NormalGenerator<real_t> gen(0.0, 1.0);
 
-  double sum = 0.0;
+  real_t sum = 0.0;
   const int n = 10000;
 
   for (int i = 0; i < n; ++i) {
     sum += gen.Next();
   }
 
-  double mean = sum / n;
+  real_t mean = sum / n;
   // Mean should be close to 0 (within 3 sigma / sqrt(n))
   EXPECT_NEAR(mean, 0.0, 0.03);
 }

@@ -545,21 +545,21 @@ class Composition : public Operator<Composition<Lhs, Rhs>> {
 
 /// @brief Element-wise product of two operators
 template <typename Lhs, typename Rhs>
-class Product : public Operator<Product<Lhs, Rhs>> {
+class Multiply : public Operator<Multiply<Lhs, Rhs>> {
  public:
-  using Self = Product<Lhs, Rhs>;
+  using Self = Multiply<Lhs, Rhs>;
   using Base = Operator<Self>;
   friend class Operator<Self>;
 
  public:
-  Product(const Operator<Lhs>* lhs, const Operator<Rhs>* rhs)
+  Multiply(const Operator<Lhs>* lhs, const Operator<Rhs>* rhs)
       : Base(lhs->GetNDims(), lhs->GetNCodims()), lhs_(lhs), rhs_(rhs) {
     MDECPP_VERIFY(lhs->GetNDims() == rhs->GetNDims() &&
                       lhs->GetNCodims() == rhs->GetNCodims(),
-                  "Product dimension mismatch");
+                  "Multiply dimension mismatch");
   }
 
-  virtual ~Product() = default;
+  virtual ~Multiply() = default;
 
   /// @brief Check if product has analytical derivative
   bool HasDerivative() const override {
@@ -635,21 +635,21 @@ class Product : public Operator<Product<Lhs, Rhs>> {
 
 /// @brief Element-wise sum of two operators
 template <typename Lhs, typename Rhs>
-class Sum : public Operator<Sum<Lhs, Rhs>> {
+class Add : public Operator<Add<Lhs, Rhs>> {
  public:
-  using Self = Sum<Lhs, Rhs>;
+  using Self = Add<Lhs, Rhs>;
   using Base = Operator<Self>;
   friend class Operator<Self>;
 
  public:
-  Sum(const Operator<Lhs>* lhs, const Operator<Rhs>* rhs)
+  Add(const Operator<Lhs>* lhs, const Operator<Rhs>* rhs)
       : Base(lhs->GetNDims(), lhs->GetNCodims()), lhs_(lhs), rhs_(rhs) {
     MDECPP_VERIFY(lhs->GetNDims() == rhs->GetNDims() &&
                       lhs->GetNCodims() == rhs->GetNCodims(),
-                  "Sum dimension mismatch");
+                  "Add dimension mismatch");
   }
 
-  virtual ~Sum() = default;
+  virtual ~Add() = default;
 
   /// @brief Check if sum has analytical derivative
   bool HasDerivative() const override {

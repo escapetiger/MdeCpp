@@ -26,7 +26,7 @@
 /// mdecpp::Timer timer;
 /// timer.Start();
 /// // ... code to measure ...
-/// double elapsed = timer.Stop();
+/// real_t elapsed = timer.Stop();
 /// mdecpp::mout << "Elapsed: " << elapsed << " seconds\n";
 /// @endcode
 ///
@@ -88,7 +88,7 @@ enum TimeUnit { kSecond = 0, kMilliSecond = 1 };
 /// @endcode
 class Timer {
  private:
-  using Duration = std::chrono::duration<double>;
+  using Duration = std::chrono::duration<real_t>;
   using Clock = std::chrono::steady_clock;
   using TimePoint = std::chrono::steady_clock::time_point;
   static constexpr int kNTimeDeltas = 128;
@@ -124,9 +124,9 @@ class Timer {
   /// @code
   /// timer.Start();
   /// do_work();
-  /// double t = timer.Stop();  // t = elapsed time in seconds
+  /// real_t t = timer.Stop();  // t = elapsed time in seconds
   /// @endcode
-  double Stop();
+  real_t Stop();
 
   /// @brief Compute average of all recorded time deltas
   ///
@@ -140,9 +140,9 @@ class Timer {
   /// for (int i = 0; i < 100; ++i) {
   ///   timer.Start(); work(); timer.Stop();
   /// }
-  /// double avg = timer.AverageTime();  // Mean of 100 measurements
+  /// real_t avg = timer.AverageTime();  // Mean of 100 measurements
   /// @endcode
-  double AverageTime() { return TotalTime() / static_cast<double>(offset_); }
+  real_t AverageTime() { return TotalTime() / real_t(offset_); }
 
   /// @brief Compute total of all recorded time deltas
   ///
@@ -153,10 +153,10 @@ class Timer {
   ///
   /// @par Example:
   /// @code
-  /// double total_sec = timer.TotalTime(mdecpp::kSecond);
-  /// double total_ms = timer.TotalTime(mdecpp::kMilliSecond);
+  /// real_t total_sec = timer.TotalTime(mdecpp::kSecond);
+  /// real_t total_ms = timer.TotalTime(mdecpp::kMilliSecond);
   /// @endcode
-  double TotalTime(int unit = kSecond);
+  real_t TotalTime(int unit = kSecond);
 
   /// @brief Get the most recent time delta
   ///
@@ -167,24 +167,25 @@ class Timer {
   /// @par Example:
   /// @code
   /// timer.Start(); work(); timer.Stop();
-  /// double last = timer.LastTime();  // Time of most recent measurement
+  /// real_t last = timer.LastTime();  // Time of most recent measurement
   /// @endcode
-  double LastTime() { return time_deltas_[offset_ - 1]; }
+  real_t LastTime() { return time_deltas_[offset_ - 1]; }
 
   /// @brief Copy all time deltas to an external array
   ///
   /// Copies the internal time delta buffer to the provided array.
   /// The caller must ensure the array has sufficient capacity.
   ///
-  /// @param result Pointer to array receiving time deltas (must have size ≥ offset)
+  /// @param result Pointer to array receiving time deltas (must have size ≥
+  /// offset)
   ///
   /// @par Example:
   /// @code
-  /// double deltas[128];
+  /// real_t deltas[128];
   /// timer.AccumulateTime(deltas);
   /// // deltas[0..offset-1] now contains all recorded times
   /// @endcode
-  void AccumulateTime(double *result);
+  void AccumulateTime(real_t* result);
 
   /// @brief Compress all time deltas into a single sum
   ///
@@ -213,12 +214,12 @@ class Timer {
   /// timer.Print(std::cout, "Computation time", mdecpp::kMilliSecond);
   /// // Output: "Computation time: 123.45 ms"
   /// @endcode
-  void Print(std::ostream &os, std::string msg, int unit = kSecond);
+  void Print(std::ostream& os, std::string msg, int unit = kSecond);
 
  private:
   TimePoint start_time_;
   TimePoint stop_time_;
-  double time_deltas_[kNTimeDeltas];
+  real_t time_deltas_[kNTimeDeltas];
   int offset_;
 };
 

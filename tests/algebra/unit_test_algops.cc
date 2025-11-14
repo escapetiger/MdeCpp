@@ -6,9 +6,8 @@
 // Author: Yi Cai
 // ============================================================================
 
+#include <gtest/gtest.h>
 #include <cmath>
-#include "gtest/gtest.h"
-#include "algebra/algops.h"
 #include "common.h"
 
 namespace mdecpp {
@@ -18,7 +17,7 @@ namespace mdecpp {
 // ============================================================================
 
 template <typename MemType>
-using AlgOpsTest = BackendTest<MemType>;
+using AlgOpsTest = BaseTest<MemType>;
 
 TYPED_TEST_SUITE(AlgOpsTest, AllMemoryTypes);
 
@@ -27,11 +26,11 @@ TYPED_TEST_SUITE(AlgOpsTest, AllMemoryTypes);
 // ============================================================================
 
 TYPED_TEST(AlgOpsTest, Abs) {
-  auto x = this->template CreateVector<double>(5);
-  double x_data[5] = {-1.0, 2.0, -3.0, 4.0, -5.0};
-  this->InitVector(x, x_data);
+  DVector<double> x(this->kMemType, 5);
+  x << -1.0, 2.0, -3.0, 4.0, -5.0;
 
-  auto y = Abs(x);
+  DVector<double> y(this->kMemType, 5);
+  Abs(x, y);
 
   const double* y_ptr = y.Read(false);
   EXPECT_DOUBLE_EQ(y_ptr[0], 1.0);
@@ -42,11 +41,11 @@ TYPED_TEST(AlgOpsTest, Abs) {
 }
 
 TYPED_TEST(AlgOpsTest, Sqrt) {
-  auto x = this->template CreateVector<double>(4);
-  double x_data[4] = {1.0, 4.0, 9.0, 16.0};
-  this->InitVector(x, x_data);
+  DVector<double> x(this->kMemType, 4);
+  x << 1.0, 4.0, 9.0, 16.0;
 
-  auto y = Sqrt(x);
+  DVector<double> y(this->kMemType, 4);
+  Sqrt(x, y);
 
   const double* y_ptr = y.Read(false);
   EXPECT_DOUBLE_EQ(y_ptr[0], 1.0);
@@ -56,11 +55,11 @@ TYPED_TEST(AlgOpsTest, Sqrt) {
 }
 
 TYPED_TEST(AlgOpsTest, Exp) {
-  auto x = this->template CreateVector<double>(3);
-  double x_data[3] = {0.0, 1.0, 2.0};
-  this->InitVector(x, x_data);
+  DVector<double> x(this->kMemType, 3);
+  x << 0.0, 1.0, 2.0;
 
-  auto y = Exp(x);
+  DVector<double> y(this->kMemType, 3);
+  Exp(x, y);
 
   const double* y_ptr = y.Read(false);
   EXPECT_NEAR(y_ptr[0], 1.0, 1e-10);
@@ -69,11 +68,11 @@ TYPED_TEST(AlgOpsTest, Exp) {
 }
 
 TYPED_TEST(AlgOpsTest, Log) {
-  auto x = this->template CreateVector<double>(3);
-  double x_data[3] = {1.0, std::exp(1.0), std::exp(2.0)};
-  this->InitVector(x, x_data);
+  DVector<double> x(this->kMemType, 3);
+  x << 1.0, std::exp(1.0), std::exp(2.0);
 
-  auto y = Log(x);
+  DVector<double> y(this->kMemType, 3);
+  Log(x, y);
 
   const double* y_ptr = y.Read(false);
   EXPECT_NEAR(y_ptr[0], 0.0, 1e-10);
@@ -82,11 +81,11 @@ TYPED_TEST(AlgOpsTest, Log) {
 }
 
 TYPED_TEST(AlgOpsTest, Log10) {
-  auto x = this->template CreateVector<double>(4);
-  double x_data[4] = {1.0, 10.0, 100.0, 1000.0};
-  this->InitVector(x, x_data);
+  DVector<double> x(this->kMemType, 4);
+  x << 1.0, 10.0, 100.0, 1000.0;
 
-  auto y = Log10(x);
+  DVector<double> y(this->kMemType, 4);
+  Log10(x, y);
 
   const double* y_ptr = y.Read(false);
   EXPECT_NEAR(y_ptr[0], 0.0, 1e-10);
@@ -96,13 +95,16 @@ TYPED_TEST(AlgOpsTest, Log10) {
 }
 
 TYPED_TEST(AlgOpsTest, TrigonometricFunctions) {
-  auto x = this->template CreateVector<double>(3);
-  double x_data[3] = {0.0, M_PI / 6.0, M_PI / 4.0};
-  this->InitVector(x, x_data);
+  DVector<double> x(this->kMemType, 3);
+  x << 0.0, M_PI / 6.0, M_PI / 4.0;
 
-  auto y_sin = Sin(x);
-  auto y_cos = Cos(x);
-  auto y_tan = Tan(x);
+  DVector<double> y_sin(this->kMemType, 3);
+  DVector<double> y_cos(this->kMemType, 3);
+  DVector<double> y_tan(this->kMemType, 3);
+
+  Sin(x, y_sin);
+  Cos(x, y_cos);
+  Tan(x, y_tan);
 
   const double* sin_ptr = y_sin.Read(false);
   const double* cos_ptr = y_cos.Read(false);
@@ -122,12 +124,14 @@ TYPED_TEST(AlgOpsTest, TrigonometricFunctions) {
 }
 
 TYPED_TEST(AlgOpsTest, InverseTrigonometricFunctions) {
-  auto x = this->template CreateVector<double>(3);
-  double x_data[3] = {0.0, 0.5, 1.0};
-  this->InitVector(x, x_data);
+  DVector<double> x(this->kMemType, 3);
+  x << 0.0, 0.5, 1.0;
 
-  auto y_asin = Asin(x);
-  auto y_acos = Acos(x);
+  DVector<double> y_asin(this->kMemType, 3);
+  DVector<double> y_acos(this->kMemType, 3);
+
+  Asin(x, y_asin);
+  Acos(x, y_acos);
 
   const double* asin_ptr = y_asin.Read(false);
   const double* acos_ptr = y_acos.Read(false);
@@ -142,11 +146,11 @@ TYPED_TEST(AlgOpsTest, InverseTrigonometricFunctions) {
 }
 
 TYPED_TEST(AlgOpsTest, Atan) {
-  auto x = this->template CreateVector<double>(3);
-  double x_data[3] = {0.0, 1.0, std::sqrt(3.0)};
-  this->InitVector(x, x_data);
+  DVector<double> x(this->kMemType, 3);
+  x << 0.0, 1.0, std::sqrt(3.0);
 
-  auto y = Atan(x);
+  DVector<double> y(this->kMemType, 3);
+  Atan(x, y);
 
   const double* y_ptr = y.Read(false);
   EXPECT_NEAR(y_ptr[0], 0.0, 1e-10);
@@ -155,13 +159,16 @@ TYPED_TEST(AlgOpsTest, Atan) {
 }
 
 TYPED_TEST(AlgOpsTest, HyperbolicFunctions) {
-  auto x = this->template CreateVector<double>(3);
-  double x_data[3] = {0.0, 1.0, 2.0};
-  this->InitVector(x, x_data);
+  DVector<double> x(this->kMemType, 3);
+  x << 0.0, 1.0, 2.0;
 
-  auto y_sinh = Sinh(x);
-  auto y_cosh = Cosh(x);
-  auto y_tanh = Tanh(x);
+  DVector<double> y_sinh(this->kMemType, 3);
+  DVector<double> y_cosh(this->kMemType, 3);
+  DVector<double> y_tanh(this->kMemType, 3);
+
+  Sinh(x, y_sinh);
+  Cosh(x, y_cosh);
+  Tanh(x, y_tanh);
 
   const double* sinh_ptr = y_sinh.Read(false);
   const double* cosh_ptr = y_cosh.Read(false);
@@ -181,11 +188,11 @@ TYPED_TEST(AlgOpsTest, HyperbolicFunctions) {
 }
 
 TYPED_TEST(AlgOpsTest, Floor) {
-  auto x = this->template CreateVector<double>(5);
-  double x_data[5] = {1.5, 2.8, -1.3, -2.7, 3.0};
-  this->InitVector(x, x_data);
+  DVector<double> x(this->kMemType, 5);
+  x << 1.5, 2.8, -1.3, -2.7, 3.0;
 
-  auto y = Floor(x);
+  DVector<double> y(this->kMemType, 5);
+  Floor(x, y);
 
   const double* y_ptr = y.Read(false);
   EXPECT_DOUBLE_EQ(y_ptr[0], 1.0);
@@ -196,11 +203,11 @@ TYPED_TEST(AlgOpsTest, Floor) {
 }
 
 TYPED_TEST(AlgOpsTest, Ceil) {
-  auto x = this->template CreateVector<double>(5);
-  double x_data[5] = {1.5, 2.8, -1.3, -2.7, 3.0};
-  this->InitVector(x, x_data);
+  DVector<double> x(this->kMemType, 5);
+  x << 1.5, 2.8, -1.3, -2.7, 3.0;
 
-  auto y = Ceil(x);
+  DVector<double> y(this->kMemType, 5);
+  Ceil(x, y);
 
   const double* y_ptr = y.Read(false);
   EXPECT_DOUBLE_EQ(y_ptr[0], 2.0);
@@ -211,11 +218,11 @@ TYPED_TEST(AlgOpsTest, Ceil) {
 }
 
 TYPED_TEST(AlgOpsTest, Square) {
-  auto x = this->template CreateVector<double>(5);
-  double x_data[5] = {1.0, 2.0, 3.0, -4.0, 5.0};
-  this->InitVector(x, x_data);
+  DVector<double> x(this->kMemType, 5);
+  x << 1.0, 2.0, 3.0, -4.0, 5.0;
 
-  auto y = Square(x);
+  DVector<double> y(this->kMemType, 5);
+  Square(x, y);
 
   const double* y_ptr = y.Read(false);
   EXPECT_DOUBLE_EQ(y_ptr[0], 1.0);
@@ -230,11 +237,10 @@ TYPED_TEST(AlgOpsTest, Square) {
 // ============================================================================
 
 TYPED_TEST(AlgOpsTest, UnaryMinus) {
-  auto x = this->template CreateVector<double>(5);
-  double x_data[5] = {1.0, -2.0, 3.0, -4.0, 5.0};
-  this->InitVector(x, x_data);
+  DVector<double> x(this->kMemType, 5);
+  x << 1.0, -2.0, 3.0, -4.0, 5.0;
 
-  auto y = -x;
+  DVector<double> y = -x;
 
   const double* y_ptr = y.Read(false);
   EXPECT_DOUBLE_EQ(y_ptr[0], -1.0);
@@ -249,14 +255,12 @@ TYPED_TEST(AlgOpsTest, UnaryMinus) {
 // ============================================================================
 
 TYPED_TEST(AlgOpsTest, Addition_TensorTensor) {
-  auto a = this->template CreateVector<double>(4);
-  auto b = this->template CreateVector<double>(4);
-  double a_data[4] = {1.0, 2.0, 3.0, 4.0};
-  double b_data[4] = {5.0, 6.0, 7.0, 8.0};
-  this->InitVector(a, a_data);
-  this->InitVector(b, b_data);
+  DVector<double> a(this->kMemType, 4);
+  DVector<double> b(this->kMemType, 4);
+  a << 1.0, 2.0, 3.0, 4.0;
+  b << 5.0, 6.0, 7.0, 8.0;
 
-  auto c = a + b;
+  DVector<double> c = a + b;
 
   const double* c_ptr = c.Read(false);
   EXPECT_DOUBLE_EQ(c_ptr[0], 6.0);
@@ -266,11 +270,10 @@ TYPED_TEST(AlgOpsTest, Addition_TensorTensor) {
 }
 
 TYPED_TEST(AlgOpsTest, Addition_TensorScalar) {
-  auto a = this->template CreateVector<double>(4);
-  double a_data[4] = {1.0, 2.0, 3.0, 4.0};
-  this->InitVector(a, a_data);
+  DVector<double> a(this->kMemType, 4);
+  a << 1.0, 2.0, 3.0, 4.0;
 
-  auto c = a + 10.0;
+  DVector<double> c = a + 10.0;
 
   const double* c_ptr = c.Read(false);
   EXPECT_DOUBLE_EQ(c_ptr[0], 11.0);
@@ -280,11 +283,10 @@ TYPED_TEST(AlgOpsTest, Addition_TensorScalar) {
 }
 
 TYPED_TEST(AlgOpsTest, Addition_ScalarTensor) {
-  auto a = this->template CreateVector<double>(4);
-  double a_data[4] = {1.0, 2.0, 3.0, 4.0};
-  this->InitVector(a, a_data);
+  DVector<double> a(this->kMemType, 4);
+  a << 1.0, 2.0, 3.0, 4.0;
 
-  auto c = 10.0 + a;
+  DVector<double> c = 10.0 + a;
 
   const double* c_ptr = c.Read(false);
   EXPECT_DOUBLE_EQ(c_ptr[0], 11.0);
@@ -294,14 +296,12 @@ TYPED_TEST(AlgOpsTest, Addition_ScalarTensor) {
 }
 
 TYPED_TEST(AlgOpsTest, Subtraction_TensorTensor) {
-  auto a = this->template CreateVector<double>(4);
-  auto b = this->template CreateVector<double>(4);
-  double a_data[4] = {10.0, 20.0, 30.0, 40.0};
-  double b_data[4] = {5.0, 6.0, 7.0, 8.0};
-  this->InitVector(a, a_data);
-  this->InitVector(b, b_data);
+  DVector<double> a(this->kMemType, 4);
+  DVector<double> b(this->kMemType, 4);
+  a << 10.0, 20.0, 30.0, 40.0;
+  b << 5.0, 6.0, 7.0, 8.0;
 
-  auto c = a - b;
+  DVector<double> c = a - b;
 
   const double* c_ptr = c.Read(false);
   EXPECT_DOUBLE_EQ(c_ptr[0], 5.0);
@@ -311,11 +311,10 @@ TYPED_TEST(AlgOpsTest, Subtraction_TensorTensor) {
 }
 
 TYPED_TEST(AlgOpsTest, Subtraction_TensorScalar) {
-  auto a = this->template CreateVector<double>(4);
-  double a_data[4] = {10.0, 20.0, 30.0, 40.0};
-  this->InitVector(a, a_data);
+  DVector<double> a(this->kMemType, 4);
+  a << 10.0, 20.0, 30.0, 40.0;
 
-  auto c = a - 5.0;
+  DVector<double> c = a - 5.0;
 
   const double* c_ptr = c.Read(false);
   EXPECT_DOUBLE_EQ(c_ptr[0], 5.0);
@@ -325,11 +324,10 @@ TYPED_TEST(AlgOpsTest, Subtraction_TensorScalar) {
 }
 
 TYPED_TEST(AlgOpsTest, Subtraction_ScalarTensor) {
-  auto a = this->template CreateVector<double>(4);
-  double a_data[4] = {1.0, 2.0, 3.0, 4.0};
-  this->InitVector(a, a_data);
+  DVector<double> a(this->kMemType, 4);
+  a << 1.0, 2.0, 3.0, 4.0;
 
-  auto c = 10.0 - a;
+  DVector<double> c = 10.0 - a;
 
   const double* c_ptr = c.Read(false);
   EXPECT_DOUBLE_EQ(c_ptr[0], 9.0);
@@ -339,14 +337,12 @@ TYPED_TEST(AlgOpsTest, Subtraction_ScalarTensor) {
 }
 
 TYPED_TEST(AlgOpsTest, Multiplication_TensorTensor) {
-  auto a = this->template CreateVector<double>(4);
-  auto b = this->template CreateVector<double>(4);
-  double a_data[4] = {2.0, 3.0, 4.0, 5.0};
-  double b_data[4] = {3.0, 4.0, 5.0, 6.0};
-  this->InitVector(a, a_data);
-  this->InitVector(b, b_data);
+  DVector<double> a(this->kMemType, 4);
+  DVector<double> b(this->kMemType, 4);
+  a << 2.0, 3.0, 4.0, 5.0;
+  b << 3.0, 4.0, 5.0, 6.0;
 
-  auto c = a * b;
+  DVector<double> c = a * b;
 
   const double* c_ptr = c.Read(false);
   EXPECT_DOUBLE_EQ(c_ptr[0], 6.0);
@@ -356,11 +352,10 @@ TYPED_TEST(AlgOpsTest, Multiplication_TensorTensor) {
 }
 
 TYPED_TEST(AlgOpsTest, Multiplication_TensorScalar) {
-  auto a = this->template CreateVector<double>(4);
-  double a_data[4] = {2.0, 3.0, 4.0, 5.0};
-  this->InitVector(a, a_data);
+  DVector<double> a(this->kMemType, 4);
+  a << 2.0, 3.0, 4.0, 5.0;
 
-  auto c = a * 3.0;
+  DVector<double> c = a * 3.0;
 
   const double* c_ptr = c.Read(false);
   EXPECT_DOUBLE_EQ(c_ptr[0], 6.0);
@@ -370,11 +365,10 @@ TYPED_TEST(AlgOpsTest, Multiplication_TensorScalar) {
 }
 
 TYPED_TEST(AlgOpsTest, Multiplication_ScalarTensor) {
-  auto a = this->template CreateVector<double>(4);
-  double a_data[4] = {2.0, 3.0, 4.0, 5.0};
-  this->InitVector(a, a_data);
+  DVector<double> a(this->kMemType, 4);
+  a << 2.0, 3.0, 4.0, 5.0;
 
-  auto c = 3.0 * a;
+  DVector<double> c = 3.0 * a;
 
   const double* c_ptr = c.Read(false);
   EXPECT_DOUBLE_EQ(c_ptr[0], 6.0);
@@ -384,14 +378,12 @@ TYPED_TEST(AlgOpsTest, Multiplication_ScalarTensor) {
 }
 
 TYPED_TEST(AlgOpsTest, Division_TensorTensor) {
-  auto a = this->template CreateVector<double>(4);
-  auto b = this->template CreateVector<double>(4);
-  double a_data[4] = {12.0, 15.0, 20.0, 30.0};
-  double b_data[4] = {3.0, 5.0, 4.0, 6.0};
-  this->InitVector(a, a_data);
-  this->InitVector(b, b_data);
+  DVector<double> a(this->kMemType, 4);
+  DVector<double> b(this->kMemType, 4);
+  a << 12.0, 15.0, 20.0, 30.0;
+  b << 3.0, 5.0, 4.0, 6.0;
 
-  auto c = a / b;
+  DVector<double> c = a / b;
 
   const double* c_ptr = c.Read(false);
   EXPECT_DOUBLE_EQ(c_ptr[0], 4.0);
@@ -401,11 +393,10 @@ TYPED_TEST(AlgOpsTest, Division_TensorTensor) {
 }
 
 TYPED_TEST(AlgOpsTest, Division_TensorScalar) {
-  auto a = this->template CreateVector<double>(4);
-  double a_data[4] = {12.0, 15.0, 20.0, 30.0};
-  this->InitVector(a, a_data);
+  DVector<double> a(this->kMemType, 4);
+  a << 12.0, 15.0, 20.0, 30.0;
 
-  auto c = a / 5.0;
+  DVector<double> c = a / 5.0;
 
   const double* c_ptr = c.Read(false);
   EXPECT_DOUBLE_EQ(c_ptr[0], 2.4);
@@ -415,11 +406,10 @@ TYPED_TEST(AlgOpsTest, Division_TensorScalar) {
 }
 
 TYPED_TEST(AlgOpsTest, Division_ScalarTensor) {
-  auto a = this->template CreateVector<double>(4);
-  double a_data[4] = {2.0, 4.0, 5.0, 10.0};
-  this->InitVector(a, a_data);
+  DVector<double> a(this->kMemType, 4);
+  a << 2.0, 4.0, 5.0, 10.0;
 
-  auto c = 20.0 / a;
+  DVector<double> c = 20.0 / a;
 
   const double* c_ptr = c.Read(false);
   EXPECT_DOUBLE_EQ(c_ptr[0], 10.0);
@@ -433,30 +423,24 @@ TYPED_TEST(AlgOpsTest, Division_ScalarTensor) {
 // ============================================================================
 
 TYPED_TEST(AlgOpsTest, Equality) {
-  auto a = this->template CreateVector<double>(4);
-  auto b = this->template CreateVector<double>(4);
-  auto c = this->template CreateVector<double>(4);
-  double a_data[4] = {1.0, 2.0, 3.0, 4.0};
-  double b_data[4] = {1.0, 2.0, 3.0, 4.0};
-  double c_data[4] = {1.0, 2.0, 3.0, 5.0};
-  this->InitVector(a, a_data);
-  this->InitVector(b, b_data);
-  this->InitVector(c, c_data);
+  DVector<double> a(this->kMemType, 4);
+  DVector<double> b(this->kMemType, 4);
+  DVector<double> c(this->kMemType, 4);
+  a << 1.0, 2.0, 3.0, 4.0;
+  b << 1.0, 2.0, 3.0, 4.0;
+  c << 1.0, 2.0, 3.0, 5.0;
 
   EXPECT_TRUE(a == b);
   EXPECT_FALSE(a == c);
 }
 
 TYPED_TEST(AlgOpsTest, Inequality) {
-  auto a = this->template CreateVector<double>(4);
-  auto b = this->template CreateVector<double>(4);
-  auto c = this->template CreateVector<double>(4);
-  double a_data[4] = {1.0, 2.0, 3.0, 4.0};
-  double b_data[4] = {1.0, 2.0, 3.0, 4.0};
-  double c_data[4] = {1.0, 2.0, 3.0, 5.0};
-  this->InitVector(a, a_data);
-  this->InitVector(b, b_data);
-  this->InitVector(c, c_data);
+  DVector<double> a(this->kMemType, 4);
+  DVector<double> b(this->kMemType, 4);
+  DVector<double> c(this->kMemType, 4);
+  a << 1.0, 2.0, 3.0, 4.0;
+  b << 1.0, 2.0, 3.0, 4.0;
+  c << 1.0, 2.0, 3.0, 5.0;
 
   EXPECT_FALSE(a != b);
   EXPECT_TRUE(a != c);
@@ -467,14 +451,13 @@ TYPED_TEST(AlgOpsTest, Inequality) {
 // ============================================================================
 
 TYPED_TEST(AlgOpsTest, MaxBinary) {
-  auto a = this->template CreateVector<double>(5);
-  auto b = this->template CreateVector<double>(5);
-  double a_data[5] = {1.0, 5.0, 3.0, 8.0, 2.0};
-  double b_data[5] = {3.0, 2.0, 6.0, 4.0, 7.0};
-  this->InitVector(a, a_data);
-  this->InitVector(b, b_data);
+  DVector<double> a(this->kMemType, 5);
+  DVector<double> b(this->kMemType, 5);
+  a << 1.0, 5.0, 3.0, 8.0, 2.0;
+  b << 3.0, 2.0, 6.0, 4.0, 7.0;
 
-  auto c = Max(a, b);
+  DVector<double> c(this->kMemType, 5);
+  Max(a, b, c);
 
   const double* c_ptr = c.Read(false);
   EXPECT_DOUBLE_EQ(c_ptr[0], 3.0);
@@ -485,14 +468,13 @@ TYPED_TEST(AlgOpsTest, MaxBinary) {
 }
 
 TYPED_TEST(AlgOpsTest, MinBinary) {
-  auto a = this->template CreateVector<double>(5);
-  auto b = this->template CreateVector<double>(5);
-  double a_data[5] = {1.0, 5.0, 3.0, 8.0, 2.0};
-  double b_data[5] = {3.0, 2.0, 6.0, 4.0, 7.0};
-  this->InitVector(a, a_data);
-  this->InitVector(b, b_data);
+  DVector<double> a(this->kMemType, 5);
+  DVector<double> b(this->kMemType, 5);
+  a << 1.0, 5.0, 3.0, 8.0, 2.0;
+  b << 3.0, 2.0, 6.0, 4.0, 7.0;
 
-  auto c = Min(a, b);
+  DVector<double> c(this->kMemType, 5);
+  Min(a, b, c);
 
   const double* c_ptr = c.Read(false);
   EXPECT_DOUBLE_EQ(c_ptr[0], 1.0);
@@ -503,14 +485,13 @@ TYPED_TEST(AlgOpsTest, MinBinary) {
 }
 
 TYPED_TEST(AlgOpsTest, PowArrayArray) {
-  auto base = this->template CreateVector<double>(4);
-  auto exp = this->template CreateVector<double>(4);
-  double base_data[4] = {2.0, 3.0, 4.0, 5.0};
-  double exp_data[4] = {2.0, 3.0, 2.0, 1.0};
-  this->InitVector(base, base_data);
-  this->InitVector(exp, exp_data);
+  DVector<double> base(this->kMemType, 4);
+  DVector<double> exp(this->kMemType, 4);
+  base << 2.0, 3.0, 4.0, 5.0;
+  exp << 2.0, 3.0, 2.0, 1.0;
 
-  auto result = Pow(base, exp);
+  DVector<double> result(this->kMemType, 4);
+  Pow(base, exp, result);
 
   const double* result_ptr = result.Read(false);
   EXPECT_DOUBLE_EQ(result_ptr[0], 4.0);
@@ -520,11 +501,11 @@ TYPED_TEST(AlgOpsTest, PowArrayArray) {
 }
 
 TYPED_TEST(AlgOpsTest, PowArrayScalar) {
-  auto base = this->template CreateVector<double>(4);
-  double base_data[4] = {2.0, 3.0, 4.0, 5.0};
-  this->InitVector(base, base_data);
+  DVector<double> base(this->kMemType, 4);
+  base << 2.0, 3.0, 4.0, 5.0;
 
-  auto result = Pow(base, 3.0);
+  DVector<double> result(this->kMemType, 4);
+  Pow(base, 3.0, result);
 
   const double* result_ptr = result.Read(false);
   EXPECT_DOUBLE_EQ(result_ptr[0], 8.0);
@@ -538,45 +519,40 @@ TYPED_TEST(AlgOpsTest, PowArrayScalar) {
 // ============================================================================
 
 TYPED_TEST(AlgOpsTest, Sum) {
-  auto x = this->template CreateVector<double>(5);
-  double x_data[5] = {1.0, 2.0, 3.0, 4.0, 5.0};
-  this->InitVector(x, x_data);
+  DVector<double> x(this->kMemType, 5);
+  x << 1.0, 2.0, 3.0, 4.0, 5.0;
 
   double sum = Sum(x);
   EXPECT_DOUBLE_EQ(sum, 15.0);
 }
 
 TYPED_TEST(AlgOpsTest, Product) {
-  auto x = this->template CreateVector<double>(5);
-  double x_data[5] = {1.0, 2.0, 3.0, 4.0, 5.0};
-  this->InitVector(x, x_data);
+  DVector<double> x(this->kMemType, 5);
+  x << 1.0, 2.0, 3.0, 4.0, 5.0;
 
   double prod = Product(x);
   EXPECT_DOUBLE_EQ(prod, 120.0);
 }
 
 TYPED_TEST(AlgOpsTest, Mean) {
-  auto x = this->template CreateVector<double>(5);
-  double x_data[5] = {1.0, 2.0, 3.0, 4.0, 5.0};
-  this->InitVector(x, x_data);
+  DVector<double> x(this->kMemType, 5);
+  x << 1.0, 2.0, 3.0, 4.0, 5.0;
 
   double mean = Mean(x);
   EXPECT_DOUBLE_EQ(mean, 3.0);
 }
 
 TYPED_TEST(AlgOpsTest, MaxReduction) {
-  auto x = this->template CreateVector<double>(5);
-  double x_data[5] = {3.0, 7.0, 2.0, 9.0, 4.0};
-  this->InitVector(x, x_data);
+  DVector<double> x(this->kMemType, 5);
+  x << 3.0, 7.0, 2.0, 9.0, 4.0;
 
   double max_val = Max(x);
   EXPECT_DOUBLE_EQ(max_val, 9.0);
 }
 
 TYPED_TEST(AlgOpsTest, MinReduction) {
-  auto x = this->template CreateVector<double>(5);
-  double x_data[5] = {3.0, 7.0, 2.0, 9.0, 4.0};
-  this->InitVector(x, x_data);
+  DVector<double> x(this->kMemType, 5);
+  x << 3.0, 7.0, 2.0, 9.0, 4.0;
 
   double min_val = Min(x);
   EXPECT_DOUBLE_EQ(min_val, 2.0);
@@ -587,18 +563,16 @@ TYPED_TEST(AlgOpsTest, MinReduction) {
 // ============================================================================
 
 TYPED_TEST(AlgOpsTest, NormL1) {
-  auto x = this->template CreateVector<double>(5);
-  double x_data[5] = {1.0, -2.0, 3.0, -4.0, 5.0};
-  this->InitVector(x, x_data);
+  DVector<double> x(this->kMemType, 5);
+  x << 1.0, -2.0, 3.0, -4.0, 5.0;
 
   double l1 = Norm(x, 1);
   EXPECT_DOUBLE_EQ(l1, 15.0);
 }
 
 TYPED_TEST(AlgOpsTest, NormL2) {
-  auto x = this->template CreateVector<double>(3);
-  double x_data[3] = {3.0, 4.0, 0.0};
-  this->InitVector(x, x_data);
+  DVector<double> x(this->kMemType, 3);
+  x << 3.0, 4.0, 0.0;
 
   double l2 = Norm(x, 2);
   EXPECT_DOUBLE_EQ(l2, 5.0);
@@ -608,29 +582,27 @@ TYPED_TEST(AlgOpsTest, NormL2) {
 }
 
 TYPED_TEST(AlgOpsTest, NormLinf) {
-  auto x = this->template CreateVector<double>(5);
-  double x_data[5] = {1.0, -7.0, 3.0, -4.0, 5.0};
-  this->InitVector(x, x_data);
+  DVector<double> x(this->kMemType, 5);
+  x << 1.0, -7.0, 3.0, -4.0, 5.0;
 
   double linf = Norm(x, -1);
   EXPECT_DOUBLE_EQ(linf, 7.0);
 }
 
 TYPED_TEST(AlgOpsTest, NormLp) {
-  auto x = this->template CreateVector<double>(3);
-  double x_data[3] = {1.0, 2.0, 2.0};
-  this->InitVector(x, x_data);
+  DVector<double> x(this->kMemType, 3);
+  x << 1.0, 2.0, 2.0;
 
   double l3 = Norm(x, 3);
   EXPECT_NEAR(l3, std::pow(1.0 + 8.0 + 8.0, 1.0 / 3.0), 1e-10);
 }
 
 TYPED_TEST(AlgOpsTest, Normalize) {
-  auto x = this->template CreateVector<double>(3);
-  double x_data[3] = {3.0, 4.0, 0.0};
-  this->InitVector(x, x_data);
+  DVector<double> x(this->kMemType, 3);
+  x << 3.0, 4.0, 0.0;
 
-  auto y = Normalize(x, 2);
+  DVector<double> y(this->kMemType, 3);
+  Normalize(x, y, 2);
 
   const double* y_ptr = y.Read(false);
   EXPECT_NEAR(y_ptr[0], 0.6, 1e-10);
@@ -646,12 +618,10 @@ TYPED_TEST(AlgOpsTest, Normalize) {
 // ============================================================================
 
 TYPED_TEST(AlgOpsTest, Dot) {
-  auto a = this->template CreateVector<double>(5);
-  auto b = this->template CreateVector<double>(5);
-  double a_data[5] = {1.0, 2.0, 3.0, 4.0, 5.0};
-  double b_data[5] = {2.0, 3.0, 4.0, 5.0, 6.0};
-  this->InitVector(a, a_data);
-  this->InitVector(b, b_data);
+  DVector<double> a(this->kMemType, 5);
+  DVector<double> b(this->kMemType, 5);
+  a << 1.0, 2.0, 3.0, 4.0, 5.0;
+  b << 2.0, 3.0, 4.0, 5.0, 6.0;
 
   double dot = Dot(a, b);
   EXPECT_DOUBLE_EQ(dot, 2.0 + 6.0 + 12.0 + 20.0 + 30.0);
@@ -663,26 +633,21 @@ TYPED_TEST(AlgOpsTest, Dot) {
 
 TYPED_TEST(AlgOpsTest, MatMul_MatrixMatrix) {
   // A: 3x4, B: 4x2, C: 3x2
-  auto A = this->template CreateMatrix<double>(3, 4);
-  auto B = this->template CreateMatrix<double>(4, 2);
+  DMatrix<double> A(this->kMemType, 3, 4);
+  DMatrix<double> B(this->kMemType, 4, 2);
 
   // Initialize A (column-major)
-  double A_data[12] = {
-      1.0, 2.0, 3.0,      // Column 0
-      4.0, 5.0, 6.0,      // Column 1
-      7.0, 8.0, 9.0,      // Column 2
-      10.0, 11.0, 12.0    // Column 3
-  };
-  this->InitMatrix(A, A_data);
+  A << 1.0, 2.0, 3.0,      // Column 0
+       4.0, 5.0, 6.0,      // Column 1
+       7.0, 8.0, 9.0,      // Column 2
+       10.0, 11.0, 12.0;   // Column 3
 
   // Initialize B (column-major)
-  double B_data[8] = {
-      1.0, 2.0, 3.0, 4.0,  // Column 0
-      5.0, 6.0, 7.0, 8.0   // Column 1
-  };
-  this->InitMatrix(B, B_data);
+  B << 1.0, 2.0, 3.0, 4.0,  // Column 0
+       5.0, 6.0, 7.0, 8.0;  // Column 1
 
-  auto C = MatMul(A, B);
+  DMatrix<double> C(this->kMemType, 3, 2);
+  MatMul(A, B, C);
 
   const double* C_ptr = C.Read(false);
   // C(0,0) = A(0,:) • B(:,0) = 1*1 + 4*2 + 7*3 + 10*4 = 1+8+21+40 = 70
@@ -702,22 +667,19 @@ TYPED_TEST(AlgOpsTest, MatMul_MatrixMatrix) {
 
 TYPED_TEST(AlgOpsTest, MatMul_MatrixVector) {
   // A: 3x4, x: 4, y: 3
-  auto A = this->template CreateMatrix<double>(3, 4);
-  auto x = this->template CreateVector<double>(4);
+  DMatrix<double> A(this->kMemType, 3, 4);
+  DVector<double> x(this->kMemType, 4);
 
   // Initialize A (column-major)
-  double A_data[12] = {
-      1.0, 2.0, 3.0,      // Column 0
-      4.0, 5.0, 6.0,      // Column 1
-      7.0, 8.0, 9.0,      // Column 2
-      10.0, 11.0, 12.0    // Column 3
-  };
-  this->InitMatrix(A, A_data);
+  A << 1.0, 2.0, 3.0,      // Column 0
+       4.0, 5.0, 6.0,      // Column 1
+       7.0, 8.0, 9.0,      // Column 2
+       10.0, 11.0, 12.0;   // Column 3
 
-  double x_data[4] = {1.0, 2.0, 3.0, 4.0};
-  this->InitVector(x, x_data);
+  x << 1.0, 2.0, 3.0, 4.0;
 
-  auto y = MatMul(A, x);
+  DVector<double> y(this->kMemType, 3);
+  MatMul(A, x, y);
 
   const double* y_ptr = y.Read(false);
   // y(0) = A(0,:) • x = 1*1 + 4*2 + 7*3 + 10*4 = 1+8+21+40 = 70

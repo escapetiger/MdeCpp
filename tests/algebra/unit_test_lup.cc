@@ -9,8 +9,6 @@
 
 #include <gtest/gtest.h>
 #include <cmath>
-#include "algebra/lup.h"
-#include "generic/marray.h"
 #include "common.h"
 
 namespace mdecpp {
@@ -129,7 +127,7 @@ bool MatrixEquals(const MArray<T, MShape<kDynamic, kDynamic>>& A,
 
 /// @brief Test fixture for LUP decomposition tests
 template <typename MemType>
-using LUPTest = BackendTest<MemType>;
+using LUPTest = BaseTest<MemType>;
 
 TYPED_TEST_SUITE(LUPTest, AllMemoryTypes);
 
@@ -139,20 +137,17 @@ TYPED_TEST_SUITE(LUPTest, AllMemoryTypes);
 
 TYPED_TEST(LUPTest, OutOfPlaceDecomposition3x3Double) {
   const int N = 3;
-  auto A = this->template CreateMatrix<double>(N, N);
-  auto L = this->template CreateMatrix<double>(N, N);
-  auto U = this->template CreateMatrix<double>(N, N);
-  auto P = this->template CreateVector<int>(N);
+  DMatrix<double> A(this->kMemType, N, N);
+  DMatrix<double> L(this->kMemType, N, N);
+  DMatrix<double> U(this->kMemType, N, N);
+  DVector<int> P(this->kMemType, N);
 
   // Initialize using column-major array
-  double A_vals[9] = {
-      2.0, 4.0, 8.0,  // Column 0
-      1.0, 3.0, 7.0,  // Column 1
-      1.0, 3.0, 9.0   // Column 2
-  };
-  this->InitMatrix(A, A_vals);
+  A << 2.0, 4.0, 8.0,  // Column 0
+       1.0, 3.0, 7.0,  // Column 1
+       1.0, 3.0, 9.0;  // Column 2
 
-  auto A_copy = A;
+  DMatrix<double> A_copy = A;
 
   // Perform LUP decomposition
   LUP(A, L, U, P);
@@ -164,10 +159,10 @@ TYPED_TEST(LUPTest, OutOfPlaceDecomposition3x3Double) {
   EXPECT_TRUE(IsUpperTriangular(U));
 
   // Verify PA = LU
-  auto PA = this->template CreateMatrix<double>(N, N);
+  DMatrix<double> PA(this->kMemType, N, N);
   ApplyPermutation(A_copy, P, PA);
 
-  auto LU = this->template CreateMatrix<double>(N, N);
+  DMatrix<double> LU(this->kMemType, N, N);
   MatMul(L, U, LU);
 
   EXPECT_TRUE(MatrixEquals(PA, LU, 1e-10));
@@ -175,20 +170,17 @@ TYPED_TEST(LUPTest, OutOfPlaceDecomposition3x3Double) {
 
 TYPED_TEST(LUPTest, OutOfPlaceDecomposition3x3Float) {
   const int N = 3;
-  auto A = this->template CreateMatrix<float>(N, N);
-  auto L = this->template CreateMatrix<float>(N, N);
-  auto U = this->template CreateMatrix<float>(N, N);
-  auto P = this->template CreateVector<int>(N);
+  DMatrix<float> A(this->kMemType, N, N);
+  DMatrix<float> L(this->kMemType, N, N);
+  DMatrix<float> U(this->kMemType, N, N);
+  DVector<int> P(this->kMemType, N);
 
   // Initialize test matrix
-  float A_vals[9] = {
-      3.0f, 6.0f, 9.0f,  // Column 0
-      2.0f, 5.0f, 8.0f,  // Column 1
-      1.0f, 4.0f, 7.0f   // Column 2
-  };
-  this->InitMatrix(A, A_vals);
+  A << 3.0f, 6.0f, 9.0f,  // Column 0
+       2.0f, 5.0f, 8.0f,  // Column 1
+       1.0f, 4.0f, 7.0f;  // Column 2
 
-  auto A_copy = A;
+  DMatrix<float> A_copy = A;
 
   // Perform LUP decomposition
   LUP(A, L, U, P);
@@ -200,10 +192,10 @@ TYPED_TEST(LUPTest, OutOfPlaceDecomposition3x3Float) {
   EXPECT_TRUE(IsUpperTriangular(U));
 
   // Verify PA = LU
-  auto PA = this->template CreateMatrix<float>(N, N);
+  DMatrix<float> PA(this->kMemType, N, N);
   ApplyPermutation(A_copy, P, PA);
 
-  auto LU = this->template CreateMatrix<float>(N, N);
+  DMatrix<float> LU(this->kMemType, N, N);
   MatMul(L, U, LU);
 
   EXPECT_TRUE(MatrixEquals(PA, LU, 1e-5f));
@@ -211,22 +203,19 @@ TYPED_TEST(LUPTest, OutOfPlaceDecomposition3x3Float) {
 
 TYPED_TEST(LUPTest, OutOfPlaceDecomposition5x5) {
   const int N = 5;
-  auto A = this->template CreateMatrix<double>(N, N);
-  auto L = this->template CreateMatrix<double>(N, N);
-  auto U = this->template CreateMatrix<double>(N, N);
-  auto P = this->template CreateVector<int>(N);
+  DMatrix<double> A(this->kMemType, N, N);
+  DMatrix<double> L(this->kMemType, N, N);
+  DMatrix<double> U(this->kMemType, N, N);
+  DVector<int> P(this->kMemType, N);
 
   // Initialize random-like test matrix (column-major)
-  double A_vals[25] = {
-      5.0, 1.0, 3.0, 4.0, 2.0,  // Column 0
-      2.0, 6.0, 1.0, 3.0, 4.0,  // Column 1
-      1.0, 2.0, 7.0, 2.0, 3.0,  // Column 2
-      3.0, 4.0, 5.0, 8.0, 1.0,  // Column 3
-      4.0, 5.0, 6.0, 7.0, 9.0   // Column 4
-  };
-  this->InitMatrix(A, A_vals);
+  A << 5.0, 1.0, 3.0, 4.0, 2.0,  // Column 0
+       2.0, 6.0, 1.0, 3.0, 4.0,  // Column 1
+       1.0, 2.0, 7.0, 2.0, 3.0,  // Column 2
+       3.0, 4.0, 5.0, 8.0, 1.0,  // Column 3
+       4.0, 5.0, 6.0, 7.0, 9.0;  // Column 4
 
-  auto A_copy = A;
+  DMatrix<double> A_copy = A;
 
   // Perform LUP decomposition
   LUP(A, L, U, P);
@@ -238,10 +227,10 @@ TYPED_TEST(LUPTest, OutOfPlaceDecomposition5x5) {
   EXPECT_TRUE(IsUpperTriangular(U));
 
   // Verify PA = LU
-  auto PA = this->template CreateMatrix<double>(N, N);
+  DMatrix<double> PA(this->kMemType, N, N);
   ApplyPermutation(A_copy, P, PA);
 
-  auto LU = this->template CreateMatrix<double>(N, N);
+  DMatrix<double> LU(this->kMemType, N, N);
   MatMul(L, U, LU);
 
   EXPECT_TRUE(MatrixEquals(PA, LU, 1e-10));
@@ -253,18 +242,15 @@ TYPED_TEST(LUPTest, OutOfPlaceDecomposition5x5) {
 
 TYPED_TEST(LUPTest, InPlaceDecomposition3x3) {
   const int N = 3;
-  auto A = this->template CreateMatrix<double>(N, N);
-  auto P = this->template CreateVector<int>(N);
+  DMatrix<double> A(this->kMemType, N, N);
+  DVector<int> P(this->kMemType, N);
 
   // Initialize test matrix
-  double A_vals[9] = {
-      2.0, 4.0, 8.0,  // Column 0
-      1.0, 3.0, 7.0,  // Column 1
-      1.0, 3.0, 9.0   // Column 2
-  };
-  this->InitMatrix(A, A_vals);
+  A << 2.0, 4.0, 8.0,  // Column 0
+       1.0, 3.0, 7.0,  // Column 1
+       1.0, 3.0, 9.0;  // Column 2
 
-  auto A_copy = A;
+  DMatrix<double> A_copy = A;
 
   // Perform in-place LUP decomposition
   bool success = LUP(A, P);
@@ -272,8 +258,8 @@ TYPED_TEST(LUPTest, InPlaceDecomposition3x3) {
   EXPECT_TRUE(success);
 
   // Extract L and U from A
-  auto L = this->template CreateMatrix<double>(N, N);
-  auto U = this->template CreateMatrix<double>(N, N);
+  DMatrix<double> L(this->kMemType, N, N);
+  DMatrix<double> U(this->kMemType, N, N);
 
   double* L_data = L.HostWrite();
   double* U_data = U.HostWrite();
@@ -297,10 +283,10 @@ TYPED_TEST(LUPTest, InPlaceDecomposition3x3) {
   }
 
   // Verify PA = LU
-  auto PA = this->template CreateMatrix<double>(N, N);
+  DMatrix<double> PA(this->kMemType, N, N);
   ApplyPermutation(A_copy, P, PA);
 
-  auto LU = this->template CreateMatrix<double>(N, N);
+  DMatrix<double> LU(this->kMemType, N, N);
   MatMul(L, U, LU);
 
   EXPECT_TRUE(MatrixEquals(PA, LU, 1e-10));
@@ -308,16 +294,13 @@ TYPED_TEST(LUPTest, InPlaceDecomposition3x3) {
 
 TYPED_TEST(LUPTest, InPlaceDecompositionSingularMatrix) {
   const int N = 3;
-  auto A = this->template CreateMatrix<double>(N, N);
-  auto P = this->template CreateVector<int>(N);
+  DMatrix<double> A(this->kMemType, N, N);
+  DVector<int> P(this->kMemType, N);
 
   // Initialize singular matrix (row 2 = 2 * row 1)
-  double A_vals[9] = {
-      1.0, 2.0, 4.0,  // Column 0
-      2.0, 4.0, 5.0,  // Column 1
-      3.0, 6.0, 6.0   // Column 2
-  };
-  this->InitMatrix(A, A_vals);
+  A << 1.0, 2.0, 4.0,  // Column 0
+       2.0, 4.0, 5.0,  // Column 1
+       3.0, 6.0, 6.0;  // Column 2
 
   // Should return false for singular matrix
   bool success = LUP(A, P);
@@ -331,25 +314,21 @@ TYPED_TEST(LUPTest, InPlaceDecompositionSingularMatrix) {
 
 TYPED_TEST(LUPTest, SolveWithSeparateLU3x3) {
   const int N = 3;
-  auto A = this->template CreateMatrix<double>(N, N);
-  auto L = this->template CreateMatrix<double>(N, N);
-  auto U = this->template CreateMatrix<double>(N, N);
-  auto P = this->template CreateVector<int>(N);
-  auto b = this->template CreateVector<double>(N);
-  auto x = this->template CreateVector<double>(N);
+  DMatrix<double> A(this->kMemType, N, N);
+  DMatrix<double> L(this->kMemType, N, N);
+  DMatrix<double> U(this->kMemType, N, N);
+  DVector<int> P(this->kMemType, N);
+  DVector<double> b(this->kMemType, N);
+  DVector<double> x(this->kMemType, N);
 
   // Initialize test system
-  double A_vals[9] = {
-      2.0, 4.0, 8.0,  // Column 0
-      1.0, 3.0, 7.0,  // Column 1
-      1.0, 3.0, 9.0   // Column 2
-  };
-  this->InitMatrix(A, A_vals);
+  A << 2.0, 4.0, 8.0,  // Column 0
+       1.0, 3.0, 7.0,  // Column 1
+       1.0, 3.0, 9.0;  // Column 2
 
-  double b_vals[3] = {4.0, 10.0, 24.0};
-  this->InitVector(b, b_vals);
+  b << 4.0, 10.0, 24.0;
 
-  auto A_copy = A;
+  DMatrix<double> A_copy = A;
 
   // Decompose
   LUP(A, L, U, P);
@@ -358,7 +337,7 @@ TYPED_TEST(LUPTest, SolveWithSeparateLU3x3) {
   LUPSolve(L, U, P, b, x);
 
   // Verify Ax = b
-  auto Ax = this->template CreateVector<double>(N);
+  DVector<double> Ax(this->kMemType, N);
   const double* A_data = A_copy.Read(false);
   const double* x_data = x.Read(false);
   double* Ax_data = Ax.HostWrite();
@@ -384,23 +363,19 @@ TYPED_TEST(LUPTest, SolveWithSeparateLU3x3) {
 
 TYPED_TEST(LUPTest, SolveInPlace3x3) {
   const int N = 3;
-  auto A = this->template CreateMatrix<double>(N, N);
-  auto P = this->template CreateVector<int>(N);
-  auto b = this->template CreateVector<double>(N);
-  auto x = this->template CreateVector<double>(N);
+  DMatrix<double> A(this->kMemType, N, N);
+  DVector<int> P(this->kMemType, N);
+  DVector<double> b(this->kMemType, N);
+  DVector<double> x(this->kMemType, N);
 
   // Initialize test system
-  double A_vals[9] = {
-      2.0, 4.0, 8.0,  // Column 0
-      1.0, 3.0, 7.0,  // Column 1
-      1.0, 3.0, 9.0   // Column 2
-  };
-  this->InitMatrix(A, A_vals);
+  A << 2.0, 4.0, 8.0,  // Column 0
+       1.0, 3.0, 7.0,  // Column 1
+       1.0, 3.0, 9.0;  // Column 2
 
-  double b_vals[3] = {4.0, 10.0, 24.0};
-  this->InitVector(b, b_vals);
+  b << 4.0, 10.0, 24.0;
 
-  auto A_copy = A;
+  DMatrix<double> A_copy = A;
 
   // Decompose in-place
   bool success = LUP(A, P);
@@ -410,7 +385,7 @@ TYPED_TEST(LUPTest, SolveInPlace3x3) {
   LUPSolve(A, P, b, x);
 
   // Verify Ax = b
-  auto Ax = this->template CreateVector<double>(N);
+  DVector<double> Ax(this->kMemType, N);
   const double* A_data = A_copy.Read(false);
   const double* x_data = x.Read(false);
   double* Ax_data = Ax.HostWrite();
@@ -436,19 +411,16 @@ TYPED_TEST(LUPTest, SolveInPlace3x3) {
 
 TYPED_TEST(LUPTest, IdentityMatrix) {
   const int N = 4;
-  auto A = this->template CreateMatrix<double>(N, N);
-  auto L = this->template CreateMatrix<double>(N, N);
-  auto U = this->template CreateMatrix<double>(N, N);
-  auto P = this->template CreateVector<int>(N);
+  DMatrix<double> A(this->kMemType, N, N);
+  DMatrix<double> L(this->kMemType, N, N);
+  DMatrix<double> U(this->kMemType, N, N);
+  DVector<int> P(this->kMemType, N);
 
   // Initialize identity matrix (column-major)
-  double A_vals[16] = {
-      1.0, 0.0, 0.0, 0.0,  // Column 0
-      0.0, 1.0, 0.0, 0.0,  // Column 1
-      0.0, 0.0, 1.0, 0.0,  // Column 2
-      0.0, 0.0, 0.0, 1.0   // Column 3
-  };
-  this->InitMatrix(A, A_vals);
+  A << 1.0, 0.0, 0.0, 0.0,  // Column 0
+       0.0, 1.0, 0.0, 0.0,  // Column 1
+       0.0, 0.0, 1.0, 0.0,  // Column 2
+       0.0, 0.0, 0.0, 1.0;  // Column 3
 
   // Perform LUP decomposition
   LUP(A, L, U, P);
@@ -466,21 +438,18 @@ TYPED_TEST(LUPTest, IdentityMatrix) {
 
 TYPED_TEST(LUPTest, DiagonalMatrix) {
   const int N = 4;
-  auto A = this->template CreateMatrix<double>(N, N);
-  auto L = this->template CreateMatrix<double>(N, N);
-  auto U = this->template CreateMatrix<double>(N, N);
-  auto P = this->template CreateVector<int>(N);
+  DMatrix<double> A(this->kMemType, N, N);
+  DMatrix<double> L(this->kMemType, N, N);
+  DMatrix<double> U(this->kMemType, N, N);
+  DVector<int> P(this->kMemType, N);
 
   // Initialize diagonal matrix (column-major)
-  double A_vals[16] = {
-      2.0, 0.0, 0.0, 0.0,  // Column 0
-      0.0, 3.0, 0.0, 0.0,  // Column 1
-      0.0, 0.0, 4.0, 0.0,  // Column 2
-      0.0, 0.0, 0.0, 5.0   // Column 3
-  };
-  this->InitMatrix(A, A_vals);
+  A << 2.0, 0.0, 0.0, 0.0,  // Column 0
+       0.0, 3.0, 0.0, 0.0,  // Column 1
+       0.0, 0.0, 4.0, 0.0,  // Column 2
+       0.0, 0.0, 0.0, 5.0;  // Column 3
 
-  auto A_copy = A;
+  DMatrix<double> A_copy = A;
 
   // Perform LUP decomposition
   LUP(A, L, U, P);
@@ -490,10 +459,10 @@ TYPED_TEST(LUPTest, DiagonalMatrix) {
   EXPECT_TRUE(IsUpperTriangular(U));
 
   // Verify PA = LU
-  auto PA = this->template CreateMatrix<double>(N, N);
+  DMatrix<double> PA(this->kMemType, N, N);
   ApplyPermutation(A_copy, P, PA);
 
-  auto LU = this->template CreateMatrix<double>(N, N);
+  DMatrix<double> LU(this->kMemType, N, N);
   MatMul(L, U, LU);
 
   EXPECT_TRUE(MatrixEquals(PA, LU, 1e-10));

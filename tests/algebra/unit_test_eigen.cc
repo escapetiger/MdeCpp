@@ -6,13 +6,10 @@
 // Author: Yi Cai
 // ============================================================================
 
-
+#include <gtest/gtest.h>
 #include <cmath>
-#include "gtest/gtest.h"
-#include "generic/marray.h"
 
 #ifdef MDECPP_USE_EIGEN
-#include "algebra/eigen.h"
 
 namespace mdecpp {
 
@@ -348,7 +345,8 @@ TEST(EigenTest, DataLayoutConsistencyMatrix) {
   // Both MdeCpp and Eigen use column-major layout by default
   DMatrix<double> mdecpp_mat(2, 3);
 
-  // Fill in column-major order: [col0_row0, col0_row1, col1_row0, col1_row1, ...]
+  // Fill in column-major order: [col0_row0, col0_row1, col1_row0, col1_row1,
+  // ...]
   double* data = mdecpp_mat.ReadWrite();
   for (int i = 0; i < 6; ++i) {
     data[i] = static_cast<double>(i + 1);

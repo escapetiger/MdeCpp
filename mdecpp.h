@@ -29,4 +29,7 @@
 #include "algebra/eigen.h"
 #endif
 
+#include "random/generator.h"
+#include "random/sampler.h"
+
 #endif  // MDECPP_H_

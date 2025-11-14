@@ -58,13 +58,12 @@ class Basis : public Operator<Basis<Derived>> {
 /// configuration of normalization.
 ///
 /// @tparam Derived The derived class type (CRTP pattern)
-template <typename Derived>
+template <typename T, typename Derived>
 class OrthogonalBasis : public Basis<Derived> {
  public:
-  using Self = OrthogonalBasis<Derived>;
+  using Self = OrthogonalBasis<T, Derived>;
   using Base = Basis<Derived>;
   friend class Basis<Derived>;
-  friend class Operator<Basis<Derived>>;
 
  public:
   /// @brief Constructor
@@ -75,9 +74,9 @@ class OrthogonalBasis : public Basis<Derived> {
   OrthogonalBasis(int n_dims, int n_codims, bool is_normalized = false)
       : Base(n_dims, n_codims), mass_(n_codims), is_normalized_(is_normalized) {
     // Initialize mass matrix to ones
-    real_t* mass_data = mass_.Write();
+    T* mass_data = mass_.Write();
     for (int i = 0; i < n_codims; ++i) {
-      mass_data[i] = real_t(1);
+      mass_data[i] = T(1);
     }
   }
 
@@ -85,7 +84,7 @@ class OrthogonalBasis : public Basis<Derived> {
   ~OrthogonalBasis() = default;
 
   /// @brief Get mass matrix diagonal
-  const DVector<real_t>& GetMass() const { return mass_; }
+  const DVector<T>& GetMass() const { return mass_; }
 
   /// @brief Check if the basis is orthonormal
   bool IsOrthonormal() const { return is_normalized_; }
@@ -102,8 +101,8 @@ class OrthogonalBasis : public Basis<Derived> {
   }
 
  protected:
-  DVector<real_t> mass_;  ///< Diagonal mass matrix
-  bool is_normalized_;    ///< Whether basis is orthonormal
+  DVector<T> mass_;     ///< Diagonal mass matrix
+  bool is_normalized_;  ///< Whether basis is orthonormal
 };
 
 /// @brief Abstract base class for 1D orthogonal polynomial basis functions
@@ -118,20 +117,18 @@ class OrthogonalBasis : public Basis<Derived> {
 /// P_{n+1}(x) = (a_n * x + b_n) * P_n(x) + c_n * P_{n-1}(x)
 ///
 /// The Derived class must implement:
-/// - template<typename T> real_t FirstImpl(real_t x) const
-/// - template<typename T> void CalcCoefsImpl(int n, real_t& a, real_t& b,
-/// real_t& c) const
+/// - template<typename T> T FirstImpl(T x) const
+/// - template<typename T> void CalcCoefsImpl(int n, T& a, T& b,
+/// T& c) const
 /// - void UpdateMassMatrix() - to recompute mass when normalization changes
 ///
 /// @tparam Derived The derived class type (CRTP pattern)
-template <typename Derived>
-class OrthogonalPolynomialBasis : public OrthogonalBasis<Derived> {
+template <typename T, typename Derived>
+class OrthogonalPolynomialBasis : public OrthogonalBasis<T, Derived> {
  public:
-  using Self = OrthogonalPolynomialBasis<Derived>;
-  using Base = OrthogonalBasis<Derived>;
-  friend class OrthogonalBasis<Derived>;
-  friend class Basis<Derived>;
-  friend class Operator<Basis<Derived>>;
+  using Self = OrthogonalPolynomialBasis<T, Derived>;
+  using Base = OrthogonalBasis<T, Derived>;
+  friend class OrthogonalBasis<T, Derived>;
 
  public:
   /// @brief Constructor for orthogonal polynomial basis
@@ -161,8 +158,8 @@ class OrthogonalPolynomialBasis : public OrthogonalBasis<Derived> {
   template <typename Input, typename Output>
   void EvalImpl(const Input& X, Output& Y) const {
     const int batch_size = X.GetSize() / this->n_dims_;
-    const real_t* X_data = X.Read();
-    real_t* Y_data = Y.Write();
+    const T* X_data = X.Read();
+    T* Y_data = Y.Write();
 
     // First term: Y[0][:] = First(X[0][:])
     for (int i = 0; i < batch_size; ++i) {
@@ -172,7 +169,7 @@ class OrthogonalPolynomialBasis : public OrthogonalBasis<Derived> {
     if (this->n_codims_ == 1) return;
 
     // Second term: Y[1][:] = a * X[0][:] + b
-    real_t a, b, c;
+    T a, b, c;
     CalcCoefs(0, a, b, c);
     for (int i = 0; i < batch_size; ++i) {
       Y_data[1 + i * this->n_codims_] = a * X_data[i * this->n_dims_] + b;
@@ -205,34 +202,34 @@ class OrthogonalPolynomialBasis : public OrthogonalBasis<Derived> {
   template <typename Input, typename Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     const int batch_size = X.GetSize() / this->n_dims_;
-    const real_t* X_data = X.Read();
-    real_t* dY_data = dY.Write();
+    const T* X_data = X.Read();
+    T* dY_data = dY.Write();
 
     if (dim != 0) {
       // For 1D basis, derivatives with respect to other dimensions are zero
       for (int i = 0; i < this->n_codims_ * batch_size; ++i) {
-        dY_data[i] = real_t(0);
+        dY_data[i] = T(0);
       }
       return;
     }
 
     // First derivative: dP_0/dx = 0
     for (int i = 0; i < batch_size; ++i) {
-      dY_data[i * this->n_codims_] = real_t(0);
+      dY_data[i * this->n_codims_] = T(0);
     }
 
     if (this->n_codims_ == 1) return;
 
     // For higher order derivatives, we need the basis values
     // Allocate temporary storage for basis values
-    DMatrix<real_t> Y_temp(this->n_codims_, batch_size);
-    real_t* Y_data = Y_temp.Write();
+    DMatrix<T> Y_temp(this->n_codims_, batch_size);
+    T* Y_data = Y_temp.Write();
     EvalImpl(X, Y_temp);
 
     // Use derivative recurrence relation
     // For most orthogonal polynomials: P'_n(x) = relation involving P_{n-1}(x)
     // We'll compute using the formula derived from the recurrence relation
-    real_t a, b, c;
+    T a, b, c;
     for (int k = 1; k <= this->max_degree_; ++k) {
       CalcDiffCoefs(k, a, b, c, X_data, Y_data, batch_size, dY_data);
     }
@@ -241,9 +238,8 @@ class OrthogonalPolynomialBasis : public OrthogonalBasis<Derived> {
   /// @brief Compute derivative coefficients via static dispatch (CRTP)
   ///
   /// Default implementation uses finite differences
-  void CalcDiffCoefs(int n, real_t& a, real_t& b, real_t& c,
-                     const real_t* X_data, const real_t* Y_data, int batch_size,
-                     real_t* dY_data) const {
+  void CalcDiffCoefs(int n, T& a, T& b, T& c, const T* X_data, const T* Y_data,
+                     int batch_size, T* dY_data) const {
     // Default: use relationship P'_n involves P_{n-1}
     // For Legendre: P'_n(x) = n*P_{n-1}(x) + x*P'_{n-1}(x)
     // Simplified computation for most cases
@@ -253,23 +249,21 @@ class OrthogonalPolynomialBasis : public OrthogonalBasis<Derived> {
         dY_data[1 + i * this->n_codims_] = a;
       } else {
         dY_data[n + i * this->n_codims_] =
-            real_t(n) * Y_data[(n - 1) + i * this->n_codims_];
+            T(n) * Y_data[(n - 1) + i * this->n_codims_];
       }
     }
   }
 
   /// @brief Compute first term via static dispatch (CRTP)
   ///
-  /// @tparam real_t Value type
+  /// @tparam T Value type
   /// @param x Input value
   /// @return First term value
-  real_t First(real_t x) const {
-    return static_cast<const Derived*>(this)->FirstImpl(x);
-  }
+  T First(T x) const { return static_cast<const Derived*>(this)->FirstImpl(x); }
 
   /// @brief Compute coefficients for three-term recurrence relation (CRTP)
   ///
-  /// @tparam real_t Value type
+  /// @tparam T Value type
   /// @param n Degree index
   /// @param a Output coefficient for x term
   /// @param b Output coefficient for constant term
@@ -278,7 +272,7 @@ class OrthogonalPolynomialBasis : public OrthogonalBasis<Derived> {
   /// Returns the coefficients a, b, and c for the three-term recurrence
   /// relation at degree n. The recurrence relation is:
   /// P_{n+1}(x) = (a*x + b)*P_n(x) + c*P_{n-1}(x)
-  void CalcCoefs(int n, real_t& a, real_t& b, real_t& c) const {
+  void CalcCoefs(int n, T& a, T& b, T& c) const {
     static_cast<const Derived*>(this)->CalcCoefsImpl(n, a, b, c);
   }
 
@@ -293,14 +287,12 @@ class OrthogonalPolynomialBasis : public OrthogonalBasis<Derived> {
 ///
 /// The Legendre polynomials on [-1, 1] satisfy the three-term recurrence
 /// relation: P_{n+1}(x) = ((2n+1)*x * P_n(x) - n * P_{n-1}(x)) / (n+1)
-class LegendreBasis : public OrthogonalPolynomialBasis<LegendreBasis> {
+template <typename T>
+class LegendreBasis : public OrthogonalPolynomialBasis<T, LegendreBasis<T>> {
  public:
-  using Self = LegendreBasis;
-  using Base = OrthogonalPolynomialBasis<Self>;
-  friend class OrthogonalPolynomialBasis<Self>;
-  friend class OrthogonalBasis<Self>;
-  friend class Basis<Self>;
-  friend class Operator<Basis<Self>>;
+  using Self = LegendreBasis<T>;
+  using Base = OrthogonalPolynomialBasis<T, Self>;
+  friend class OrthogonalPolynomialBasis<T, Self>;
 
  public:
   /// @brief Constructor
@@ -309,12 +301,12 @@ class LegendreBasis : public OrthogonalPolynomialBasis<LegendreBasis> {
   /// @param low Lower bound of interval (default: -1)
   /// @param high Upper bound of interval (default: 1)
   /// @param is_normalized Flag indicating if basis is orthonormal
-  explicit LegendreBasis(int max_degree, real_t low = real_t(-1),
-                         real_t high = real_t(1), bool is_normalized = false)
+  explicit LegendreBasis(int max_degree, T low = T(-1), T high = T(1),
+                         bool is_normalized = false)
       : Base(max_degree, is_normalized),
         low_(low),
         high_(high),
-        scale_(real_t(2) / (high - low)),
+        scale_(T(2) / (high - low)),
         shift_((high + low) / (high - low)) {
     UpdateMassMatrix();
   }
@@ -323,18 +315,18 @@ class LegendreBasis : public OrthogonalPolynomialBasis<LegendreBasis> {
   ~LegendreBasis() = default;
 
   /// @brief Get interval bounds
-  real_t GetLow() const { return low_; }
-  real_t GetHigh() const { return high_; }
+  T GetLow() const { return low_; }
+  T GetHigh() const { return high_; }
 
   /// @brief Update mass matrix when normalization changes
   void UpdateMassMatrix() {
-    real_t* mass_data = this->mass_.Write();
-    const real_t interval_scale = (high_ - low_) / real_t(2);
+    T* mass_data = this->mass_.Write();
+    const T interval_scale = (high_ - low_) / T(2);
     for (int n = 0; n <= this->max_degree_; ++n) {
       if (this->is_normalized_) {
-        mass_data[n] = real_t(1);
+        mass_data[n] = T(1);
       } else {
-        mass_data[n] = interval_scale * real_t(2) / real_t(2 * n + 1);
+        mass_data[n] = interval_scale * T(2) / T(2 * n + 1);
       }
     }
   }
@@ -342,44 +334,43 @@ class LegendreBasis : public OrthogonalPolynomialBasis<LegendreBasis> {
  protected:
   /// @brief Compute first term (CRTP implementation)
   ///
-  /// @tparam real_t Value type
+  /// @tparam T Value type
   /// @param x Input value in [low, high]
   /// @return First term value
-  template <typename T>
-  real_t FirstImpl(real_t x) const {
+  T FirstImpl(T x) const {
     (void)x;  // Unused parameter (constant term)
     if (this->is_normalized_) {
-      return real_t(1) / std::sqrt(real_t(2));
+      return T(1) / std::sqrt(T(2));
     } else {
-      return real_t(1);
+      return T(1);
     }
   }
 
   /// @brief Compute Legendre recurrence coefficients (CRTP implementation)
   ///
-  /// @tparam real_t Value type
+  /// @tparam T Value type
   /// @param n Degree index
   /// @param a Output coefficient for x term
   /// @param b Output coefficient for constant term
   /// @param c Output coefficient for previous term
-  void CalcCoefsImpl(int n, real_t& a, real_t& b, real_t& c) const {
+  void CalcCoefsImpl(int n, T& a, T& b, T& c) const {
     if (this->is_normalized_) {
-      a = std::sqrt(real_t(2 * n + 1) / real_t(2 * n + 3)) * real_t(scale_);
-      b = -a * real_t(shift_);
-      c = -std::sqrt(real_t(2 * n - 1) / real_t(2 * n + 1));
+      a = std::sqrt(T(2 * n + 1) / T(2 * n + 3)) * T(scale_);
+      b = -a * T(shift_);
+      c = -std::sqrt(T(2 * n - 1) / T(2 * n + 1));
     } else {
-      a = real_t(2 * n + 1) / real_t(n + 1) * real_t(scale_);
-      b = -a * real_t(shift_);
-      c = -real_t(n) / real_t(n + 1);
+      a = T(2 * n + 1) / T(n + 1) * T(scale_);
+      b = -a * T(shift_);
+      c = -T(n) / T(n + 1);
     }
   }
 
  private:
-  real_t low_;    ///< Lower bound of interval
-  real_t high_;   ///< Upper bound of interval
-  real_t scale_;  ///< Scaling factor for interval transformation: 2/(high-low)
-  real_t shift_;  ///< Shift factor for interval transformation:
-                  ///< (high+low)/(high-low)
+  T low_;    ///< Lower bound of interval
+  T high_;   ///< Upper bound of interval
+  T scale_;  ///< Scaling factor for interval transformation: 2/(high-low)
+  T shift_;  ///< Shift factor for interval transformation:
+             ///< (high+low)/(high-low)
 };
 
 /// @brief Hermite orthogonal basis functions (CRTP)
@@ -390,14 +381,12 @@ class LegendreBasis : public OrthogonalPolynomialBasis<LegendreBasis> {
 ///
 /// The probabilist's Hermite polynomials satisfy the recurrence:
 /// H_{n+1}(x) = x * H_n(x) - n * H_{n-1}(x)
-class HermiteBasis : public OrthogonalPolynomialBasis<HermiteBasis> {
+template <typename T>
+class HermiteBasis : public OrthogonalPolynomialBasis<T, HermiteBasis<T>> {
  public:
-  using Self = HermiteBasis;
-  using Base = OrthogonalPolynomialBasis<Self>;
-  friend class OrthogonalPolynomialBasis<Self>;
-  friend class OrthogonalBasis<Self>;
-  friend class Basis<Self>;
-  friend class Operator<Basis<Self>>;
+  using Self = HermiteBasis<T>;
+  using Base = OrthogonalPolynomialBasis<T, Self>;
+  friend class OrthogonalPolynomialBasis<T, Self>;
 
  public:
   /// @brief Constructor
@@ -414,12 +403,12 @@ class HermiteBasis : public OrthogonalPolynomialBasis<HermiteBasis> {
 
   /// @brief Update mass matrix when normalization changes
   void UpdateMassMatrix() {
-    real_t* mass_data = this->mass_.Write();
+    T* mass_data = this->mass_.Write();
     for (int n = 0; n <= this->max_degree_; ++n) {
       if (this->is_normalized_) {
-        mass_data[n] = real_t(1);
+        mass_data[n] = T(1);
       } else {
-        mass_data[n] = std::tgamma(real_t(n + 1));
+        mass_data[n] = std::tgamma(T(n + 1));
       }
     }
   }
@@ -427,30 +416,30 @@ class HermiteBasis : public OrthogonalPolynomialBasis<HermiteBasis> {
  protected:
   /// @brief Compute first term (CRTP implementation)
   ///
-  /// @tparam real_t Value type
+  /// @tparam T Value type
   /// @param x Input value
   /// @return First term value (always 1)
-  real_t FirstImpl(real_t x) const {
+  T FirstImpl(T x) const {
     (void)x;  // Unused parameter
-    return real_t(1);
+    return T(1);
   }
 
   /// @brief Compute Hermite recurrence coefficients (CRTP implementation)
   ///
-  /// @tparam real_t Value type
+  /// @tparam T Value type
   /// @param n Degree index
   /// @param a Output coefficient for x term
   /// @param b Output coefficient for constant term
   /// @param c Output coefficient for previous term
-  void CalcCoefsImpl(int n, real_t& a, real_t& b, real_t& c) const {
+  void CalcCoefsImpl(int n, T& a, T& b, T& c) const {
     if (this->is_normalized_) {
-      a = real_t(1) / std::sqrt(real_t(n + 1));
-      b = real_t(0);
-      c = -std::sqrt(real_t(n) / real_t(n + 1));
+      a = T(1) / std::sqrt(T(n + 1));
+      b = T(0);
+      c = -std::sqrt(T(n) / T(n + 1));
     } else {
-      a = real_t(1);
-      b = real_t(0);
-      c = -real_t(n);
+      a = T(1);
+      b = T(0);
+      c = -T(n);
     }
   }
 };
@@ -463,14 +452,12 @@ class HermiteBasis : public OrthogonalPolynomialBasis<HermiteBasis> {
 ///
 /// The Chebyshev polynomials of the first kind on [-1, 1] satisfy the
 /// recurrence: T_{n+1}(x) = 2x * T_n(x) - T_{n-1}(x)
-class ChebyshevBasis : public OrthogonalPolynomialBasis<ChebyshevBasis> {
+template <typename T>
+class ChebyshevBasis : public OrthogonalPolynomialBasis<T, ChebyshevBasis<T>> {
  public:
-  using Self = ChebyshevBasis;
-  using Base = OrthogonalPolynomialBasis<Self>;
-  friend class OrthogonalPolynomialBasis<Self>;
-  friend class OrthogonalBasis<Self>;
-  friend class Basis<Self>;
-  friend class Operator<Basis<Self>>;
+  using Self = ChebyshevBasis<T>;
+  using Base = OrthogonalPolynomialBasis<T, Self>;
+  friend class OrthogonalPolynomialBasis<T, Self>;
 
  public:
   /// @brief Constructor
@@ -479,12 +466,12 @@ class ChebyshevBasis : public OrthogonalPolynomialBasis<ChebyshevBasis> {
   /// @param low Lower bound of interval (default: -1)
   /// @param high Upper bound of interval (default: 1)
   /// @param is_normalized Flag indicating if basis is orthonormal
-  explicit ChebyshevBasis(int max_degree, real_t low = real_t(-1),
-                          real_t high = real_t(1), bool is_normalized = false)
+  explicit ChebyshevBasis(int max_degree, T low = T(-1), T high = T(1),
+                          bool is_normalized = false)
       : Base(max_degree, is_normalized),
         low_(low),
         high_(high),
-        scale_(real_t(2) / (high - low)),
+        scale_(T(2) / (high - low)),
         shift_((high + low) / (high - low)) {
     UpdateMassMatrix();
   }
@@ -493,25 +480,25 @@ class ChebyshevBasis : public OrthogonalPolynomialBasis<ChebyshevBasis> {
   ~ChebyshevBasis() = default;
 
   /// @brief Get interval bounds
-  real_t GetLow() const { return low_; }
-  real_t GetHigh() const { return high_; }
+  T GetLow() const { return low_; }
+  T GetHigh() const { return high_; }
 
   /// @brief Update mass matrix when normalization changes
   void UpdateMassMatrix() {
-    real_t* mass_data = this->mass_.Write();
-    const real_t interval_scale = (high_ - low_) / real_t(2);
+    T* mass_data = this->mass_.Write();
+    const T interval_scale = (high_ - low_) / T(2);
     for (int n = 0; n <= this->max_degree_; ++n) {
       if (this->is_normalized_) {
         if (n == 0) {
-          mass_data[n] = real_t(1) / real_t(2);
+          mass_data[n] = T(1) / T(2);
         } else {
-          mass_data[n] = real_t(1);
+          mass_data[n] = T(1);
         }
       } else {
         if (n == 0) {
-          mass_data[n] = interval_scale * real_t(M_PI) / real_t(2);
+          mass_data[n] = interval_scale * T(M_PI) / T(2);
         } else {
-          mass_data[n] = interval_scale * real_t(M_PI);
+          mass_data[n] = interval_scale * T(M_PI);
         }
       }
     }
@@ -520,56 +507,56 @@ class ChebyshevBasis : public OrthogonalPolynomialBasis<ChebyshevBasis> {
  protected:
   /// @brief Compute first term (CRTP implementation)
   ///
-  /// @tparam real_t Value type
+  /// @tparam T Value type
   /// @param x Input value in [low, high]
   /// @return First term value
-  real_t FirstImpl(real_t x) const {
+  T FirstImpl(T x) const {
     (void)x;  // Unused parameter (constant term)
     if (this->is_normalized_) {
-      return real_t(1) / std::sqrt(real_t(M_PI));
+      return T(1) / std::sqrt(T(M_PI));
     } else {
-      return real_t(1);
+      return T(1);
     }
   }
 
   /// @brief Compute Chebyshev recurrence coefficients (CRTP implementation)
   ///
-  /// @tparam real_t Value type
+  /// @tparam T Value type
   /// @param n Degree index
   /// @param a Output coefficient for x term
   /// @param b Output coefficient for constant term
   /// @param c Output coefficient for previous term
-  void CalcCoefsImpl(int n, real_t& a, real_t& b, real_t& c) const {
+  void CalcCoefsImpl(int n, T& a, T& b, T& c) const {
     if (this->is_normalized_) {
       if (n == 0) {
-        real_t norm = real_t(1) / std::sqrt(real_t(2));
-        a = norm * real_t(scale_);
-        b = -norm * real_t(shift_);
-        c = real_t(0);
+        T norm = T(1) / std::sqrt(T(2));
+        a = norm * T(scale_);
+        b = -norm * T(shift_);
+        c = T(0);
       } else {
-        a = std::sqrt(real_t(2)) * real_t(scale_);
-        b = -a * real_t(shift_);
-        c = -real_t(1) / std::sqrt(real_t(2));
+        a = std::sqrt(T(2)) * T(scale_);
+        b = -a * T(shift_);
+        c = -T(1) / std::sqrt(T(2));
       }
     } else {
       if (n == 0) {
-        a = real_t(scale_);
-        b = -real_t(shift_);
-        c = real_t(0);
+        a = T(scale_);
+        b = -T(shift_);
+        c = T(0);
       } else {
-        a = real_t(2) * real_t(scale_);
-        b = -a * real_t(shift_);
-        c = -real_t(1);
+        a = T(2) * T(scale_);
+        b = -a * T(shift_);
+        c = -T(1);
       }
     }
   }
 
  private:
-  real_t low_;    ///< Lower bound of interval
-  real_t high_;   ///< Upper bound of interval
-  real_t scale_;  ///< Scaling factor for interval transformation: 2/(high-low)
-  real_t shift_;  ///< Shift factor for interval transformation:
-                  ///< (high+low)/(high-low)
+  T low_;    ///< Lower bound of interval
+  T high_;   ///< Upper bound of interval
+  T scale_;  ///< Scaling factor for interval transformation: 2/(high-low)
+  T shift_;  ///< Shift factor for interval transformation:
+             ///< (high+low)/(high-low)
 };
 
 /// @brief Fourier basis functions (CRTP)
@@ -580,13 +567,12 @@ class ChebyshevBasis : public OrthogonalPolynomialBasis<ChebyshevBasis> {
 /// sin(kω*x)} where ω = 2π/(high-low).
 ///
 /// For max_freq = k, the number of basis functions is 2k + 1.
-class FourierBasis : public OrthogonalBasis<FourierBasis> {
+template <typename T>
+class FourierBasis : public OrthogonalBasis<T, FourierBasis<T>> {
  public:
-  using Self = FourierBasis;
-  using Base = OrthogonalBasis<Self>;
-  friend class OrthogonalBasis<Self>;
-  friend class Basis<Self>;
-  friend class Operator<Basis<Self>>;
+  using Self = FourierBasis<T>;
+  using Base = OrthogonalBasis<T, Self>;
+  friend class OrthogonalBasis<T, Self>;
 
  public:
   /// @brief Constructor
@@ -595,14 +581,13 @@ class FourierBasis : public OrthogonalBasis<FourierBasis> {
   /// @param low Lower bound of interval (default: 0)
   /// @param high Upper bound of interval (default: 2π)
   /// @param is_normalized Flag indicating if basis is orthonormal
-  explicit FourierBasis(int max_freq, real_t low = real_t(0),
-                        real_t high = real_t(2) * real_t(M_PI),
+  explicit FourierBasis(int max_freq, T low = T(0), T high = T(2) * T(M_PI),
                         bool is_normalized = false)
       : Base(1, 2 * max_freq + 1, is_normalized),
         max_freq_(max_freq),
         low_(low),
         high_(high),
-        omega_(real_t(2) * real_t(M_PI) / (high - low)),
+        omega_(T(2) * T(M_PI) / (high - low)),
         shift_(low) {
     UpdateMassMatrix();
   }
@@ -614,27 +599,27 @@ class FourierBasis : public OrthogonalBasis<FourierBasis> {
   int GetMaxFreq() const { return max_freq_; }
 
   /// @brief Get interval bounds
-  real_t GetLow() const { return low_; }
-  real_t GetHigh() const { return high_; }
+  T GetLow() const { return low_; }
+  T GetHigh() const { return high_; }
 
   /// @brief Update mass matrix when normalization changes
   void UpdateMassMatrix() {
-    real_t* mass_data = this->mass_.Write();
-    const real_t interval_length = high_ - low_;
+    T* mass_data = this->mass_.Write();
+    const T interval_length = high_ - low_;
     for (int n = 0; n <= max_freq_; ++n) {
       if (this->is_normalized_) {
         if (n == 0) {
-          mass_data[0] = real_t(1);
+          mass_data[0] = T(1);
         } else {
-          mass_data[2 * n - 1] = real_t(1) / real_t(2);
-          mass_data[2 * n] = real_t(1) / real_t(2);
+          mass_data[2 * n - 1] = T(1) / T(2);
+          mass_data[2 * n] = T(1) / T(2);
         }
       } else {
         if (n == 0) {
           mass_data[0] = interval_length;
         } else {
-          mass_data[2 * n - 1] = interval_length / real_t(2);
-          mass_data[2 * n] = interval_length / real_t(2);
+          mass_data[2 * n - 1] = interval_length / T(2);
+          mass_data[2 * n] = interval_length / T(2);
         }
       }
     }
@@ -652,21 +637,20 @@ class FourierBasis : public OrthogonalBasis<FourierBasis> {
   /// sin(kω(x-shift))
   template <typename Input, typename Output>
   void EvalImpl(const Input& X, Output& Y) const {
-    using real_t = typename Output::DType;
     const int batch_size = X.GetSize() / this->n_dims_;
-    const real_t* X_data = X.Read();
-    real_t* Y_data = Y.Write();
+    const T* X_data = X.Read();
+    T* Y_data = Y.Write();
 
     // Constant term
     for (int i = 0; i < batch_size; ++i) {
-      Y_data[i * this->n_codims_] = real_t(1);
+      Y_data[i * this->n_codims_] = T(1);
     }
 
     // Sine and cosine terms
     for (int k = 1; k <= max_freq_; ++k) {
       for (int i = 0; i < batch_size; ++i) {
-        real_t arg = static_cast<real_t>(k) * real_t(omega_) *
-                     (X_data[i * this->n_dims_] - real_t(shift_));
+        T arg = static_cast<T>(k) * T(omega_) *
+                (X_data[i * this->n_dims_] - T(shift_));
         Y_data[(2 * k - 1) + i * this->n_codims_] =
             std::cos(arg);  // cos(kω(x-shift))
         Y_data[(2 * k) + i * this->n_codims_] =
@@ -687,30 +671,28 @@ class FourierBasis : public OrthogonalBasis<FourierBasis> {
   /// dY[2k]/dx = kω*cos(kω(x-shift))
   template <typename Input, typename Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
-    using real_t = typename Output::DType;
     const int batch_size = X.GetSize() / this->n_dims_;
-    const real_t* X_data = X.Read();
-    real_t* dY_data = dY.Write();
+    const T* X_data = X.Read();
+    T* dY_data = dY.Write();
 
     if (dim != 0) {
       // For 1D basis, derivatives with respect to other dimensions are zero
       for (int i = 0; i < this->n_codims_ * batch_size; ++i) {
-        dY_data[i] = real_t(0);
+        dY_data[i] = T(0);
       }
       return;
     }
 
     // Constant term derivative is zero
     for (int i = 0; i < batch_size; ++i) {
-      dY_data[i * this->n_codims_] = real_t(0);
+      dY_data[i * this->n_codims_] = T(0);
     }
 
     // Derivatives of sine and cosine terms
     for (int k = 1; k <= max_freq_; ++k) {
       for (int i = 0; i < batch_size; ++i) {
-        real_t arg = real_t(k) * real_t(omega_) *
-                     (X_data[i * this->n_dims_] - real_t(shift_));
-        real_t k_omega = real_t(k) * real_t(omega_);
+        T arg = T(k) * T(omega_) * (X_data[i * this->n_dims_] - T(shift_));
+        T k_omega = T(k) * T(omega_);
         dY_data[(2 * k - 1) + i * this->n_codims_] =
             -k_omega * std::sin(arg);  // d(cos(kω(x-shift)))/dx
         dY_data[(2 * k) + i * this->n_codims_] =
@@ -721,10 +703,10 @@ class FourierBasis : public OrthogonalBasis<FourierBasis> {
 
  private:
   int max_freq_;  ///< Maximum frequency
-  real_t low_;    ///< Lower bound of interval
-  real_t high_;   ///< Upper bound of interval
-  real_t omega_;  ///< Angular frequency: 2π/(high-low)
-  real_t shift_;  ///< Interval shift: low
+  T low_;         ///< Lower bound of interval
+  T high_;        ///< Upper bound of interval
+  T omega_;       ///< Angular frequency: 2π/(high-low)
+  T shift_;       ///< Interval shift: low
 };
 
 /// @brief Spherical harmonic basis functions
@@ -736,13 +718,13 @@ class FourierBasis : public OrthogonalBasis<FourierBasis> {
 /// For max_degree = l, the number of basis functions is (l+1)².
 /// The basis includes all Y_l^m for l = 0, ..., max_degree and m = -l, ...,
 /// l.
-class SphericalHarmonicBasis : public OrthogonalBasis<SphericalHarmonicBasis> {
+template <typename T>
+class SphericalHarmonicBasis
+    : public OrthogonalBasis<T, SphericalHarmonicBasis<T>> {
  public:
-  using Self = SphericalHarmonicBasis;
-  using Base = OrthogonalBasis<Self>;
-  friend class OrthogonalBasis<Self>;
-  friend class Basis<Self>;
-  friend class Operator<Basis<Self>>;
+  using Self = SphericalHarmonicBasis<T>;
+  using Base = OrthogonalBasis<T, Self>;
+  friend class OrthogonalBasis<T, Self>;
 
  public:
   /// @brief Constructor
@@ -763,14 +745,14 @@ class SphericalHarmonicBasis : public OrthogonalBasis<SphericalHarmonicBasis> {
 
   /// @brief Update mass matrix when normalization changes
   void UpdateMassMatrix() {
-    real_t* mass_data = this->mass_.Write();
+    T* mass_data = this->mass_.Write();
     for (int l = 0; l <= max_degree_; ++l) {
       for (int m = -l; m <= l; ++m) {
         int idx = l * l + l + m;  // Index mapping
         if (this->is_normalized_) {
-          mass_data[idx] = real_t(1);
+          mass_data[idx] = T(1);
         } else {
-          mass_data[idx] = (real_t(4) * real_t(M_PI)) / real_t(2 * l + 1);
+          mass_data[idx] = (T(4) * T(M_PI)) / T(2 * l + 1);
         }
       }
     }
@@ -788,18 +770,18 @@ class SphericalHarmonicBasis : public OrthogonalBasis<SphericalHarmonicBasis> {
   template <typename Input, typename Output>
   void EvalImpl(const Input& X, Output& Y) const {
     const int batch_size = X.GetSize() / this->n_dims_;
-    const real_t* X_data = X.Read();
-    real_t* Y_data = Y.Write();
+    const T* X_data = X.Read();
+    T* Y_data = Y.Write();
 
     for (int i = 0; i < batch_size; ++i) {
-      real_t theta = X_data[0 + i * this->n_dims_];
-      real_t phi = X_data[1 + i * this->n_dims_];
-      real_t cos_theta = std::cos(theta);
+      T theta = X_data[0 + i * this->n_dims_];
+      T phi = X_data[1 + i * this->n_dims_];
+      T cos_theta = std::cos(theta);
 
       int idx = 0;
 
       // Loop over degrees l = 0, 1, 2, ..., max_degree
-      DVector<real_t> P_lm(max_degree_ + 1);
+      DVector<T> P_lm(max_degree_ + 1);
       for (int l = 0; l <= max_degree_; ++l) {
         // Compute associated Legendre polynomials P_l^m(cos(θ))
         // for m = 0, 1, ..., l
@@ -812,12 +794,12 @@ class SphericalHarmonicBasis : public OrthogonalBasis<SphericalHarmonicBasis> {
 
         // m > 0 (tesseral and sectoral harmonics)
         for (int m = 1; m <= l; ++m) {
-          real_t norm = CalcNormalizationFactor(l, m);
+          T norm = CalcNormalizationFactor(l, m);
           Y_data[idx + i * this->n_codims_] =
-              norm * P_lm[m] * std::cos(real_t(m) * phi);
+              norm * P_lm[m] * std::cos(T(m) * phi);
           idx++;
           Y_data[idx + i * this->n_codims_] =
-              norm * P_lm[m] * std::sin(real_t(m) * phi);
+              norm * P_lm[m] * std::sin(T(m) * phi);
           idx++;
         }
       }
@@ -836,11 +818,11 @@ class SphericalHarmonicBasis : public OrthogonalBasis<SphericalHarmonicBasis> {
   template <typename Input, typename Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     const int batch_size = X.GetSize() / this->n_dims_;
-    real_t* dY_data = dY.Write();
+    T* dY_data = dY.Write();
 
     // Stub: set derivatives to zero (should be implemented properly)
     for (int i = 0; i < this->n_codims_ * batch_size; ++i) {
-      dY_data[i] = real_t(0);
+      dY_data[i] = T(0);
     }
   }
 
@@ -853,30 +835,29 @@ class SphericalHarmonicBasis : public OrthogonalBasis<SphericalHarmonicBasis> {
   /// @param l Degree
   /// @param x Argument (cos(θ))
   /// @param P_lm Output array of size l+1
-  void CalcAssociatedLegendre(int l, real_t x, real_t* P_lm) const {
+  void CalcAssociatedLegendre(int l, T x, T* P_lm) const {
     // P_l^l(x) = (-1)^l * (2l-1)!! * (1-x²)^(l/2)
-    real_t sin_theta_sq = real_t(1) - x * x;
-    real_t P_ll = real_t(1);
-    real_t fact = real_t(1);
+    T sin_theta_sq = T(1) - x * x;
+    T P_ll = T(1);
+    T fact = T(1);
 
     for (int m = 1; m <= l; ++m) {
       P_ll *= -fact * std::sqrt(sin_theta_sq);
-      fact += real_t(2);
+      fact += T(2);
     }
     P_lm[l] = P_ll;
 
     if (l == 0) return;
 
     // P_l^(l-1)(x) = x * (2l-1) * P_(l-1)^(l-1)(x)
-    real_t P_lm1 = x * real_t(2 * l - 1) * P_ll;
+    T P_lm1 = x * T(2 * l - 1) * P_ll;
     if (l > 1) {
-      real_t P_lm2 = P_ll;
+      T P_lm2 = P_ll;
       for (int m = l - 2; m >= 0; --m) {
         P_lm[m + 1] = P_lm1;
         // P_l^m(x) = [(2l-1)*x*P_(l-1)^m(x) - (l+m-1)*P_(l-2)^m(x)] / (l-m)
-        real_t P_current =
-            (x * real_t(2 * l - 1) * P_lm1 - real_t(l + m + 1) * P_lm2) /
-            (real_t(l - m - 1));
+        T P_current =
+            (x * T(2 * l - 1) * P_lm1 - T(l + m + 1) * P_lm2) / (T(l - m - 1));
         P_lm2 = P_lm1;
         P_lm1 = P_current;
       }
@@ -889,13 +870,13 @@ class SphericalHarmonicBasis : public OrthogonalBasis<SphericalHarmonicBasis> {
   /// @param l Degree
   /// @param m Order
   /// @return Normalization factor
-  real_t CalcNormalizationFactor(int l, int m) const {
+  T CalcNormalizationFactor(int l, int m) const {
     // N_l^m = sqrt[(2l+1)/(4π) * (l-m)!/(l+m)!]
-    real_t factor = real_t(2 * l + 1) / (real_t(4) * real_t(M_PI));
+    T factor = T(2 * l + 1) / (T(4) * T(M_PI));
 
     // Compute (l-m)!/(l+m)! = 1/[(l-m+1)*(l-m+2)*...*(l+m)]
     for (int k = l - m + 1; k <= l + m; ++k) {
-      factor /= real_t(k);
+      factor /= T(k);
     }
 
     return std::sqrt(factor);
@@ -908,13 +889,13 @@ class SphericalHarmonicBasis : public OrthogonalBasis<SphericalHarmonicBasis> {
 /// locations. Common kernels include Gaussian, multiquadric, and inverse
 /// multiquadric. Input dimension is arbitrary.
 ///
-/// @tparam real_t Numeric type (e.g., double, float)
-class RadialBasis : public Basis<RadialBasis> {
+/// @tparam T Numeric type (e.g., double, float)
+template <typename T>
+class RadialBasis : public Basis<RadialBasis<T>> {
  public:
-  using Self = RadialBasis;
+  using Self = RadialBasis<T>;
   using Base = Basis<Self>;
   friend class Basis<Self>;
-  friend class Operator<Basis<Self>>;
 
  public:
   /// @brief RBF kernel types
@@ -934,16 +915,15 @@ class RadialBasis : public Basis<RadialBasis> {
   /// @param kernel Kernel type
   template <typename CenterArray>
   RadialBasis(int n_dims, int n_centers, const CenterArray& centers,
-              real_t epsilon = 1.,
-              KernelType kernel = KernelType::kGaussian)
+              T epsilon = T(1), KernelType kernel = KernelType::kGaussian)
       : Base(n_dims, n_centers),
         n_centers_(n_centers),
         epsilon_(epsilon),
         kernel_type_(kernel),
         centers_(n_centers, n_dims) {
     // Copy centers
-    real_t* centers_data = centers_.Write();
-    const real_t* input_centers = centers.Read();
+    T* centers_data = centers_.Write();
+    const T* input_centers = centers.Read();
     const int total_size = n_centers * n_dims;
     for (int i = 0; i < total_size; ++i) {
       centers_data[i] = input_centers[i];
@@ -957,7 +937,7 @@ class RadialBasis : public Basis<RadialBasis> {
   int NCenters() const { return n_centers_; }
 
   /// @brief Get shape parameter
-  real_t Epsilon() const { return epsilon_; }
+  T Epsilon() const { return epsilon_; }
 
   /// @brief Get kernel type
   KernelType GetKernel() const { return kernel_type_; }
@@ -970,19 +950,19 @@ class RadialBasis : public Basis<RadialBasis> {
   /// @param batch_size Number of points to evaluate
   ///
   /// Evaluates RBF kernel φ(||x - c_i||) for each center c_i
-  void DoEvalImpl(const real_t* X_data, real_t* Y_data, int batch_size) const {
-    const real_t* centers_data = centers_.Read();
+  void DoEvalImpl(const T* X_data, T* Y_data, int batch_size) const {
+    const T* centers_data = centers_.Read();
 
     for (int i = 0; i < batch_size; ++i) {
       for (int j = 0; j < n_centers_; ++j) {
         // Compute distance r = ||X[:][i] - centers_[j]||
-        real_t r_sq = real_t(0);
+        T r_sq = T(0);
         for (int k = 0; k < this->n_dims_; ++k) {
-          real_t diff = X_data[k + i * this->n_dims_] -
-                        centers_data[k + j * this->n_dims_];
+          T diff = X_data[k + i * this->n_dims_] -
+                   centers_data[k + j * this->n_dims_];
           r_sq += diff * diff;
         }
-        real_t r = std::sqrt(r_sq);
+        T r = std::sqrt(r_sq);
 
         // Evaluate kernel
         Y_data[j + i * this->n_codims_] = CalcKernel(r);
@@ -998,46 +978,45 @@ class RadialBasis : public Basis<RadialBasis> {
   /// @param dim Dimension index for partial derivative
   ///
   /// Stub implementation - sets derivatives to zero (should be implemented)
-  void DoDiffImpl(const real_t* X_data, real_t* dY_data, int batch_size,
-                  int dim) const {
+  void DoDiffImpl(const T* X_data, T* dY_data, int batch_size, int dim) const {
     // Stub: set derivatives to zero (should be implemented properly)
     for (int i = 0; i < this->n_codims_ * batch_size; ++i) {
-      dY_data[i] = real_t(0);
+      dY_data[i] = T(0);
     }
   }
 
  private:
-  int n_centers_;            ///< Number of RBF centers
-  real_t epsilon_;           ///< Shape parameter
-  KernelType kernel_type_;   ///< Kernel type
-  DMatrix<real_t> centers_;  ///< Center locations (n_centers × n_dims)
+  int n_centers_;           ///< Number of RBF centers
+  T epsilon_;               ///< Shape parameter
+  KernelType kernel_type_;  ///< Kernel type
+  DMatrix<T> centers_;      ///< Center locations (n_centers × n_dims)
 
   /// @brief Evaluate RBF kernel at distance r
   ///
   /// @param r Distance from center
   /// @return Kernel value
-  real_t CalcKernel(real_t r) const {
-    real_t eps_r = epsilon_ * r;
-    real_t eps_r_sq = eps_r * eps_r;
+  T CalcKernel(T r) const {
+    T eps_r = epsilon_ * r;
+    T eps_r_sq = eps_r * eps_r;
 
     switch (kernel_type_) {
       case KernelType::kGaussian:
         return std::exp(-eps_r_sq);
 
       case KernelType::kMultiquadric:
-        return std::sqrt(real_t(1) + eps_r_sq);
+        return std::sqrt(T(1) + eps_r_sq);
 
       case KernelType::kInverseMultiquadric:
-        return real_t(1) / std::sqrt(real_t(1) + eps_r_sq);
+        return T(1) / std::sqrt(T(1) + eps_r_sq);
 
       case KernelType::kThinPlateSpline:
-        if (r < real_t(1e-10)) {
-          return real_t(0);
+        if (r < T(1e-10)) {
+          return T(0);
         }
         return r * r * std::log(r);
 
       default:
-        return real_t(0);
+        return T(0);
     }
   }
 };

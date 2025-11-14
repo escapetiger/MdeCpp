@@ -20,6 +20,7 @@
 #include "../generic/globals.h"
 #include "../generic/error.h"
 #include "../generic/marray.h"
+#include "../generic/mspan.h"
 
 #ifdef MDECPP_USE_MKL
 #define EIGEN_USE_MKL_ALL
@@ -163,23 +164,30 @@ namespace mdecpp {
 // Eigen Type Aliases
 // ============================================================================
 
+/// @brief Default Eigen storage order based on MdeCpp's DefaultLayout
+/// LayoutLeft (column-major) → Eigen::ColMajor
+/// LayoutRight (row-major) → Eigen::RowMajor
+constexpr int kDefaultEigenOptions = std::is_same_v<DefaultLayout, LayoutLeft>
+                                         ? Eigen::ColMajor
+                                         : Eigen::RowMajor;
+
 /// @brief Eigen dynamic-size vector (column vector)
-template <typename Scalar, int Options = Eigen::ColMajor>
+template <typename Scalar, int Options = kDefaultEigenOptions>
 using EDVector = Eigen::Matrix<Scalar, Eigen::Dynamic, 1, Options>;
 
 /// @brief Eigen static-size vector (column vector)
-template <typename Scalar, int Size, int Options = Eigen::ColMajor>
+template <typename Scalar, int Size, int Options = kDefaultEigenOptions>
 using ESVector = Eigen::Matrix<Scalar, Size, 1, Options>;
 
 /// @brief Eigen dynamic-size matrix
-template <typename Scalar, int Options = Eigen::ColMajor>
+template <typename Scalar, int Options = kDefaultEigenOptions>
 using EDMatrix = Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic, Options>;
 
 /// @brief Eigen static-size matrix
-template <typename Scalar, int Row, int Col, int Options = Eigen::ColMajor>
+template <typename Scalar, int Row, int Col, int Options = kDefaultEigenOptions>
 using ESMatrix = Eigen::Matrix<Scalar, Row, Col, Options>;
 
-template <typename Scalar, int Options = Eigen::ColMajor>
+template <typename Scalar, int Options = kDefaultEigenOptions>
 using SpMatrix = Eigen::SparseMatrix<Scalar, Options>;
 
 // sparse lapack
@@ -688,7 +696,7 @@ void SMatrixToEigen(const SMatrix<T, M, N>& src, ESMatrix<T, M, N>& dest) {
 /// @param dest Destination MdeCpp DVector (will be resized)
 template <typename T>
 void DVectorFromEigen(const EDVector<T>& src, DVector<T>& dest) {
-  dest.SetShape(src.size());
+  dest.SetShape(DShape<1>(src.size()));
   T* dest_ptr = dest.ReadWrite();
   for (int i = 0; i < src.size(); ++i) {
     dest_ptr[i] = src(i);
@@ -711,7 +719,7 @@ void SVectorFromEigen(const ESVector<T, N>& src, SVector<T, N>& dest) {
 /// @param dest Destination MdeCpp DMatrix (will be resized)
 template <typename T>
 void DMatrixFromEigen(const EDMatrix<T>& src, DMatrix<T>& dest) {
-  dest.SetShape(src.rows(), src.cols());
+  dest.SetShape(DShape<2>(src.rows(), src.cols()));
   T* dest_ptr = dest.ReadWrite();
   // Copy column-major data (both Eigen and MdeCpp use LayoutLeft)
   for (int j = 0; j < src.cols(); ++j) {

@@ -28,12 +28,12 @@
 ///
 /// @par Example - Solve Ax = b:
 /// @code
-/// MatrixXd A(N, N);  // Input matrix
-/// MatrixXd L(N, N);  // Lower triangular
-/// MatrixXd U(N, N);  // Upper triangular
+/// MatrixXr A(N, N);  // Input matrix
+/// MatrixXr L(N, N);  // Lower triangular
+/// MatrixXr U(N, N);  // Upper triangular
 /// VectorXi P(N);     // Permutation vector
-/// VectorXd b(N);     // Right-hand side
-/// VectorXd x(N);     // Solution
+/// VectorXr b(N);     // Right-hand side
+/// VectorXr x(N);     // Solution
 ///
 /// mdecpp::LUP(A, L, U, P);         // Decompose
 /// mdecpp::LUPSolve(L, U, P, b, x); // Solve for x
@@ -41,10 +41,10 @@
 ///
 /// @par Example - In-place decomposition:
 /// @code
-/// MatrixXd A(N, N);  // Input matrix
+/// MatrixXr A(N, N);  // Input matrix
 /// VectorXi P(N);     // Permutation vector
-/// VectorXd b(N);     // Right-hand side
-/// VectorXd x(N);     // Solution
+/// VectorXr b(N);     // Right-hand side
+/// VectorXr x(N);     // Solution
 ///
 /// if (mdecpp::LUP(A, P)) {
 ///   // A now contains both L and U
@@ -82,9 +82,9 @@ namespace mdecpp {
 ///
 /// @par Example:
 /// @code
-/// MatrixXd A(N, N);  // Input matrix
-/// MatrixXd L(N, N);  // Lower triangular
-/// MatrixXd U(N, N);  // Upper triangular
+/// MatrixXr A(N, N);  // Input matrix
+/// MatrixXr L(N, N);  // Lower triangular
+/// MatrixXr U(N, N);  // Upper triangular
 /// VectorXi P(N);     // Permutation vector
 /// mdecpp::LUP(A, L, U, P);
 /// @endcode
@@ -112,11 +112,11 @@ void LUP(Matrix& A, Matrix& L, Matrix& U, Vector& P);
 ///
 /// @par Example:
 /// @code
-/// MatrixXd L(N, N);  // From LUP decomposition
-/// MatrixXd U(N, N);  // From LUP decomposition
+/// MatrixXr L(N, N);  // From LUP decomposition
+/// MatrixXr U(N, N);  // From LUP decomposition
 /// VectorXi P(N);     // From LUP decomposition
-/// VectorXd b(N);     // Right-hand side
-/// VectorXd X(N);     // Solution
+/// VectorXr b(N);     // Right-hand side
+/// VectorXr X(N);     // Solution
 /// mdecpp::LUPSolve(L, U, P, b, X);
 /// @endcode
 template <typename Matrix, typename Vector, typename Pivot,
@@ -143,7 +143,7 @@ void LUPSolve(const Matrix& L, const Matrix& U, const Pivot& P, const Vector& b,
 ///
 /// @par Example:
 /// @code
-/// MatrixXd A(N, N);  // Input matrix
+/// MatrixXr A(N, N);  // Input matrix
 /// VectorXi P(N);     // Permutation vector
 /// if (mdecpp::LUP(A, P)) {
 ///   // Decomposition successful
@@ -170,10 +170,10 @@ bool LUP(Matrix& A, Vector& P);
 ///
 /// @par Example:
 /// @code
-/// MatrixXd A(N, N);  // From in-place LUP
+/// MatrixXr A(N, N);  // From in-place LUP
 /// VectorXi P(N);     // From in-place LUP
-/// VectorXd b(N);     // Right-hand side
-/// VectorXd X(N);     // Solution
+/// VectorXr b(N);     // Right-hand side
+/// VectorXr X(N);     // Solution
 /// mdecpp::LUPSolve(A, P, b, X);
 /// @endcode
 template <typename Matrix, typename Vector, typename Pivot,

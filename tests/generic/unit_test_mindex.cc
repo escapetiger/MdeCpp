@@ -8,8 +8,7 @@
 // ============================================================================
 
 #include <gtest/gtest.h>
-
-#include "generic/mindex.h"
+#include "common.h"
 
 namespace mdecpp {
 

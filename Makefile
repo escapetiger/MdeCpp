@@ -21,6 +21,11 @@ BUILD_DIR = $(ROOT_DIR)/build
 all: build compile 
 
 build:
+	@mkdir -p $(BUILD_DIR)
+	@cmake -S . -B $(BUILD_DIR)
+
+.PHONY: configure
+configure:
 	@cmake -S . -B $(BUILD_DIR)
 
 .PHONY: compile

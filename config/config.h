@@ -28,6 +28,7 @@ namespace mdecpp {
 #error "DOUBLE and SINGLE precision cannot both be specified"
 #endif
 
+// Type alias for real number type
 #ifdef MDECPP_USE_SINGLE
 using real_t = float;
 #elif defined MDECPP_USE_DOUBLE
@@ -36,6 +37,7 @@ using real_t = double;
 #error "Either DOUBLE or SINGLE precision must be specified"
 #endif
 
+// User-defined literals for real_t
 MDECPP_HOST_DEVICE
 constexpr real_t operator""_r(long double v) { return static_cast<real_t>(v); }
 

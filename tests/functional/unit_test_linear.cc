@@ -19,7 +19,7 @@ namespace mdecpp {
 // ============================================================================
 
 template <typename MemType>
-using ConstantTest = BackendTest<MemType>;
+using ConstantTest = BaseTest<MemType>;
 
 TYPED_TEST_SUITE(ConstantTest, AllMemoryTypes);
 
@@ -43,21 +43,16 @@ TYPED_TEST(ConstantTest, Evaluation) {
   Constant<real_t> f(3, 2, 4.0_r);
 
   // Create input: 3 points in 3D space
-  auto X = this->template CreateMatrix<real_t>(3, 3);
-  real_t X_data[] = {1.0_r, 2.0_r, 3.0_r,
-                     4.0_r, 5.0_r, 6.0_r,
-                     7.0_r, 8.0_r, 9.0_r};
-  this->InitMatrix(X, X_data);
+  DMatrix<real_t> X(this->kMemType, 3, 3);
+  X << 1.0_r, 2.0_r, 3.0_r, 4.0_r, 5.0_r, 6.0_r, 7.0_r, 8.0_r, 9.0_r;
 
   // Create output: should be (2, 3) with all values = 4.0
-  auto Y = this->template CreateMatrix<real_t>(2, 3);
+  DMatrix<real_t> Y(this->kMemType, 2, 3);
 
   f.Eval(X, Y);
 
   // Copy back to host for verification
-  DMatrix<real_t> Y_host(MemoryType::kHost, 2, 3);
-  Y_host.CopyFrom(Y);
-  const real_t* Y_result = Y_host.Read();
+  const real_t* Y_result = Y.HostRead();
 
   // All values should be 4.0
   for (int i = 0; i < 6; ++i) {
@@ -69,20 +64,16 @@ TYPED_TEST(ConstantTest, Derivative) {
   Constant<real_t> f(3, 2, 4.0_r);
 
   // Create input points
-  auto X = this->template CreateMatrix<real_t>(3, 2);
-  real_t X_data[] = {1.0_r, 2.0_r, 3.0_r,
-                     4.0_r, 5.0_r, 6.0_r};
-  this->InitMatrix(X, X_data);
+  DMatrix<real_t> X(this->kMemType, 3, 2);
+  X << 1.0_r, 2.0_r, 3.0_r, 4.0_r, 5.0_r, 6.0_r;
 
   // Create output for derivative w.r.t. dimension 1
-  auto dY = this->template CreateMatrix<real_t>(2, 2);
+  DMatrix<real_t> dY(this->kMemType, 2, 2);
 
   f.Diff(X, dY, 1);
 
   // Copy back to host
-  DMatrix<real_t> dY_host(MemoryType::kHost, 2, 2);
-  dY_host.CopyFrom(dY);
-  const real_t* dY_result = dY_host.Read();
+  const real_t* dY_result = dY.HostRead();
 
   // All derivatives should be 0
   for (int i = 0; i < 4; ++i) {
@@ -95,7 +86,7 @@ TYPED_TEST(ConstantTest, Derivative) {
 // ============================================================================
 
 template <typename MemType>
-using LinearTest = BackendTest<MemType>;
+using LinearTest = BaseTest<MemType>;
 
 TYPED_TEST_SUITE(LinearTest, AllMemoryTypes);
 
@@ -112,19 +103,18 @@ TYPED_TEST(LinearTest, SetGetMatrix) {
   // Set matrix A to:
   // [1.0  2.0  3.0]
   // [4.0  5.0  6.0]
-  f.SetA(0, 0, 1.0_r);
-  f.SetA(0, 1, 2.0_r);
-  f.SetA(0, 2, 3.0_r);
-  f.SetA(1, 0, 4.0_r);
-  f.SetA(1, 1, 5.0_r);
-  f.SetA(1, 2, 6.0_r);
+  DMatrix<real_t> A(this->kMemType, 2, 3);
+  A << 1.0_r, 2.0_r, 3.0_r, 4.0_r, 5.0_r, 6.0_r;
+  f.SetA(A);
 
-  EXPECT_EQ(f.GetA(0, 0), 1.0_r);
-  EXPECT_EQ(f.GetA(0, 1), 2.0_r);
-  EXPECT_EQ(f.GetA(0, 2), 3.0_r);
-  EXPECT_EQ(f.GetA(1, 0), 4.0_r);
-  EXPECT_EQ(f.GetA(1, 1), 5.0_r);
-  EXPECT_EQ(f.GetA(1, 2), 6.0_r);
+  const real_t* A_result = f.GetA().HostRead();
+
+  EXPECT_EQ(A_result[0], 1.0_r);
+  EXPECT_EQ(A_result[1], 2.0_r);
+  EXPECT_EQ(A_result[2], 3.0_r);
+  EXPECT_EQ(A_result[3], 4.0_r);
+  EXPECT_EQ(A_result[4], 5.0_r);
+  EXPECT_EQ(A_result[5], 6.0_r);
 }
 
 TYPED_TEST(LinearTest, SetIdentity) {
@@ -132,14 +122,15 @@ TYPED_TEST(LinearTest, SetIdentity) {
   f.SetIdentity(2.0_r);
 
   // Check diagonal elements
-  EXPECT_EQ(f.GetA(0, 0), 2.0_r);
-  EXPECT_EQ(f.GetA(1, 1), 2.0_r);
-  EXPECT_EQ(f.GetA(2, 2), 2.0_r);
+  const real_t* A_result = f.GetA().HostRead();
+  EXPECT_EQ(A_result[0], 2.0_r);
+  EXPECT_EQ(A_result[4], 2.0_r);
+  EXPECT_EQ(A_result[8], 2.0_r);
 
   // Check off-diagonal elements
-  EXPECT_EQ(f.GetA(0, 1), 0.0_r);
-  EXPECT_EQ(f.GetA(0, 2), 0.0_r);
-  EXPECT_EQ(f.GetA(1, 0), 0.0_r);
+  EXPECT_EQ(A_result[1], 0.0_r);
+  EXPECT_EQ(A_result[2], 0.0_r);
+  EXPECT_EQ(A_result[3], 0.0_r);
 }
 
 TYPED_TEST(LinearTest, Evaluation) {
@@ -148,26 +139,21 @@ TYPED_TEST(LinearTest, Evaluation) {
   // Set A to:
   // [1.0  2.0]
   // [3.0  4.0]
-  f.SetA(0, 0, 1.0_r);
-  f.SetA(0, 1, 2.0_r);
-  f.SetA(1, 0, 3.0_r);
-  f.SetA(1, 1, 4.0_r);
+  DMatrix<real_t> A(this->kMemType, 2, 2);
+  A << 1.0_r, 2.0_r, 3.0_r, 4.0_r;
+  f.SetA(A);
 
   // Input X = [[1.0, 2.0],
   //            [3.0, 4.0]] (2 points in 2D)
-  auto X = this->template CreateMatrix<real_t>(2, 2);
-  real_t X_data[] = {1.0_r, 3.0_r,
-                     2.0_r, 4.0_r};
-  this->InitMatrix(X, X_data);
+  DMatrix<real_t> X(this->kMemType, 2, 2);
+  X << 1.0_r, 2.0_r, 3.0_r, 4.0_r;
 
-  auto Y = this->template CreateMatrix<real_t>(2, 2);
+  DMatrix<real_t> Y(this->kMemType, 2, 2);
   f.Eval(X, Y);
 
   // Y = A*X = [[1*1+2*3, 1*2+2*4], = [[7,  10],
   //            [3*1+4*3, 3*2+4*4]]    [15, 22]]
-  DMatrix<real_t> Y_host(MemoryType::kHost, 2, 2);
-  Y_host.CopyFrom(Y);
-  const real_t* Y_result = Y_host.Read();
+  const real_t* Y_result = Y.HostRead();
 
   EXPECT_NEAR(Y_result[0], 7.0_r, 1e-10);
   EXPECT_NEAR(Y_result[1], 15.0_r, 1e-10);
@@ -179,25 +165,18 @@ TYPED_TEST(LinearTest, Derivative) {
   Linear<real_t> f(3, 2);
 
   // Set matrix A
-  f.SetA(0, 0, 1.0_r);
-  f.SetA(0, 1, 2.0_r);
-  f.SetA(0, 2, 3.0_r);
-  f.SetA(1, 0, 4.0_r);
-  f.SetA(1, 1, 5.0_r);
-  f.SetA(1, 2, 6.0_r);
+  DMatrix<real_t> A(this->kMemType, 2, 3);
+  A << 1.0_r, 2.0_r, 3.0_r, 4.0_r, 5.0_r, 6.0_r;
+  f.SetA(A);
 
-  auto X = this->template CreateMatrix<real_t>(3, 2);
-  real_t X_data[] = {1.0_r, 2.0_r, 3.0_r,
-                     4.0_r, 5.0_r, 6.0_r};
-  this->InitMatrix(X, X_data);
+  DMatrix<real_t> X(this->kMemType, 3, 2);
+  X << 1.0_r, 2.0_r, 3.0_r, 4.0_r, 5.0_r, 6.0_r;
 
   // Derivative w.r.t. dimension 1 should be A[:,1] = [2.0, 5.0]
-  auto dY = this->template CreateMatrix<real_t>(2, 2);
+  DMatrix<real_t> dY(this->kMemType, 2, 2);
   f.Diff(X, dY, 1);
 
-  DMatrix<real_t> dY_host(MemoryType::kHost, 2, 2);
-  dY_host.CopyFrom(dY);
-  const real_t* dY_result = dY_host.Read();
+  const real_t* dY_result = dY.HostRead();
 
   // All points should have same derivative (constant Jacobian)
   EXPECT_NEAR(dY_result[0], 2.0_r, 1e-10);
@@ -211,7 +190,7 @@ TYPED_TEST(LinearTest, Derivative) {
 // ============================================================================
 
 template <typename MemType>
-using AffineTest = BackendTest<MemType>;
+using AffineTest = BaseTest<MemType>;
 
 TYPED_TEST_SUITE(AffineTest, AllMemoryTypes);
 
@@ -226,21 +205,23 @@ TYPED_TEST(AffineTest, SetGetMatrixAndBias) {
   Affine<real_t> f(2, 2);
 
   // Set matrix A
-  f.SetA(0, 0, 1.0_r);
-  f.SetA(0, 1, 2.0_r);
-  f.SetA(1, 0, 3.0_r);
-  f.SetA(1, 1, 4.0_r);
+  DMatrix<real_t> A(this->kMemType, 2, 2);
+  A << 1.0_r, 2.0_r, 3.0_r, 4.0_r;
+  f.SetA(A);
 
   // Set bias b
-  f.SetB(0, 5.0_r);
-  f.SetB(1, 6.0_r);
+  DVector<real_t> b(this->kMemType, 2);
+  b << 5.0_r, 6.0_r;
+  f.SetB(b);
 
-  EXPECT_EQ(f.GetA(0, 0), 1.0_r);
-  EXPECT_EQ(f.GetA(0, 1), 2.0_r);
-  EXPECT_EQ(f.GetA(1, 0), 3.0_r);
-  EXPECT_EQ(f.GetA(1, 1), 4.0_r);
-  EXPECT_EQ(f.GetB(0), 5.0_r);
-  EXPECT_EQ(f.GetB(1), 6.0_r);
+  const real_t* A_result = f.GetA().HostRead();
+  const real_t* b_result = f.GetB().HostRead();
+  EXPECT_EQ(A_result[0], 1.0_r);
+  EXPECT_EQ(A_result[1], 2.0_r);
+  EXPECT_EQ(A_result[2], 3.0_r);
+  EXPECT_EQ(A_result[3], 4.0_r);
+  EXPECT_EQ(b_result[0], 5.0_r);
+  EXPECT_EQ(b_result[1], 6.0_r);
 }
 
 TYPED_TEST(AffineTest, SetIdentity) {
@@ -248,18 +229,19 @@ TYPED_TEST(AffineTest, SetIdentity) {
   f.SetIdentity(2.0_r, 3.0_r);
 
   // Check diagonal elements of A
-  EXPECT_EQ(f.GetA(0, 0), 2.0_r);
-  EXPECT_EQ(f.GetA(1, 1), 2.0_r);
-  EXPECT_EQ(f.GetA(2, 2), 2.0_r);
+  const real_t* A_result = f.GetA().HostRead();
+  EXPECT_EQ(A_result[0], 2.0_r);
+  EXPECT_EQ(A_result[4], 2.0_r);
+  EXPECT_EQ(A_result[8], 2.0_r);
 
   // Check off-diagonal elements of A
-  EXPECT_EQ(f.GetA(0, 1), 0.0_r);
-  EXPECT_EQ(f.GetA(1, 0), 0.0_r);
-
+  EXPECT_EQ(A_result[1], 0.0_r);
+  EXPECT_EQ(A_result[2], 0.0_r);
   // Check bias b
-  EXPECT_EQ(f.GetB(0), 3.0_r);
-  EXPECT_EQ(f.GetB(1), 3.0_r);
-  EXPECT_EQ(f.GetB(2), 3.0_r);
+  const real_t* b_result = f.GetB().HostRead();
+  EXPECT_EQ(b_result[0], 3.0_r);
+  EXPECT_EQ(b_result[1], 3.0_r);
+  EXPECT_EQ(b_result[2], 3.0_r);
 }
 
 TYPED_TEST(AffineTest, Evaluation) {
@@ -268,30 +250,26 @@ TYPED_TEST(AffineTest, Evaluation) {
   // Set A to:
   // [1.0  2.0]
   // [3.0  4.0]
-  f.SetA(0, 0, 1.0_r);
-  f.SetA(0, 1, 2.0_r);
-  f.SetA(1, 0, 3.0_r);
-  f.SetA(1, 1, 4.0_r);
+  DMatrix<real_t> A(this->kMemType, 2, 2);
+  A << 1.0_r, 2.0_r, 3.0_r, 4.0_r;
+  f.SetA(A);
 
   // Set b to [5.0, 6.0]
-  f.SetB(0, 5.0_r);
-  f.SetB(1, 6.0_r);
+  DVector<real_t> b(this->kMemType, 2);
+  b << 5.0_r, 6.0_r;
+  f.SetB(b);
 
   // Input X = [[1.0, 2.0],
   //            [3.0, 4.0]] (2 points in 2D)
-  auto X = this->template CreateMatrix<real_t>(2, 2);
-  real_t X_data[] = {1.0_r, 3.0_r,
-                     2.0_r, 4.0_r};
-  this->InitMatrix(X, X_data);
+  DMatrix<real_t> X(this->kMemType, 2, 2);
+  X << 1.0_r, 2.0_r, 3.0_r, 4.0_r;
 
-  auto Y = this->template CreateMatrix<real_t>(2, 2);
+  DMatrix<real_t> Y(this->kMemType, 2, 2);
   f.Eval(X, Y);
 
   // Y = A*X + b = [[1*1+2*3+5, 1*2+2*4+5], = [[12,  15],
   //                [3*1+4*3+6, 3*2+4*4+6]]    [21,  28]]
-  DMatrix<real_t> Y_host(MemoryType::kHost, 2, 2);
-  Y_host.CopyFrom(Y);
-  const real_t* Y_result = Y_host.Read();
+  const real_t* Y_result = Y.HostRead();
 
   EXPECT_NEAR(Y_result[0], 12.0_r, 1e-10);
   EXPECT_NEAR(Y_result[1], 21.0_r, 1e-10);
@@ -303,29 +281,23 @@ TYPED_TEST(AffineTest, Derivative) {
   Affine<real_t> f(3, 2);
 
   // Set matrix A
-  f.SetA(0, 0, 1.0_r);
-  f.SetA(0, 1, 2.0_r);
-  f.SetA(0, 2, 3.0_r);
-  f.SetA(1, 0, 4.0_r);
-  f.SetA(1, 1, 5.0_r);
-  f.SetA(1, 2, 6.0_r);
+  DMatrix<real_t> A(this->kMemType, 2, 3);
+  A << 1.0_r, 2.0_r, 3.0_r, 4.0_r, 5.0_r, 6.0_r;
+  f.SetA(A);
 
   // Set bias (should not affect derivative)
-  f.SetB(0, 10.0_r);
-  f.SetB(1, 20.0_r);
+  DVector<real_t> b(this->kMemType, 2);
+  b << 10.0_r, 20.0_r;
+  f.SetB(b);
 
-  auto X = this->template CreateMatrix<real_t>(3, 2);
-  real_t X_data[] = {1.0_r, 2.0_r, 3.0_r,
-                     4.0_r, 5.0_r, 6.0_r};
-  this->InitMatrix(X, X_data);
+  DMatrix<real_t> X(this->kMemType, 3, 2);
+  X << 1.0_r, 2.0_r, 3.0_r, 4.0_r, 5.0_r, 6.0_r;
 
   // Derivative w.r.t. dimension 2 should be A[:,2] = [3.0, 6.0]
-  auto dY = this->template CreateMatrix<real_t>(2, 2);
+  DMatrix<real_t> dY(this->kMemType, 2, 2);
   f.Diff(X, dY, 2);
 
-  DMatrix<real_t> dY_host(MemoryType::kHost, 2, 2);
-  dY_host.CopyFrom(dY);
-  const real_t* dY_result = dY_host.Read();
+  const real_t* dY_result = dY.HostRead();
 
   // All points should have same derivative (constant Jacobian)
   EXPECT_NEAR(dY_result[0], 3.0_r, 1e-10);
@@ -339,40 +311,31 @@ TYPED_TEST(AffineTest, DerivativeIndependentOfBias) {
   Affine<real_t> f2(2, 2);
 
   // Same A matrix for both
-  f1.SetA(0, 0, 1.0_r);
-  f1.SetA(0, 1, 2.0_r);
-  f1.SetA(1, 0, 3.0_r);
-  f1.SetA(1, 1, 4.0_r);
-
-  f2.SetA(0, 0, 1.0_r);
-  f2.SetA(0, 1, 2.0_r);
-  f2.SetA(1, 0, 3.0_r);
-  f2.SetA(1, 1, 4.0_r);
+  DMatrix<real_t> A(this->kMemType, 2, 2);
+  A << 1.0_r, 2.0_r, 3.0_r, 4.0_r;
+  f1.SetA(A);
+  f2.SetA(A);
 
   // Different bias
-  f1.SetB(0, 0.0_r);
-  f1.SetB(1, 0.0_r);
+  DVector<real_t> b1(this->kMemType, 2);
+  b1 << 0.0_r, 0.0_r;
+  f1.SetB(b1);
 
-  f2.SetB(0, 100.0_r);
-  f2.SetB(1, 200.0_r);
+  DVector<real_t> b2(this->kMemType, 2);
+  b2 << 100.0_r, 200.0_r;
+  f2.SetB(b2);
 
-  auto X = this->template CreateMatrix<real_t>(2, 1);
-  real_t X_data[] = {1.0_r, 2.0_r};
-  this->InitMatrix(X, X_data);
+  DMatrix<real_t> X(this->kMemType, 2, 1);
+  X << 1.0_r, 2.0_r;
 
-  auto dY1 = this->template CreateMatrix<real_t>(2, 1);
-  auto dY2 = this->template CreateMatrix<real_t>(2, 1);
+  DMatrix<real_t> dY1(this->kMemType, 2, 1);
+  DMatrix<real_t> dY2(this->kMemType, 2, 1);
 
   f1.Diff(X, dY1, 0);
   f2.Diff(X, dY2, 0);
 
-  DMatrix<real_t> dY1_host(MemoryType::kHost, 2, 1);
-  DMatrix<real_t> dY2_host(MemoryType::kHost, 2, 1);
-  dY1_host.CopyFrom(dY1);
-  dY2_host.CopyFrom(dY2);
-
-  const real_t* dY1_result = dY1_host.Read();
-  const real_t* dY2_result = dY2_host.Read();
+  const real_t* dY1_result = dY1.HostRead();
+  const real_t* dY2_result = dY2.HostRead();
 
   // Derivatives should be identical regardless of bias
   EXPECT_NEAR(dY1_result[0], dY2_result[0], 1e-10);

@@ -37,21 +37,21 @@
 /// using namespace mdecpp;
 ///
 /// // Arithmetic operators (uses MArray's operator+=, etc.)
-/// VectorXd a(100), b(100);
+/// VectorXr a(100), b(100);
 /// a = 1.0; b = 2.0;
-/// VectorXd c = a + b;       // Element-wise addition
+/// VectorXr c = a + b;       // Element-wise addition
 /// c = a * 2.0;              // Scalar multiplication
 ///
 /// // Unary mathematical functions (in-place style)
-/// VectorXd x(100), y(100);
+/// VectorXr x(100), y(100);
 /// x = 2.0;
 /// Sqrt(x, y);               // y = sqrt(x), no allocation
 ///
 /// // Functional style (allocates result)
-/// VectorXd z = Exp(x);      // z = exp(x)
+/// VectorXr z = Exp(x);      // z = exp(x)
 ///
 /// // Binary operations
-/// VectorXd d(100), e(100), f(100);
+/// VectorXr d(100), e(100), f(100);
 /// d = 1.0; e = 2.0;
 /// Max(d, e, f);             // f = max(d, e), element-wise
 ///
@@ -92,8 +92,8 @@ namespace mdecpp {
 ///
 /// @par Example:
 /// @code
-/// VectorXd a({1.0, 2.0, 3.0});
-/// VectorXd b = -a;  // b = {-1.0, -2.0, -3.0}
+/// VectorXr a({1.0, 2.0, 3.0});
+/// VectorXr b = -a;  // b = {-1.0, -2.0, -3.0}
 /// @endcode
 template <typename Tensor,
           typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
@@ -121,11 +121,11 @@ inline Tensor operator-(const Tensor& x) {
 ///
 /// @par Example:
 /// @code
-/// VectorXd a({1.0, 2.0, 3.0});
-/// VectorXd b({4.0, 5.0, 6.0});
-/// VectorXd c = a + b;  // c = {5.0, 7.0, 9.0}
-/// VectorXd d = a + 10.0;  // d = {11.0, 12.0, 13.0}
-/// VectorXd e = 10.0 + a;  // e = {11.0, 12.0, 13.0}
+/// VectorXr a({1.0, 2.0, 3.0});
+/// VectorXr b({4.0, 5.0, 6.0});
+/// VectorXr c = a + b;  // c = {5.0, 7.0, 9.0}
+/// VectorXr d = a + 10.0;  // d = {11.0, 12.0, 13.0}
+/// VectorXr e = 10.0 + a;  // e = {11.0, 12.0, 13.0}
 /// @endcode
 template <typename Tensor,
           typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
@@ -155,7 +155,7 @@ inline Tensor operator+(Scalar lhs, const Tensor& rhs) {
   const T* y = rhs.Read();
   const bool use_dev = rhs.UseDevice();
   result.UseDevice(use_dev);
-  MDECPP_FORALL_SWITCH(use_dev, i, N, x[i] = static_cast<T>(lhs) + y[i];);
+  MDECPP_FORALL_SWITCH(use_dev, i, N, x[i] = T(lhs) + y[i];);
   return result;
 }
 
@@ -192,7 +192,7 @@ inline Tensor operator-(Scalar lhs, const Tensor& rhs) {
   const T* y = rhs.Read();
   const bool use_dev = rhs.UseDevice();
   result.UseDevice(use_dev);
-  MDECPP_FORALL_SWITCH(use_dev, i, N, x[i] = static_cast<T>(lhs) - y[i];);
+  MDECPP_FORALL_SWITCH(use_dev, i, N, x[i] = T(lhs) - y[i];);
   return result;
 }
 
@@ -229,7 +229,7 @@ inline Tensor operator*(Scalar lhs, const Tensor& rhs) {
   const T* y = rhs.Read();
   const bool use_dev = rhs.UseDevice();
   result.UseDevice(use_dev);
-  MDECPP_FORALL_SWITCH(use_dev, i, N, x[i] = static_cast<T>(lhs) * y[i];);
+  MDECPP_FORALL_SWITCH(use_dev, i, N, x[i] = T(lhs) * y[i];);
   return result;
 }
 
@@ -266,7 +266,7 @@ inline Tensor operator/(Scalar lhs, const Tensor& rhs) {
   const T* y = rhs.Read();
   const bool use_dev = rhs.UseDevice();
   result.UseDevice(use_dev);
-  MDECPP_FORALL_SWITCH(use_dev, i, N, x[i] = static_cast<T>(lhs) / y[i];);
+  MDECPP_FORALL_SWITCH(use_dev, i, N, x[i] = T(lhs) / y[i];);
   return result;
 }
 
@@ -324,8 +324,8 @@ inline bool operator!=(const Tensor& lhs, const Tensor& rhs) {
 ///
 /// @par Example:
 /// @code
-/// VectorXd x({1.0, -2.0, 3.0, -4.0});
-/// VectorXd y(4);
+/// VectorXr x({1.0, -2.0, 3.0, -4.0});
+/// VectorXr y(4);
 /// Abs(x, y);  // y = {1.0, 2.0, 3.0, 4.0}
 /// @endcode
 template <typename Tensor>
@@ -338,18 +338,6 @@ inline std::enable_if_t<kIsMArray<Tensor>> Abs(const Tensor& x, Tensor& y) {
   const bool use_dev = x.UseDevice();
   y.UseDevice(use_dev);
   MDECPP_FORALL_SWITCH(use_dev, i, N, ydata[i] = std::abs(xdata[i]););
-}
-
-/// @brief Element-wise absolute value (functional style)
-/// @tparam T Element type
-/// @tparam Shape Shape type
-/// @param x Input array
-/// @return New array with abs(x[i]) for each element
-template <typename Tensor>
-inline Tensor Abs(const Tensor& x) {
-  Tensor y(x.GetShape());
-  Abs(x, y);
-  return y;
 }
 
 /// @brief Element-wise square root (in-place)
@@ -369,14 +357,6 @@ inline std::enable_if_t<kIsMArray<Tensor>> Sqrt(const Tensor& x, Tensor& y) {
   MDECPP_FORALL_SWITCH(use_dev, i, N, ydata[i] = std::sqrt(xdata[i]););
 }
 
-/// @brief Element-wise square root (functional style)
-template <typename Tensor>
-inline Tensor Sqrt(const Tensor& x) {
-  Tensor y(x.GetShape());
-  Sqrt(x, y);
-  return y;
-}
-
 /// @brief Element-wise exponential function (in-place)
 template <typename Tensor>
 inline std::enable_if_t<kIsMArray<Tensor>> Exp(const Tensor& x, Tensor& y) {
@@ -388,14 +368,6 @@ inline std::enable_if_t<kIsMArray<Tensor>> Exp(const Tensor& x, Tensor& y) {
   const bool use_dev = x.UseDevice();
   y.UseDevice(use_dev);
   MDECPP_FORALL_SWITCH(use_dev, i, N, ydata[i] = std::exp(xdata[i]););
-}
-
-/// @brief Element-wise exponential function (functional style)
-template <typename Tensor>
-inline Tensor Exp(const Tensor& x) {
-  Tensor y(x.GetShape());
-  Exp(x, y);
-  return y;
 }
 
 /// @brief Element-wise natural logarithm (in-place)
@@ -411,14 +383,6 @@ inline std::enable_if_t<kIsMArray<Tensor>> Log(const Tensor& x, Tensor& y) {
   MDECPP_FORALL_SWITCH(use_dev, i, N, ydata[i] = std::log(xdata[i]););
 }
 
-/// @brief Element-wise natural logarithm (functional style)
-template <typename Tensor>
-inline Tensor Log(const Tensor& x) {
-  Tensor y(x.GetShape());
-  Log(x, y);
-  return y;
-}
-
 /// @brief Element-wise base-10 logarithm (in-place)
 template <typename Tensor>
 inline std::enable_if_t<kIsMArray<Tensor>> Log10(const Tensor& x, Tensor& y) {
@@ -430,14 +394,6 @@ inline std::enable_if_t<kIsMArray<Tensor>> Log10(const Tensor& x, Tensor& y) {
   const bool use_dev = x.UseDevice();
   y.UseDevice(use_dev);
   MDECPP_FORALL_SWITCH(use_dev, i, N, ydata[i] = std::log10(xdata[i]););
-}
-
-/// @brief Element-wise base-10 logarithm (functional style)
-template <typename Tensor>
-inline Tensor Log10(const Tensor& x) {
-  Tensor y(x.GetShape());
-  Log10(x, y);
-  return y;
 }
 
 /// @brief Element-wise sine function (in-place)
@@ -453,14 +409,6 @@ inline std::enable_if_t<kIsMArray<Tensor>> Sin(const Tensor& x, Tensor& y) {
   MDECPP_FORALL_SWITCH(use_dev, i, N, ydata[i] = std::sin(xdata[i]););
 }
 
-/// @brief Element-wise sine function (functional style)
-template <typename Tensor>
-inline Tensor Sin(const Tensor& x) {
-  Tensor y(x.GetShape());
-  Sin(x, y);
-  return y;
-}
-
 /// @brief Element-wise cosine function (in-place)
 template <typename Tensor>
 inline std::enable_if_t<kIsMArray<Tensor>> Cos(const Tensor& x, Tensor& y) {
@@ -472,14 +420,6 @@ inline std::enable_if_t<kIsMArray<Tensor>> Cos(const Tensor& x, Tensor& y) {
   const bool use_dev = x.UseDevice();
   y.UseDevice(use_dev);
   MDECPP_FORALL_SWITCH(use_dev, i, N, ydata[i] = std::cos(xdata[i]););
-}
-
-/// @brief Element-wise cosine function (functional style)
-template <typename Tensor>
-inline Tensor Cos(const Tensor& x) {
-  Tensor y(x.GetShape());
-  Cos(x, y);
-  return y;
 }
 
 /// @brief Element-wise tangent function (in-place)
@@ -495,14 +435,6 @@ inline std::enable_if_t<kIsMArray<Tensor>> Tan(const Tensor& x, Tensor& y) {
   MDECPP_FORALL_SWITCH(use_dev, i, N, ydata[i] = std::tan(xdata[i]););
 }
 
-/// @brief Element-wise tangent function (functional style)
-template <typename Tensor>
-inline Tensor Tan(const Tensor& x) {
-  Tensor y(x.GetShape());
-  Tan(x, y);
-  return y;
-}
-
 /// @brief Element-wise arc sine function (in-place)
 template <typename Tensor>
 inline std::enable_if_t<kIsMArray<Tensor>> Asin(const Tensor& x, Tensor& y) {
@@ -514,14 +446,6 @@ inline std::enable_if_t<kIsMArray<Tensor>> Asin(const Tensor& x, Tensor& y) {
   const bool use_dev = x.UseDevice();
   y.UseDevice(use_dev);
   MDECPP_FORALL_SWITCH(use_dev, i, N, ydata[i] = std::asin(xdata[i]););
-}
-
-/// @brief Element-wise arc sine function (functional style)
-template <typename Tensor>
-inline Tensor Asin(const Tensor& x) {
-  Tensor y(x.GetShape());
-  Asin(x, y);
-  return y;
 }
 
 /// @brief Element-wise arc cosine function (in-place)
@@ -537,14 +461,6 @@ inline std::enable_if_t<kIsMArray<Tensor>> Acos(const Tensor& x, Tensor& y) {
   MDECPP_FORALL_SWITCH(use_dev, i, N, ydata[i] = std::acos(xdata[i]););
 }
 
-/// @brief Element-wise arc cosine function (functional style)
-template <typename Tensor>
-inline Tensor Acos(const Tensor& x) {
-  Tensor y(x.GetShape());
-  Acos(x, y);
-  return y;
-}
-
 /// @brief Element-wise arc tangent function (in-place)
 template <typename Tensor>
 inline std::enable_if_t<kIsMArray<Tensor>> Atan(const Tensor& x, Tensor& y) {
@@ -556,14 +472,6 @@ inline std::enable_if_t<kIsMArray<Tensor>> Atan(const Tensor& x, Tensor& y) {
   const bool use_dev = x.UseDevice();
   y.UseDevice(use_dev);
   MDECPP_FORALL_SWITCH(use_dev, i, N, ydata[i] = std::atan(xdata[i]););
-}
-
-/// @brief Element-wise arc tangent function (functional style)
-template <typename Tensor>
-inline Tensor Atan(const Tensor& x) {
-  Tensor y(x.GetShape());
-  Atan(x, y);
-  return y;
 }
 
 /// @brief Element-wise hyperbolic sine function (in-place)
@@ -579,14 +487,6 @@ inline std::enable_if_t<kIsMArray<Tensor>> Sinh(const Tensor& x, Tensor& y) {
   MDECPP_FORALL_SWITCH(use_dev, i, N, ydata[i] = std::sinh(xdata[i]););
 }
 
-/// @brief Element-wise hyperbolic sine function (functional style)
-template <typename Tensor>
-inline Tensor Sinh(const Tensor& x) {
-  Tensor y(x.GetShape());
-  Sinh(x, y);
-  return y;
-}
-
 /// @brief Element-wise hyperbolic cosine function (in-place)
 template <typename Tensor>
 inline std::enable_if_t<kIsMArray<Tensor>> Cosh(const Tensor& x, Tensor& y) {
@@ -598,14 +498,6 @@ inline std::enable_if_t<kIsMArray<Tensor>> Cosh(const Tensor& x, Tensor& y) {
   const bool use_dev = x.UseDevice();
   y.UseDevice(use_dev);
   MDECPP_FORALL_SWITCH(use_dev, i, N, ydata[i] = std::cosh(xdata[i]););
-}
-
-/// @brief Element-wise hyperbolic cosine function (functional style)
-template <typename Tensor>
-inline Tensor Cosh(const Tensor& x) {
-  Tensor y(x.GetShape());
-  Cosh(x, y);
-  return y;
 }
 
 /// @brief Element-wise hyperbolic tangent function (in-place)
@@ -621,14 +513,6 @@ inline std::enable_if_t<kIsMArray<Tensor>> Tanh(const Tensor& x, Tensor& y) {
   MDECPP_FORALL_SWITCH(use_dev, i, N, ydata[i] = std::tanh(xdata[i]););
 }
 
-/// @brief Element-wise hyperbolic tangent function (functional style)
-template <typename Tensor>
-inline Tensor Tanh(const Tensor& x) {
-  Tensor y(x.GetShape());
-  Tanh(x, y);
-  return y;
-}
-
 /// @brief Element-wise floor function (in-place)
 template <typename Tensor>
 inline std::enable_if_t<kIsMArray<Tensor>> Floor(const Tensor& x, Tensor& y) {
@@ -640,14 +524,6 @@ inline std::enable_if_t<kIsMArray<Tensor>> Floor(const Tensor& x, Tensor& y) {
   const bool use_dev = x.UseDevice();
   y.UseDevice(use_dev);
   MDECPP_FORALL_SWITCH(use_dev, i, N, ydata[i] = std::floor(xdata[i]););
-}
-
-/// @brief Element-wise floor function (functional style)
-template <typename Tensor>
-inline Tensor Floor(const Tensor& x) {
-  Tensor y(x.GetShape());
-  Floor(x, y);
-  return y;
 }
 
 /// @brief Element-wise ceiling function (in-place)
@@ -663,14 +539,6 @@ inline std::enable_if_t<kIsMArray<Tensor>> Ceil(const Tensor& x, Tensor& y) {
   MDECPP_FORALL_SWITCH(use_dev, i, N, ydata[i] = std::ceil(xdata[i]););
 }
 
-/// @brief Element-wise ceiling function (functional style)
-template <typename Tensor>
-inline Tensor Ceil(const Tensor& x) {
-  Tensor y(x.GetShape());
-  Ceil(x, y);
-  return y;
-}
-
 /// @brief Element-wise square function (in-place)
 template <typename Tensor>
 inline std::enable_if_t<kIsMArray<Tensor>> Square(const Tensor& x, Tensor& y) {
@@ -682,14 +550,6 @@ inline std::enable_if_t<kIsMArray<Tensor>> Square(const Tensor& x, Tensor& y) {
   const bool use_dev = x.UseDevice();
   y.UseDevice(use_dev);
   MDECPP_FORALL_SWITCH(use_dev, i, N, ydata[i] = xdata[i] * xdata[i];);
-}
-
-/// @brief Element-wise square function (functional style)
-template <typename Tensor>
-inline Tensor Square(const Tensor& x) {
-  Tensor y(x.GetShape());
-  Square(x, y);
-  return y;
 }
 
 // ============================================================================
@@ -718,14 +578,6 @@ inline std::enable_if_t<kIsMArray<Tensor>> Max(const Tensor& a, const Tensor& b,
                        cdata[i] = (adata[i] > bdata[i]) ? adata[i] : bdata[i];);
 }
 
-/// @brief Element-wise maximum of two arrays (functional style)
-template <typename Tensor>
-inline Tensor Max(const Tensor& a, const Tensor& b) {
-  Tensor c(a.GetShape());
-  Max(a, b, c);
-  return c;
-}
-
 /// @brief Element-wise minimum of two arrays (in-place)
 /// @tparam T Element type
 /// @tparam Shape Shape type
@@ -748,14 +600,6 @@ inline std::enable_if_t<kIsMArray<Tensor>> Min(const Tensor& a, const Tensor& b,
                        cdata[i] = (adata[i] < bdata[i]) ? adata[i] : bdata[i];);
 }
 
-/// @brief Element-wise minimum of two arrays (functional style)
-template <typename Tensor>
-inline Tensor Min(const Tensor& a, const Tensor& b) {
-  Tensor c(a.GetShape());
-  Min(a, b, c);
-  return c;
-}
-
 /// @brief Element-wise power function (in-place)
 /// @param base Base array
 /// @param exp Exponent array
@@ -776,14 +620,6 @@ inline std::enable_if_t<kIsMArray<Tensor>> Pow(const Tensor& base,
   MDECPP_FORALL_SWITCH(use_dev, i, N, rdata[i] = std::pow(bdata[i], edata[i]););
 }
 
-/// @brief Element-wise power function (functional style)
-template <typename Tensor>
-inline Tensor Pow(const Tensor& base, const Tensor& exp) {
-  Tensor result(base.GetShape());
-  Pow(base, exp, result);
-  return result;
-}
-
 /// @brief Element-wise power with scalar exponent (in-place)
 template <typename Tensor, typename T = typename Tensor::DType>
 inline std::enable_if_t<kIsMArray<Tensor>> Pow(const Tensor& base, const T& exp,
@@ -795,14 +631,6 @@ inline std::enable_if_t<kIsMArray<Tensor>> Pow(const Tensor& base, const T& exp,
   const bool use_dev = base.UseDevice();
   result.UseDevice(use_dev);
   MDECPP_FORALL_SWITCH(use_dev, i, N, rdata[i] = std::pow(bdata[i], exp););
-}
-
-/// @brief Element-wise power with scalar exponent (functional style)
-template <typename Tensor, typename T = typename Tensor::DType>
-inline Tensor Pow(const Tensor& base, const T& exp) {
-  Tensor result(base.GetShape());
-  Pow(base, exp, result);
-  return result;
 }
 
 // ============================================================================
@@ -819,7 +647,7 @@ template <typename Tensor, typename T = typename Tensor::DType,
 inline T Sum(const Tensor& x) {
   const int N = x.GetSize();
   const T* data = x.Read();
-  T result = static_cast<T>(0);
+  T result = T(0);
   for (int i = 0; i < N; ++i) {
     result += data[i];
   }
@@ -836,7 +664,7 @@ template <typename Tensor, typename T = typename Tensor::DType,
 inline T Product(const Tensor& x) {
   const int N = x.GetSize();
   const T* data = x.Read();
-  T result = static_cast<T>(1);
+  T result = T(1);
   for (int i = 0; i < N; ++i) {
     result *= data[i];
   }
@@ -851,7 +679,7 @@ inline T Product(const Tensor& x) {
 template <typename Tensor, typename T = typename Tensor::DType,
           typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
 inline T Mean(const Tensor& x) {
-  return Sum(x) / static_cast<T>(x.GetSize());
+  return Sum(x) / T(x.GetSize());
 }
 
 /// @brief Maximum element value
@@ -913,7 +741,7 @@ inline T Min(const Tensor& x) {
 ///
 /// @par Usage Examples:
 /// @code
-/// VectorXd x(100);
+/// VectorXr x(100);
 /// double l1 = Norm(x, 1);      // L1 norm
 /// double l2 = Norm(x, 2);      // L2 norm (Euclidean)
 /// double l2_default = Norm(x); // L2 norm (default)
@@ -929,14 +757,14 @@ inline T Norm(const Tensor& x, int p = 2) {
 
   if (p == 1) {
     // L1 norm: sum of absolute values
-    T result = static_cast<T>(0);
+    T result = T(0);
     for (int i = 0; i < N; ++i) {
       result += std::abs(data[i]);
     }
     return result;
   } else if (p == 2) {
     // L2 norm: Euclidean norm
-    T result = static_cast<T>(0);
+    T result = T(0);
     for (int i = 0; i < N; ++i) {
       result += data[i] * data[i];
     }
@@ -951,14 +779,14 @@ inline T Norm(const Tensor& x, int p = 2) {
     return result;
   } else if (p > 0) {
     // General Lp norm
-    T result = static_cast<T>(0);
+    T result = T(0);
     for (int i = 0; i < N; ++i) {
-      result += std::pow(std::abs(data[i]), static_cast<T>(p));
+      result += std::pow(std::abs(data[i]), T(p));
     }
-    return std::pow(result, static_cast<T>(1.0) / static_cast<T>(p));
+    return std::pow(result, T(1.0) / T(p));
   } else {
     MDECPP_ASSERT(false, "invalid norm parameter p = " << p);
-    return static_cast<T>(0);
+    return T(0);
   }
 }
 
@@ -972,7 +800,7 @@ template <typename Tensor, typename T = typename Tensor::DType>
 inline std::enable_if_t<kIsMArray<Tensor>> Normalize(const Tensor& x, Tensor& y,
                                                      int p = 2) {
   T norm = Norm(x, p);
-  MDECPP_ASSERT(norm > static_cast<T>(0), "cannot normalize zero vector");
+  MDECPP_ASSERT(norm > T(0), "cannot normalize zero vector");
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
 
   const int N = x.GetSize();
@@ -981,14 +809,6 @@ inline std::enable_if_t<kIsMArray<Tensor>> Normalize(const Tensor& x, Tensor& y,
   const bool use_dev = x.UseDevice();
   y.UseDevice(use_dev);
   MDECPP_FORALL_SWITCH(use_dev, i, N, ydata[i] = xdata[i] / norm;);
-}
-
-/// @brief Normalize array to unit p-norm (functional style)
-template <typename Tensor, typename T = typename Tensor::DType>
-inline Tensor Normalize(const Tensor& x, int p = 2) {
-  Tensor y(x.GetShape());
-  Normalize(x, y, p);
-  return y;
 }
 
 /// @brief Dot product of two arrays
@@ -1003,7 +823,7 @@ inline T Dot(const Tensor& a, const Tensor& b) {
   const int N = a.GetSize();
   const T* adata = a.Read();
   const T* bdata = b.Read();
-  T result = static_cast<T>(0);
+  T result = T(0);
   for (int i = 0; i < N; i++) {
     result += adata[i] * bdata[i];
   }
@@ -1022,9 +842,9 @@ inline T Dot(const Tensor& a, const Tensor& b) {
 ///
 /// @par Example:
 /// @code
-/// MatrixXd A(3, 4);  // 3x4 matrix
-/// MatrixXd B(4, 5);  // 4x5 matrix
-/// MatrixXd C(3, 5);  // 3x5 result
+/// MatrixXr A(3, 4);  // 3x4 matrix
+/// MatrixXr B(4, 5);  // 4x5 matrix
+/// MatrixXr C(3, 5);  // 3x5 result
 /// MatMul(A, B, C);   // C = A * B
 /// @endcode
 template <typename Matrix>
@@ -1053,12 +873,21 @@ inline std::enable_if_t<kIsMatrix<Matrix>> MatMul(const Matrix& A,
   // Flatten 2D iteration (i, j) into 1D index
   const int total = M * N * K;
   std::memset(Cdata, 0, sizeof(T) * M * N);
-  MDECPP_FORALL_SWITCH(use_dev, i, total, {
-    const int i0 = i % M;
-    const int i1 = (i / M) % N;
-    const int i2 = i / (M * N);
-    Cdata[i1 * M + i0] += Adata[i2 * M + i0] * Bdata[i1 * K + i2];
-  });
+  if constexpr (std::is_same_v<DefaultLayout, LayoutLeft>) {
+    MDECPP_FORALL_SWITCH(use_dev, i, total, {
+      const int i0 = i % M;
+      const int i1 = (i / M) % K;
+      const int i2 = i / (M * K);
+      Cdata[i2 * M + i0] += Adata[i1 * M + i0] * Bdata[i2 * K + i1];
+    });
+  } else {
+    MDECPP_FORALL_SWITCH(use_dev, i, total, {
+      const int i0 = i / N;
+      const int i1 = i % N;
+      const int i2 = (i / (N * M)) % K;
+      Cdata[i0 * N + i1] += Adata[i0 * K + i2] * Bdata[i2 * N + i1];
+    });
+  }
 }
 
 /// @brief Matrix-matrix multiplication (functional style): returns A * B
@@ -1089,9 +918,9 @@ inline std::enable_if_t<kIsMatrix<Matrix>, Matrix> MatMul(const Matrix& A,
 ///
 /// @par Example:
 /// @code
-/// MatrixXd A(3, 4);  // 3x4 matrix
-/// VectorXd x(4);     // length-4 vector
-/// VectorXd y(3);     // length-3 result
+/// MatrixXr A(3, 4);  // 3x4 matrix
+/// VectorXr x(4);     // length-4 vector
+/// VectorXr y(3);     // length-3 result
 /// MatMul(A, x, y);   // y = A * x
 /// @endcode
 template <typename Matrix, typename Vector, typename T = typename Vector::DType>
@@ -1117,11 +946,19 @@ inline std::enable_if_t<kIsMatrix<Matrix> && kIsVector<Vector>> MatMul(
   // Column-major layout: A(i,j) = A[j*M + i]
   const int total = M * N;
   std::memset(ydata, 0, sizeof(T) * M);
-  MDECPP_FORALL_SWITCH(use_dev, i, total, {
-    const int i0 = i % M;
-    const int i1 = i / M;
-    ydata[i0] += Adata[i1 * M + i0] * xdata[i1];
-  });
+  if constexpr (std::is_same_v<DefaultLayout, LayoutLeft>) {
+    MDECPP_FORALL_SWITCH(use_dev, i, total, {
+      const int i0 = i % M;
+      const int i1 = i / M;
+      ydata[i0] += Adata[i1 * M + i0] * xdata[i1];
+    });
+  } else {
+    MDECPP_FORALL_SWITCH(use_dev, i, total, {
+      const int i0 = i / N;
+      const int i1 = i % N;
+      ydata[i0] += Adata[i0 * N + i1] * xdata[i1];
+    });
+  }
 }
 
 /// @brief Matrix-vector multiplication (functional style): returns A * x

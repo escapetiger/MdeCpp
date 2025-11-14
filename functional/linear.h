@@ -91,7 +91,7 @@ class Constant : public Operator<Constant<T>> {
     const int total_size = dY.GetSize();
     T* dY_data = dY.Write();
     for (int i = 0; i < total_size; ++i) {
-      dY_data[i] = static_cast<T>(0);
+      dY_data[i] = T(0);
     }
   }
 
@@ -103,7 +103,7 @@ class Constant : public Operator<Constant<T>> {
     const int total_size = Jv.GetSize();
     T* Jv_data = Jv.Write();
     for (int i = 0; i < total_size; ++i) {
-      Jv_data[i] = static_cast<T>(0);
+      Jv_data[i] = T(0);
     }
   }
 
@@ -115,7 +115,7 @@ class Constant : public Operator<Constant<T>> {
     const int total_size = JTz.GetSize();
     T* JTz_data = JTz.Write();
     for (int i = 0; i < total_size; ++i) {
-      JTz_data[i] = static_cast<T>(0);
+      JTz_data[i] = T(0);
     }
   }
 
@@ -150,34 +150,21 @@ class Linear : public Operator<Linear<T>> {
     T* A_data = A_.Write();
     const int total_size = n_codims * n_dims;
     for (int i = 0; i < total_size; ++i) {
-      A_data[i] = static_cast<T>(0);
+      A_data[i] = T(0);
     }
   }
 
   /// @brief Destructor
   virtual ~Linear() = default;
 
-  /// @brief Set matrix element A(i, j)
-  ///
-  /// @param i Row index (0 to n_codims - 1)
-  /// @param j Column index (0 to n_dims - 1)
-  /// @param value Value to set
-  ///
-  /// Note: A is stored in column-major order
-  void SetA(int i, int j, T value) {
-    T* A_data = A_.Write();
-    A_data[i + j * this->n_codims_] = value;
-  }
+  /// @brief Set matrix A
+  /// @param A Matrix A with shape (n_codims, n_dims)
+  void SetA(const DMatrix<T>& A) { A_.CopyFrom(A); }
 
-  /// @brief Get matrix element A(i, j)
-  ///
-  /// @param i Row index
-  /// @param j Column index
-  /// @return Matrix element value
-  T GetA(int i, int j) const {
-    const T* A_data = A_.Read();
-    return A_data[i + j * this->n_codims_];
-  }
+  /// @brief Get matrix A
+  /// @return Reference to matrix A
+  DMatrix<T>& GetA() { return A_; }
+  const DMatrix<T>& GetA() const { return A_; }
 
   /// @brief Set to identity transform with optional scaling
   ///
@@ -185,11 +172,11 @@ class Linear : public Operator<Linear<T>> {
   ///
   /// Sets A = scale * I for square matrices.
   /// For non-square matrices, sets A(i,i) = scale where valid.
-  void SetIdentity(T scale = static_cast<T>(1)) {
+  void SetIdentity(T scale = T(1)) {
     T* A_data = A_.Write();
     for (int j = 0; j < this->n_dims_; ++j) {
       for (int i = 0; i < this->n_codims_; ++i) {
-        A_data[i + j * this->n_codims_] = (i == j) ? scale : static_cast<T>(0);
+        A_data[i + j * this->n_codims_] = (i == j) ? scale : T(0);
       }
     }
   }
@@ -223,7 +210,7 @@ class Linear : public Operator<Linear<T>> {
     // Y = A * X where A is (n_codims × n_dims), X is (n_dims × batch_size)
     for (int p = 0; p < batch_size; ++p) {
       for (int i = 0; i < this->n_codims_; ++i) {
-        T sum = static_cast<T>(0);
+        T sum = T(0);
         for (int j = 0; j < this->n_dims_; ++j) {
           sum +=
               A_data[i + j * this->n_codims_] * X_data[j + p * this->n_dims_];
@@ -268,7 +255,7 @@ class Linear : public Operator<Linear<T>> {
     // Jv = A * v
     for (int p = 0; p < batch_size; ++p) {
       for (int i = 0; i < this->n_codims_; ++i) {
-        T sum = static_cast<T>(0);
+        T sum = T(0);
         for (int j = 0; j < this->n_dims_; ++j) {
           sum +=
               A_data[i + j * this->n_codims_] * v_data[j + p * this->n_dims_];
@@ -290,7 +277,7 @@ class Linear : public Operator<Linear<T>> {
     // JTz = A^T * z
     for (int p = 0; p < batch_size; ++p) {
       for (int j = 0; j < this->n_dims_; ++j) {
-        T sum = static_cast<T>(0);
+        T sum = T(0);
         for (int i = 0; i < this->n_codims_; ++i) {
           sum +=
               A_data[i + j * this->n_codims_] * z_data[i + p * this->n_codims_];
@@ -332,39 +319,29 @@ class Affine : public Operator<Affine<T>> {
     T* A_data = A_.Write();
     T* b_data = b_.Write();
     for (int i = 0; i < n_codims * n_dims; ++i) {
-      A_data[i] = static_cast<T>(0);
+      A_data[i] = T(0);
     }
     for (int i = 0; i < n_codims; ++i) {
-      b_data[i] = static_cast<T>(0);
+      b_data[i] = T(0);
     }
   }
 
   /// @brief Destructor
   virtual ~Affine() = default;
 
-  /// @brief Set matrix element A(i, j)
-  void SetA(int i, int j, T value) {
-    T* A_data = A_.Write();
-    A_data[i + j * this->n_codims_] = value;
-  }
+  /// @brief Set matrix A
+  void SetA(const DMatrix<T>& A) { A_.CopyFrom(A); }
 
-  /// @brief Get matrix element A(i, j)
-  T GetA(int i, int j) const {
-    const T* A_data = A_.Read();
-    return A_data[i + j * this->n_codims_];
-  }
+  /// @brief Get matrix A
+  DMatrix<T>& GetA() { return A_; }
+  const DMatrix<T>& GetA() const { return A_; }
 
-  /// @brief Set bias element b[i]
-  void SetB(int i, T value) {
-    T* b_data = b_.Write();
-    b_data[i] = value;
-  }
+  /// @brief Set bias vector b
+  void SetB(const DVector<T>& b) { b_.CopyFrom(b); }
 
-  /// @brief Get bias element b[i]
-  T GetB(int i) const {
-    const T* b_data = b_.Read();
-    return b_data[i];
-  }
+  /// @brief Get bias vector b
+  DVector<T>& GetB() { return b_; }
+  const DVector<T>& GetB() const { return b_; }
 
   /// @brief Set to identity transform with optional scaling and translation
   void SetIdentity(T scale = T(1), T translation = T(0)) {
@@ -372,7 +349,7 @@ class Affine : public Operator<Affine<T>> {
     T* b_data = b_.Write();
     for (int j = 0; j < this->n_dims_; ++j) {
       for (int i = 0; i < this->n_codims_; ++i) {
-        A_data[i + j * this->n_codims_] = (i == j) ? scale : static_cast<T>(0);
+        A_data[i + j * this->n_codims_] = (i == j) ? scale : T(0);
       }
     }
     for (int i = 0; i < this->n_codims_; ++i) {
@@ -443,7 +420,7 @@ class Affine : public Operator<Affine<T>> {
     // Jv = A * v
     for (int p = 0; p < batch_size; ++p) {
       for (int i = 0; i < this->n_codims_; ++i) {
-        T sum = static_cast<T>(0);
+        T sum = T(0);
         for (int j = 0; j < this->n_dims_; ++j) {
           sum +=
               A_data[i + j * this->n_codims_] * v_data[j + p * this->n_dims_];
@@ -465,7 +442,7 @@ class Affine : public Operator<Affine<T>> {
     // JTz = A^T * z
     for (int p = 0; p < batch_size; ++p) {
       for (int j = 0; j < this->n_dims_; ++j) {
-        T sum = static_cast<T>(0);
+        T sum = T(0);
         for (int i = 0; i < this->n_codims_; ++i) {
           sum +=
               A_data[i + j * this->n_codims_] * z_data[i + p * this->n_codims_];

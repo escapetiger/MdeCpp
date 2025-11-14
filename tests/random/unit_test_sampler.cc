@@ -8,9 +8,7 @@
 // ============================================================================
 
 #include <gtest/gtest.h>
-
-#include "generic/marray.h"
-#include "random/sampler.h"
+#include "common.h"
 
 namespace mdecpp {
 
@@ -19,21 +17,21 @@ namespace mdecpp {
 // ============================================================================
 
 TEST(VariateTest, Identity) {
-  double val = 0.5;
-  double result = Variate(val);
+  real_t val = 0.5;
+  real_t result = Variate(val);
   EXPECT_DOUBLE_EQ(result, val);
 }
 
 TEST(VariateTest, ClampToOne) {
-  double val = 1.0;
-  double result = Variate(val);
+  real_t val = 1.0;
+  real_t result = Variate(val);
   EXPECT_LT(result, 1.0);
   EXPECT_GE(result, 0.999);
 }
 
 TEST(VariateTest, NearOne) {
-  double val = 0.999999;
-  double result = Variate(val);
+  real_t val = 0.999999;
+  real_t result = Variate(val);
   EXPECT_LT(result, 1.0);
   EXPECT_GE(result, 0.0);
 }
@@ -42,49 +40,55 @@ TEST(VariateTest, NearOne) {
 // PseudoSampler Tests
 // ============================================================================
 
-TEST(PseudoSamplerTest, Sample1D) {
-  PseudoSampler<double> sampler;
-  VectorXd samples(100);
+template <typename MemType>
+using PseudoSamplerTest = BaseTest<MemType>;
+
+TYPED_TEST_SUITE(PseudoSamplerTest, AllMemoryTypes);
+
+TYPED_TEST(PseudoSamplerTest, Sample1D) {
+  PseudoSampler<real_t> sampler;
+  DVector<real_t> samples(this->kMemType, 100);
 
   sampler.Sample(samples);
 
-  const double* data = samples.HostRead();
+  const real_t* data = samples.HostRead();
   for (int i = 0; i < 100; ++i) {
     EXPECT_GE(data[i], 0.0);
     EXPECT_LT(data[i], 1.0);
   }
 }
 
-TEST(PseudoSamplerTest, Sample2D) {
-  PseudoSampler<double> sampler;
-  MatrixXd samples(50, 2);
+TYPED_TEST(PseudoSamplerTest, Sample2D) {
+  PseudoSampler<real_t> sampler;
+
+  DMatrix<real_t> samples(this->kMemType, 50, 2);
 
   sampler.Sample(samples);
 
-  const double* data = samples.HostRead();
+  const real_t* data = samples.HostRead();
   for (int i = 0; i < 100; ++i) {
     EXPECT_GE(data[i], 0.0);
     EXPECT_LT(data[i], 1.0);
   }
 }
 
-TEST(PseudoSamplerTest, Reproducibility) {
+TYPED_TEST(PseudoSamplerTest, Reproducibility) {
   // Test that samplers with same seeds produce identical sequences
-  PseudoSampler<double> sampler1;
-  PseudoSampler<double> sampler2;
+  PseudoSampler<real_t> sampler1;
+  PseudoSampler<real_t> sampler2;
 
   // Reset both samplers (they use DeviceSeed by default, which is random)
   // So we can't expect reproducibility without explicit seeding
   // Instead, test that a single sampler produces consistent results
-  VectorXd samples1(10);
-  VectorXd samples2(10);
+  DVector<real_t> samples1(this->kMemType, 10);
+  DVector<real_t> samples2(this->kMemType, 10);
 
   sampler1.Sample(samples1);
   sampler1.Reset();  // Reset to get different sequence
   sampler1.Sample(samples2);
 
-  const double* data1 = samples1.HostRead();
-  const double* data2 = samples2.HostRead();
+  const real_t* data1 = samples1.HostRead();
+  const real_t* data2 = samples2.HostRead();
 
   // After reset, should produce different sequences
   bool different = false;
@@ -101,13 +105,18 @@ TEST(PseudoSamplerTest, Reproducibility) {
 // LatinSampler Tests
 // ============================================================================
 
-TEST(LatinSamplerTest, Sample1D) {
-  LatinSampler<double> sampler(false);  // No jitter
-  VectorXd samples(10);
+template <typename MemType>
+using LatinSamplerTest = BaseTest<MemType>;
+
+TYPED_TEST_SUITE(LatinSamplerTest, AllMemoryTypes);
+
+TYPED_TEST(LatinSamplerTest, Sample1D) {
+  LatinSampler<real_t> sampler(false);  // No jitter
+  DVector<real_t> samples(this->kMemType, 10);
 
   sampler.Sample(samples);
 
-  const double* data = samples.HostRead();
+  const real_t* data = samples.HostRead();
 
   // All samples should be in [0, 1)
   for (int i = 0; i < 10; ++i) {
@@ -117,22 +126,22 @@ TEST(LatinSamplerTest, Sample1D) {
 
   // With no jitter, samples should be at stratum centers: 0.05, 0.15, ..., 0.95
   // but shuffled
-  std::vector<double> sorted_samples(data, data + 10);
+  std::vector<real_t> sorted_samples(data, data + 10);
   std::sort(sorted_samples.begin(), sorted_samples.end());
 
   for (int i = 0; i < 10; ++i) {
-    double expected = (i + 0.5) * 0.1;
+    real_t expected = (i + 0.5) * 0.1;
     EXPECT_NEAR(sorted_samples[i], expected, 1e-10);
   }
 }
 
-TEST(LatinSamplerTest, Sample2D) {
-  LatinSampler<double> sampler(false);
-  MatrixXd samples(20, 3);
+TYPED_TEST(LatinSamplerTest, Sample2D) {
+  LatinSampler<real_t> sampler(false);
+  DMatrix<real_t> samples(this->kMemType, 20, 3);
 
   sampler.Sample(samples);
 
-  const double* data = samples.HostRead();
+  const real_t* data = samples.HostRead();
 
   // All samples should be in [0, 1)
   for (int i = 0; i < 60; ++i) {
@@ -141,13 +150,13 @@ TEST(LatinSamplerTest, Sample2D) {
   }
 }
 
-TEST(LatinSamplerTest, WithJitter) {
-  LatinSampler<double> sampler(true);  // With jitter
-  VectorXd samples(10);
+TYPED_TEST(LatinSamplerTest, WithJitter) {
+  LatinSampler<real_t> sampler(true);  // With jitter
+  DVector<real_t> samples(this->kMemType, 10);
 
   sampler.Sample(samples);
 
-  const double* data = samples.HostRead();
+  const real_t* data = samples.HostRead();
 
   // All samples should still be in [0, 1)
   for (int i = 0; i < 10; ++i) {
@@ -160,13 +169,18 @@ TEST(LatinSamplerTest, WithJitter) {
 // HaltonSampler Tests
 // ============================================================================
 
-TEST(HaltonSamplerTest, Sample1D) {
-  HaltonSampler<double> sampler(5);  // max_dim = 5
-  VectorXd samples(10);
+template <typename MemType>
+using HaltonSamplerTest = BaseTest<MemType>;
+
+TYPED_TEST_SUITE(HaltonSamplerTest, AllMemoryTypes);
+
+TYPED_TEST(HaltonSamplerTest, Sample1D) {
+  HaltonSampler<real_t> sampler(5);  // max_dim = 5
+  DVector<real_t> samples(this->kMemType, 10);
 
   sampler.Sample(samples);
 
-  const double* data = samples.HostRead();
+  const real_t* data = samples.HostRead();
 
   // All samples should be in [0, 1)
   for (int i = 0; i < 10; ++i) {
@@ -182,13 +196,13 @@ TEST(HaltonSamplerTest, Sample1D) {
   EXPECT_DOUBLE_EQ(data[3], 0.75);
 }
 
-TEST(HaltonSamplerTest, Sample2D) {
-  HaltonSampler<double> sampler(5);
-  MatrixXd samples(10, 2);
+TYPED_TEST(HaltonSamplerTest, Sample2D) {
+  HaltonSampler<real_t> sampler(5);
+  DMatrix<real_t> samples(this->kMemType, 10, 2);
 
   sampler.Sample(samples);
 
-  const double* data = samples.HostRead();
+  const real_t* data = samples.HostRead();
 
   // All samples should be in [0, 1)
   for (int i = 0; i < 20; ++i) {
@@ -202,22 +216,22 @@ TEST(HaltonSamplerTest, Sample2D) {
   EXPECT_DOUBLE_EQ(data[10], 0.0);  // First point, dimension 1
 
   // Second point (row 1): data[1] (col 0), data[11] (col 1)
-  EXPECT_DOUBLE_EQ(data[1], 0.5);            // Second point, dimension 0
-  EXPECT_NEAR(data[11], 1.0 / 3.0, 1e-10);   // Second point, dimension 1
+  EXPECT_DOUBLE_EQ(data[1], 0.5);           // Second point, dimension 0
+  EXPECT_NEAR(data[11], 1.0 / 3.0, 1e-10);  // Second point, dimension 1
 }
 
-TEST(HaltonSamplerTest, Deterministic) {
-  HaltonSampler<double> sampler1(5);
-  HaltonSampler<double> sampler2(5);
+TYPED_TEST(HaltonSamplerTest, Deterministic) {
+  HaltonSampler<real_t> sampler1(5);
+  HaltonSampler<real_t> sampler2(5);
 
-  VectorXd samples1(10);
-  VectorXd samples2(10);
+  DVector<real_t> samples1(this->kMemType, 10);
+  DVector<real_t> samples2(this->kMemType, 10);
 
   sampler1.Sample(samples1);
   sampler2.Sample(samples2);
 
-  const double* data1 = samples1.HostRead();
-  const double* data2 = samples2.HostRead();
+  const real_t* data1 = samples1.HostRead();
+  const real_t* data2 = samples2.HostRead();
 
   // Halton sequences are deterministic
   for (int i = 0; i < 10; ++i) {
@@ -229,13 +243,17 @@ TEST(HaltonSamplerTest, Deterministic) {
 // HammersleySampler Tests
 // ============================================================================
 
-TEST(HammersleySamplerTest, Sample1D) {
-  HammersleySampler<double> sampler(10, 5);  // max_samples=10, max_dim=5
-  VectorXd samples(10);
+template <typename MemType>
+using HammersleySamplerTest = BaseTest<MemType>;
 
+TYPED_TEST_SUITE(HammersleySamplerTest, AllMemoryTypes);
+
+TYPED_TEST(HammersleySamplerTest, Sample1D) {
+  HammersleySampler<real_t> sampler(10, 5);  // max_samples=10, max_dim=5
+  DVector<real_t> samples(this->kMemType, 10);
   sampler.Sample(samples);
 
-  const double* data = samples.HostRead();
+  const real_t* data = samples.HostRead();
 
   // All samples should be in [0, 1)
   for (int i = 0; i < 10; ++i) {
@@ -245,19 +263,19 @@ TEST(HammersleySamplerTest, Sample1D) {
 
   // First dimension is i/n for Hammersley
   for (int i = 0; i < 10; ++i) {
-    double expected = static_cast<double>(i) / 10.0;
+    real_t expected = static_cast<real_t>(i) / 10.0;
     expected = Variate(expected);
     EXPECT_DOUBLE_EQ(data[i], expected);
   }
 }
 
-TEST(HammersleySamplerTest, Sample2D) {
-  HammersleySampler<double> sampler(10, 5);
-  MatrixXd samples(10, 2);
+TYPED_TEST(HammersleySamplerTest, Sample2D) {
+  HammersleySampler<real_t> sampler(10, 5);
+  DMatrix<real_t> samples(this->kMemType, 10, 2);
 
   sampler.Sample(samples);
 
-  const double* data = samples.HostRead();
+  const real_t* data = samples.HostRead();
 
   // All samples should be in [0, 1)
   for (int i = 0; i < 20; ++i) {
@@ -271,22 +289,22 @@ TEST(HammersleySamplerTest, Sample2D) {
   EXPECT_DOUBLE_EQ(data[10], 0.0);  // First point, dimension 1
 
   // Second point (row 1): data[1] (col 0), data[11] (col 1)
-  EXPECT_NEAR(data[1], Variate(0.1), 1e-10);   // Second point, dimension 0
-  EXPECT_DOUBLE_EQ(data[11], 0.5);              // Second point, dimension 1
+  EXPECT_NEAR(data[1], Variate(0.1), 1e-10);  // Second point, dimension 0
+  EXPECT_DOUBLE_EQ(data[11], 0.5);            // Second point, dimension 1
 }
 
-TEST(HammersleySamplerTest, Deterministic) {
-  HammersleySampler<double> sampler1(10, 5);
-  HammersleySampler<double> sampler2(10, 5);
+TYPED_TEST(HammersleySamplerTest, Deterministic) {
+  HammersleySampler<real_t> sampler1(10, 5);
+  HammersleySampler<real_t> sampler2(10, 5);
 
-  VectorXd samples1(10);
-  VectorXd samples2(10);
+  DVector<real_t> samples1(this->kMemType, 10);
+  DVector<real_t> samples2(this->kMemType, 10);
 
   sampler1.Sample(samples1);
   sampler2.Sample(samples2);
 
-  const double* data1 = samples1.HostRead();
-  const double* data2 = samples2.HostRead();
+  const real_t* data1 = samples1.HostRead();
+  const real_t* data2 = samples2.HostRead();
 
   // Hammersley sequences are deterministic
   for (int i = 0; i < 10; ++i) {
@@ -294,18 +312,22 @@ TEST(HammersleySamplerTest, Deterministic) {
   }
 }
 
-
 // ============================================================================
 // SobolSampler Tests
 // ============================================================================
 
-TEST(SobolSamplerTest, Sample1D) {
-  SobolSampler<double> sampler;
-  VectorXd samples(10);
+template <typename MemType>
+using SobolSamplerTest = BaseTest<MemType>;
+
+TYPED_TEST_SUITE(SobolSamplerTest, AllMemoryTypes);
+
+TYPED_TEST(SobolSamplerTest, Sample1D) {
+  SobolSampler<real_t> sampler;
+  DVector<real_t> samples(this->kMemType, 10);
 
   sampler.Sample(samples);
 
-  const double* data = samples.HostRead();
+  const real_t* data = samples.HostRead();
 
   // All samples should be in [0, 1)
   for (int i = 0; i < 10; ++i) {
@@ -317,13 +339,13 @@ TEST(SobolSamplerTest, Sample1D) {
   EXPECT_DOUBLE_EQ(data[0], 0.0);
 }
 
-TEST(SobolSamplerTest, Sample2D) {
-  SobolSampler<double> sampler;
-  MatrixXd samples(10, 2);
+TYPED_TEST(SobolSamplerTest, Sample2D) {
+  SobolSampler<real_t> sampler;
+  DMatrix<real_t> samples(this->kMemType, 10, 2);
 
   sampler.Sample(samples);
 
-  const double* data = samples.HostRead();
+  const real_t* data = samples.HostRead();
 
   // All samples should be in [0, 1)
   for (int i = 0; i < 20; ++i) {
@@ -332,22 +354,22 @@ TEST(SobolSamplerTest, Sample2D) {
   }
 
   // First point should be (0, 0)
-  EXPECT_DOUBLE_EQ(data[0], 0.0);    // First sample, dimension 0
-  EXPECT_DOUBLE_EQ(data[10], 0.0);   // First sample, dimension 1
+  EXPECT_DOUBLE_EQ(data[0], 0.0);   // First sample, dimension 0
+  EXPECT_DOUBLE_EQ(data[10], 0.0);  // First sample, dimension 1
 }
 
-TEST(SobolSamplerTest, Deterministic) {
-  SobolSampler<double> sampler1;
-  SobolSampler<double> sampler2;
+TYPED_TEST(SobolSamplerTest, Deterministic) {
+  SobolSampler<real_t> sampler1;
+  SobolSampler<real_t> sampler2;
 
-  VectorXd samples1(10);
-  VectorXd samples2(10);
+  DVector<real_t> samples1(this->kMemType, 10);
+  DVector<real_t> samples2(this->kMemType, 10);
 
   sampler1.Sample(samples1);
   sampler2.Sample(samples2);
 
-  const double* data1 = samples1.HostRead();
-  const double* data2 = samples2.HostRead();
+  const real_t* data1 = samples1.HostRead();
+  const real_t* data2 = samples2.HostRead();
 
   // Sobol sequences are deterministic
   for (int i = 0; i < 10; ++i) {
@@ -355,19 +377,19 @@ TEST(SobolSamplerTest, Deterministic) {
   }
 }
 
-TEST(SobolSamplerTest, Reset) {
-  SobolSampler<double> sampler;
+TYPED_TEST(SobolSamplerTest, Reset) {
+  SobolSampler<real_t> sampler;
 
-  VectorXd samples1(5);
+  DVector<real_t> samples1(this->kMemType, 5);
   sampler.Sample(samples1);
 
   sampler.Reset();
 
-  VectorXd samples2(5);
+  DVector<real_t> samples2(this->kMemType, 5);
   sampler.Sample(samples2);
 
-  const double* data1 = samples1.HostRead();
-  const double* data2 = samples2.HostRead();
+  const real_t* data1 = samples1.HostRead();
+  const real_t* data2 = samples2.HostRead();
 
   // After reset, should produce same sequence
   for (int i = 0; i < 5; ++i) {
@@ -379,31 +401,35 @@ TEST(SobolSamplerTest, Reset) {
 // NormalSampler Tests
 // ============================================================================
 
-TEST(NormalSamplerTest, Sample1D_ScalarNormal) {
+template <typename MemType>
+using NormalSamplerTest = BaseTest<MemType>;
+
+TYPED_TEST_SUITE(NormalSamplerTest, AllMemoryTypes);
+
+TYPED_TEST(NormalSamplerTest, Sample1D_ScalarNormal) {
   // Standard normal: mean=0, variance=1
-  VectorXd mean(1);
-  MatrixXd covariance(1, 1);
+  DVector<real_t> mean(this->kMemType, 1);
+  DMatrix<real_t> covariance(this->kMemType, 1, 1);
 
   mean.HostWrite()[0] = 0.0;
   covariance.HostWrite()[0] = 1.0;
 
-  NormalSampler<double> sampler(mean, covariance);
-  VectorXd samples(1000);
-
+  NormalSampler<real_t> sampler(mean, covariance);
+  DVector<real_t> samples(this->kMemType, 1000);
   sampler.Sample(samples);
 
-  const double* data = samples.HostRead();
+  const real_t* data = samples.HostRead();
 
   // Compute sample mean and variance
-  double sample_mean = 0.0;
+  real_t sample_mean = 0.0;
   for (int i = 0; i < 1000; ++i) {
     sample_mean += data[i];
   }
   sample_mean /= 1000;
 
-  double sample_var = 0.0;
+  real_t sample_var = 0.0;
   for (int i = 0; i < 1000; ++i) {
-    double diff = data[i] - sample_mean;
+    real_t diff = data[i] - sample_mean;
     sample_var += diff * diff;
   }
   sample_var /= 999;
@@ -414,32 +440,34 @@ TEST(NormalSamplerTest, Sample1D_ScalarNormal) {
   EXPECT_NEAR(sample_var, 1.0, 0.2);
 }
 
-TEST(NormalSamplerTest, Sample2D_BivariateNormal) {
+TYPED_TEST(NormalSamplerTest, Sample2D_BivariateNormal) {
   // 2D normal with mean [1, 2] and identity covariance
-  VectorXd mean(2);
-  MatrixXd covariance(2, 2);
+  DVector<real_t> mean(this->kMemType, 2);
+  DMatrix<real_t> covariance(this->kMemType, 2, 2);
 
-  double* mean_data = mean.HostWrite();
+  real_t* mean_data = mean.HostWrite();
   mean_data[0] = 1.0;
   mean_data[1] = 2.0;
 
-  double* cov_data = covariance.HostWrite();
+  real_t* cov_data = covariance.HostWrite();
   // Column-major identity matrix
-  cov_data[0] = 1.0;  cov_data[2] = 0.0;  // Column 0
-  cov_data[1] = 0.0;  cov_data[3] = 1.0;  // Column 1
+  cov_data[0] = 1.0;
+  cov_data[2] = 0.0;  // Column 0
+  cov_data[1] = 0.0;
+  cov_data[3] = 1.0;  // Column 1
 
-  NormalSampler<double> sampler(mean, covariance);
-  MatrixXd samples(100, 2);
+  NormalSampler<real_t> sampler(mean, covariance);
+  DMatrix<real_t> samples(this->kMemType, 100, 2);
 
   sampler.Sample(samples);
 
-  const double* data = samples.HostRead();
+  const real_t* data = samples.HostRead();
 
   // Compute sample means (column-major: data[i + j*m])
-  double mean0 = 0.0, mean1 = 0.0;
+  real_t mean0 = 0.0, mean1 = 0.0;
   for (int i = 0; i < 100; ++i) {
-    mean0 += data[i];          // Column 0
-    mean1 += data[i + 100];    // Column 1
+    mean0 += data[i];        // Column 0
+    mean1 += data[i + 100];  // Column 1
   }
   mean0 /= 100;
   mean1 /= 100;
@@ -449,25 +477,26 @@ TEST(NormalSamplerTest, Sample2D_BivariateNormal) {
   EXPECT_NEAR(mean1, 2.0, 0.3);
 }
 
-TEST(NormalSamplerTest, CholeskyDecomposition) {
+TYPED_TEST(NormalSamplerTest, CholeskyDecomposition) {
   // Test with a known covariance matrix
   // Σ = [[4, 2], [2, 3]]
-  VectorXd mean(2);
-  MatrixXd covariance(2, 2);
-
-  double* mean_data = mean.HostWrite();
+  DVector<real_t> mean(this->kMemType, 2);
+  DMatrix<real_t> covariance(this->kMemType, 2, 2);
+  real_t* mean_data = mean.HostWrite();
   mean_data[0] = 0.0;
   mean_data[1] = 0.0;
 
-  double* cov_data = covariance.HostWrite();
+  real_t* cov_data = covariance.HostWrite();
   // Column-major
-  cov_data[0] = 4.0;  cov_data[2] = 2.0;  // Column 0
-  cov_data[1] = 2.0;  cov_data[3] = 3.0;  // Column 1
+  cov_data[0] = 4.0;
+  cov_data[2] = 2.0;  // Column 0
+  cov_data[1] = 2.0;
+  cov_data[3] = 3.0;  // Column 1
 
   // This should not throw
   EXPECT_NO_THROW({
-    NormalSampler<double> sampler(mean, covariance);
-    MatrixXd samples(10, 2);
+    NormalSampler<real_t> sampler(mean, covariance);
+    DMatrix<real_t> samples(this->kMemType, 10, 2);
     sampler.Sample(samples);
   });
 }
@@ -476,71 +505,76 @@ TEST(NormalSamplerTest, CholeskyDecomposition) {
 // SphericalSampler Tests
 // ============================================================================
 
-TEST(SphericalSamplerTest, Sample1D) {
-  SphericalSampler<double> sampler(1);
-  VectorXd samples(100);
+template <typename MemType>
+using SphericalSamplerTest = BaseTest<MemType>;
+
+TYPED_TEST_SUITE(SphericalSamplerTest, AllMemoryTypes);
+
+TYPED_TEST(SphericalSamplerTest, Sample1D) {
+  SphericalSampler<real_t> sampler(1);
+  DVector<real_t> samples(this->kMemType, 100);
 
   sampler.Sample(samples);
 
-  const double* data = samples.HostRead();
+  const real_t* data = samples.HostRead();
 
   // All samples should be ±1
   for (int i = 0; i < 100; ++i) {
-    double val = std::abs(data[i]);
+    real_t val = std::abs(data[i]);
     EXPECT_DOUBLE_EQ(val, 1.0);
   }
 }
 
-TEST(SphericalSamplerTest, Sample2D_UnitCircle) {
-  SphericalSampler<double> sampler(2);
-  MatrixXd samples(100, 2);
+TYPED_TEST(SphericalSamplerTest, Sample2D_UnitCircle) {
+  SphericalSampler<real_t> sampler(2);
+  DMatrix<real_t> samples(this->kMemType, 100, 2);
 
   sampler.Sample(samples);
 
-  const double* data = samples.HostRead();
+  const real_t* data = samples.HostRead();
 
   // Check that all points are on unit circle
   for (int i = 0; i < 100; ++i) {
-    double x = data[i];          // Column 0
-    double y = data[i + 100];    // Column 1
-    double radius = std::sqrt(x * x + y * y);
+    real_t x = data[i];        // Column 0
+    real_t y = data[i + 100];  // Column 1
+    real_t radius = std::sqrt(x * x + y * y);
     EXPECT_NEAR(radius, 1.0, 1e-10);
   }
 }
 
-TEST(SphericalSamplerTest, Sample3D_UnitSphere) {
-  SphericalSampler<double> sampler(3);
-  MatrixXd samples(100, 3);
+TYPED_TEST(SphericalSamplerTest, Sample3D_UnitSphere) {
+  SphericalSampler<real_t> sampler(3);
+  DMatrix<real_t> samples(this->kMemType, 100, 3);
 
   sampler.Sample(samples);
 
-  const double* data = samples.HostRead();
+  const real_t* data = samples.HostRead();
 
   // Check that all points are on unit sphere
   for (int i = 0; i < 100; ++i) {
-    double x = data[i];          // Column 0
-    double y = data[i + 100];    // Column 1
-    double z = data[i + 200];    // Column 2
-    double radius = std::sqrt(x * x + y * y + z * z);
+    real_t x = data[i];        // Column 0
+    real_t y = data[i + 100];  // Column 1
+    real_t z = data[i + 200];  // Column 2
+    real_t radius = std::sqrt(x * x + y * y + z * z);
     EXPECT_NEAR(radius, 1.0, 1e-10);
   }
 }
 
-TEST(SphericalSamplerTest, CoverageTest) {
+TYPED_TEST(SphericalSamplerTest, CoverageTest) {
   // Test that samples cover different octants (for 3D)
-  SphericalSampler<double> sampler(3);
-  MatrixXd samples(100, 3);
+  SphericalSampler<real_t> sampler(3);
+  DMatrix<real_t> samples(this->kMemType, 100, 3);
 
   sampler.Sample(samples);
 
-  const double* data = samples.HostRead();
+  const real_t* data = samples.HostRead();
 
   // Count samples in each octant
   int octant_counts[8] = {0};
   for (int i = 0; i < 100; ++i) {
-    double x = data[i];
-    double y = data[i + 100];
-    double z = data[i + 200];
+    real_t x = data[i];
+    real_t y = data[i + 100];
+    real_t z = data[i + 200];
 
     int octant = 0;
     if (x >= 0) octant |= 1;
@@ -560,22 +594,25 @@ TEST(SphericalSamplerTest, CoverageTest) {
   EXPECT_GT(non_empty_octants, 4);  // Expect coverage of at least half
 }
 
-
-
 // ============================================================================
 // Distribution Tests
 // ============================================================================
 
-TEST(DistributionTest, PseudoUniformity) {
-  PseudoSampler<double> sampler;
-  VectorXd samples(10000);
+template <typename MemType>
+using DistributionTest = BaseTest<MemType>;
+
+TYPED_TEST_SUITE(DistributionTest, AllMemoryTypes);
+
+TYPED_TEST(DistributionTest, PseudoUniformity) {
+  PseudoSampler<real_t> sampler;
+  DVector<real_t> samples(this->kMemType, 10000);
 
   sampler.Sample(samples);
 
-  const double* data = samples.HostRead();
+  const real_t* data = samples.HostRead();
 
   // Compute mean (should be near 0.5)
-  double mean = 0.0;
+  real_t mean = 0.0;
   for (int i = 0; i < 10000; ++i) {
     mean += data[i];
   }
@@ -584,21 +621,21 @@ TEST(DistributionTest, PseudoUniformity) {
   EXPECT_NEAR(mean, 0.5, 0.01);  // Within 1% of expected mean
 }
 
-TEST(DistributionTest, HaltonLowDiscrepancy) {
-  HaltonSampler<double> sampler(2);
-  MatrixXd samples(100, 2);
+TYPED_TEST(DistributionTest, HaltonLowDiscrepancy) {
+  HaltonSampler<real_t> sampler(2);
+  DMatrix<real_t> samples(this->kMemType, 100, 2);
 
   sampler.Sample(samples);
 
-  const double* data = samples.HostRead();
+  const real_t* data = samples.HostRead();
 
   // Check that samples cover the unit square reasonably well
   // Count samples in each quadrant
   // Column-major: row i, column j is at data[i + j * m]
   int q1 = 0, q2 = 0, q3 = 0, q4 = 0;
   for (int i = 0; i < 100; ++i) {
-    double x = data[i];          // Column 0 (dimension 0)
-    double y = data[i + 100];    // Column 1 (dimension 1)
+    real_t x = data[i];        // Column 0 (dimension 0)
+    real_t y = data[i + 100];  // Column 1 (dimension 1)
 
     if (x < 0.5 && y < 0.5)
       q1++;

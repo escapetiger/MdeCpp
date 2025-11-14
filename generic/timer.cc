@@ -11,7 +11,7 @@
 
 namespace mdecpp {
 
-double Timer::Stop() {
+real_t Timer::Stop() {
   if (offset_ >= kNTimeDeltas) {
     Compress();
   }
@@ -21,8 +21,8 @@ double Timer::Stop() {
   return time_deltas_[offset_];
 }
 
-double Timer::TotalTime(int unit) {
-  double result = 0;
+real_t Timer::TotalTime(int unit) {
+  real_t result = 0;
   for (int i = 0; i < offset_; ++i) {
     result += time_deltas_[i];
   }
@@ -36,7 +36,7 @@ double Timer::TotalTime(int unit) {
   return result;
 }
 
-void Timer::AccumulateTime(double* result) {
+void Timer::AccumulateTime(real_t* result) {
   result[0] = time_deltas_[0];
   for (int i = 1; i < offset_; ++i) {
     result[i] = result[i - 1] + time_deltas_[i];

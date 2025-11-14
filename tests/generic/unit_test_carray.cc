@@ -9,8 +9,7 @@
 
 #include <gtest/gtest.h>
 #include <sstream>
-#include "generic/carray.h"
-#include "generic/globals.h"
+#include "common.h"
 
 namespace mdecpp {
 

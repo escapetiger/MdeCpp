@@ -50,45 +50,44 @@
 /// This ensures safe copying between host and device memory.
 ///
 /// @par Common Type Aliases:
-/// - VectorXd, MatrixXd: Dynamic-size double vectors/matrices
-/// - Vector3d, Matrix3d: Static-size 3D double vectors/3x3 matrices
-/// - VectorXf, MatrixXf: Dynamic-size float vectors/matrices
+/// - VectorXr, MatrixXr: Dynamic-size double vectors/matrices
+/// - Vector3r, Matrix3r: Static-size 3D double vectors/3x3 matrices
 /// - VectorXi, MatrixXi: Dynamic-size int vectors/matrices
 ///
 /// @par Usage Examples:
 /// @code
 /// // Dynamic-size 1D array (vector)
-/// mdecpp::VectorXd vec(100);
+/// mdecpp::VectorXr vec(100);
 /// vec = 0.0;                          // Set all elements to 0
 /// vec[10] = 3.14;                     // Linear indexing
 ///
 /// // Dynamic-size 2D array (matrix)
-/// mdecpp::MatrixXd mat(3, 4);         // 3 rows, 4 columns
+/// mdecpp::MatrixXr mat(3, 4);         // 3 rows, 4 columns
 /// mat(1, 2) = 2.71;                   // Multi-dimensional indexing
 ///
 /// // Static-size 3D vector
-/// mdecpp::Vector3d v;
+/// mdecpp::Vector3r v;
 /// v = {1.0, 2.0, 3.0};
 ///
 /// // Static-size 3x3 matrix
-/// mdecpp::Matrix3d m;
+/// mdecpp::Matrix3r m;
 /// m(0, 0) = 1.0;
 ///
 /// // Arithmetic operations
-/// mdecpp::VectorXd a(10), b(10);
+/// mdecpp::VectorXr a(10), b(10);
 /// a = 1.0;
 /// b = 2.0;
-/// mdecpp::VectorXd c = a + b;         // Element-wise addition
+/// mdecpp::VectorXr c = a + b;         // Element-wise addition
 /// a *= 3.0;                           // Scalar multiplication
 ///
 /// // GPU memory (CUDA)
-/// mdecpp::VectorXd gpu_vec(mdecpp::MemoryType::kDevice, 1000);
+/// mdecpp::VectorXr gpu_vec(mdecpp::MemoryType::kDevice, 1000);
 /// gpu_vec.UseDevice(true);
 /// const double* dev_ptr = gpu_vec.Read(true);  // Device pointer
 ///
 /// // Non-owning reference
 /// double data[10];
-/// mdecpp::VectorXd ref;
+/// mdecpp::VectorXr ref;
 /// ref.MakeRef(data, mdecpp::MShape<10>(), false);
 ///
 /// // Serialization
@@ -102,7 +101,6 @@
 
 #include <iostream>
 #include <type_traits>
-#include <initializer_list>
 #include <utility>
 #include <algorithm>
 
@@ -110,12 +108,29 @@
 #include "generic/memory.h"
 #include "generic/device.h"
 #include "generic/mspan.h"
+#include "generic/mindex.h"
 #include "generic/forall.h"
 
 namespace mdecpp {
 
-template <typename T, typename Shape, typename Layout = LayoutLeft>
+template <typename T, typename Shape, typename Layout = DefaultLayout>
 class MArray;
+
+/// @brief View type alias for non-owning views with custom strides
+/// @tparam T Element type
+/// @tparam Shape Shape type (static or dynamic)
+///
+/// MArrayView is a convenience alias for MArray with LayoutStride layout.
+/// All view operations (Transpose, Permute, Slice, etc.) return MArrayView
+/// to enable zero-copy access patterns with custom strides.
+///
+/// @par Usage:
+/// @code
+/// DMatrix<double> mat(3, 4);
+/// MArrayView<double, DShape<2>> mat_T = mat.Transpose();  // Zero-copy view
+/// @endcode
+template <typename T, typename Shape>
+using MArrayView = MArray<T, Shape, LayoutStride>;
 
 template <typename T, typename Shape, typename Layout>
 void Swap(MArray<T, Shape, Layout>&, MArray<T, Shape, Layout>&);
@@ -153,13 +168,16 @@ class MArray {
   /// Type aliases
   using Span = MSpan<Shape, Layout>;
   using DType = T;
-  using SType = Shape;
-  using LType = Layout;
 
   /// Get the rank (number of dimensions) of the array
   static constexpr int GetRank() { return Shape::GetRank(); }
 
   friend void Swap<T, Shape, Layout>(MArray& a, MArray& b);
+
+  /// Friend declaration for ViewAs to access private members across template
+  /// instantiations
+  template <typename U, typename S, typename L>
+  friend class MArray;
 
   // ========== Constructors and Destructor ==========
 
@@ -280,19 +298,12 @@ class MArray {
   /// @param val Value to assign to new elements (if growing)
   inline void SetShape(const Shape& shape, const T& val);
 
-  /// @brief Change the shape using variadic extents
-  /// @param extents Extent for each dimension
-  template <typename... Extents>
-  inline void SetShape(Extents... extents) {
-    SetShape(Shape(extents...));
-  }
-
   /// @brief Reserve space for at least the specified capacity
-  /// @param capacity_shape Minimum capacity to reserve
+  /// @param capacity Minimum capacity to reserve
   /// @note Does not change GetSize(), only ensures capacity
-  inline void Reserve(const Shape& capacity_shape) {
-    if (capacity_shape.GetSize() > data_.GetCapacity()) {
-      GrowMemory(capacity_shape.GetSize());
+  inline void Reserve(const Shape& capacity) {
+    if (capacity.GetSize() > data_.GetCapacity()) {
+      GrowMemory(capacity.GetSize());
     }
   }
 
@@ -305,9 +316,9 @@ class MArray {
   inline int GetSize() const { return span_.GetSize(); }
 
   /// @brief Get extent (size) along a specific dimension
-  /// @param i Dimension index
+  /// @param dim Dimension index
   /// @return Extent along dimension i
-  inline int GetExtent(int i) const { return span_.GetExtent(i); }
+  inline int GetExtent(int dim) const { return span_.GetExtent(dim); }
 
   /// @brief Check if array is empty
   /// @return True if GetSize() == 0
@@ -332,7 +343,8 @@ class MArray {
     MDECPP_ASSERT(sizeof...(indices) == GetRank(),
                   "incorrect number of indices");
     CheckBounds(indices...);
-    return data_[span_.GetOffset(indices...)];
+    T* ptr = ReadWrite(UseDevice());
+    return ptr[span_.GetOffset(indices...)];
   }
 
   /// @brief Access element by multi-dimensional indices (const)
@@ -343,7 +355,8 @@ class MArray {
     MDECPP_ASSERT(sizeof...(indices) == GetRank(),
                   "incorrect number of indices");
     CheckBounds(indices...);
-    return data_[span_.GetOffset(indices...)];
+    const T* ptr = Read(UseDevice());
+    return ptr[span_.GetOffset(indices...)];
   }
 
   /// @brief Element access with bounds checking (debug builds)
@@ -351,7 +364,8 @@ class MArray {
   /// @return Reference to element at index
   inline T& operator[](int linear_index) {
     CheckBounds(linear_index);
-    return data_[linear_index];
+    T* ptr = ReadWrite(UseDevice());
+    return ptr[linear_index];
   }
 
   /// @brief Element access with bounds checking (const, debug builds)
@@ -359,7 +373,24 @@ class MArray {
   /// @return Const reference to element at index
   inline const T& operator[](int linear_index) const {
     CheckBounds(linear_index);
-    return data_[linear_index];
+    const T* ptr = Read(UseDevice());
+    return ptr[linear_index];
+  }
+
+  /// @brief Element access using MIndex with function-call syntax (non-const)
+  /// @param idx Multi-dimensional index object
+  /// @return Reference to element at the specified index
+  inline T& operator()(const MIndex<Shape, Layout>& idx) {
+    T* ptr = ReadWrite(UseDevice());
+    return ptr[idx.GetLinear()];
+  }
+
+  /// @brief Element access using MIndex with function-call syntax (const)
+  /// @param idx Multi-dimensional index object
+  /// @return Const reference to element at the specified index
+  inline const T& operator()(const MIndex<Shape, Layout>& idx) const {
+    const T* ptr = Read(UseDevice());
+    return ptr[idx.GetLinear()];
   }
 
   // ========== Data Pointers and Memory Management ==========
@@ -449,7 +480,6 @@ class MArray {
   /// @brief Copy data to another MArray (resizes destination if needed)
   /// @param dest Destination array
   inline void CopyTo(MArray& dest) const {
-    dest.SetShape(GetShape(), data_.GetMemoryType());
     if (span_.GetSize() == 0) return;
     data_.CopyTo(dest.data_, span_.GetSize());
   }
@@ -506,9 +536,303 @@ class MArray {
     data_.MakeAlias(master.GetMemory(), 0, span_.GetSize());
   }
 
+  // ========== Cross-Rank View Methods ==========
+
+  /// @brief Create a different-rank view of this array's data (zero-copy)
+  /// @tparam TargetShape Shape type for the target array
+  /// @param shape Target shape object
+  /// @return New MArray with different rank sharing the same underlying data
+  ///
+  /// This creates a zero-copy view of the current array's data with a
+  /// different rank. The total size must match. The returned array shares
+  /// the same memory, so modifications to either array affect both.
+  ///
+  /// Example:
+  /// @code
+  /// DVector<int> vec(12);
+  /// auto mat = vec.ViewAs<DShape<2>>(DShape<2>(3, 4));  // 1D -> 2D view
+  /// mat(1, 2) = 42;  // Modifies vec as well
+  /// @endcode
+  template <typename TargetShape>
+  inline MArray<T, TargetShape, Layout> ViewAs(const TargetShape& shape) const {
+    MDECPP_VERIFY(
+        shape.GetSize() == GetSize(),
+        "ViewAs: total size must match (current=" + std::to_string(GetSize()) +
+            ", target=" + std::to_string(shape.GetSize()) + ")");
+
+    MArray<T, TargetShape, Layout> result;
+    // Cast away const to get non-const reference for MakeAlias
+    auto& mutable_this = const_cast<MArray&>(*this);
+    // Directly access private members (allowed via friend declaration)
+    result.data_.MakeAlias(mutable_this.data_, 0, GetSize());
+    result.span_ = MSpan<TargetShape, Layout>(shape);
+    return result;
+  }
+
+  /// @brief Create a different-rank view with variadic extents (zero-copy)
+  /// @tparam TargetShape Shape type for the target array
+  /// @param extents Variadic extent values for the target shape
+  /// @return New MArray with different rank sharing the same underlying data
+  ///
+  /// Convenience overload that constructs the target shape from extents.
+  /// For static shapes, pass dummy values (they are ignored).
+  ///
+  /// Example:
+  /// @code
+  /// DVector<int> vec(12);
+  /// auto mat = vec.ViewAs<DShape<2>>(3, 4);  // 1D -> 2D view (3x4)
+  /// // Static shape example:
+  /// SVector<int, 12> svec;
+  /// auto smat = svec.ViewAs<MShape<3, 4>>(0, 0);  // Pass dummy values
+  /// @endcode
+  template <typename TargetShape, typename... Extents>
+  inline MArray<T, TargetShape, Layout> ViewAs(Extents... extents) const {
+    TargetShape shape;
+    if constexpr (TargetShape::GetDynamicRank() > 0) {
+      // Dynamic shape: construct with extents
+      shape = TargetShape(extents...);
+    }
+    // Static shape: use default constructor (extents are compile-time)
+    return ViewAs(shape);
+  }
+
   /// @brief Assign data from external host pointer
   /// @param ptr Source host pointer
   inline void Assign(const T* ptr) { data_.CopyFromHost(ptr, GetSize()); }
+
+  // ========== Transpose and Permute Methods ==========
+
+ private:
+  /// @brief Helper: Create dynamic shape from array of extents
+  /// @tparam ShapeType Target shape type (must be fully dynamic)
+  /// @param extents Array of extent values
+  /// @return Constructed shape object
+  template <typename ShapeType>
+  static inline ShapeType CreateShapeFromArray(const int* extents) {
+    constexpr int rank = ShapeType::GetRank();
+    // Use template recursion to construct shape with correct number of args
+    return CreateShapeFromArrayImpl<ShapeType>(
+        extents, std::make_index_sequence<rank>{});
+  }
+
+  /// @brief Helper: Construct shape using index sequence
+  template <typename ShapeType, size_t... Is>
+  static inline ShapeType CreateShapeFromArrayImpl(const int* extents,
+                                                   std::index_sequence<Is...>) {
+    return ShapeType(extents[Is]...);
+  }
+
+ public:
+  /// @brief Transpose array (static shapes) - returns strided view with static
+  /// shape
+  /// @return Transposed view with reversed compile-time shape
+  ///
+  /// For static shapes like MShape<2,3>, returns MArray<T, MShape<3,2>,
+  /// LayoutStride>. The transposed shape is computed at compile time for
+  /// maximum efficiency.
+  template <typename S = Shape, typename = std::enable_if_t<S::IsStatic()>>
+  inline MArrayView<T, ReverseShape<Shape>> Transpose() const {
+    using ResultShape = ReverseShape<Shape>;
+
+    // Simple stride wrapper struct for passing to Map constructor
+    struct StrideArray {
+      int data[details::kMaxNDims];
+      int size;
+      constexpr int GetSize() const { return size; }
+      constexpr int operator[](int i) const { return data[i]; }
+    };
+
+    // Create transposed strides (reverse order)
+    StrideArray trans_strides;
+    trans_strides.size = GetRank();
+    for (int i = 0; i < GetRank(); ++i) {
+      trans_strides.data[i] = span_.GetStride(GetRank() - 1 - i);
+    }
+
+    // Create strided layout map with transposed shape and strides
+    typename LayoutStride::template Map<ResultShape> trans_map(ResultShape{},
+                                                               trans_strides);
+
+    // Create result with LayoutStride
+    MArrayView<T, ResultShape> result;
+    auto& mutable_this = const_cast<MArray&>(*this);
+    result.data_.MakeAlias(mutable_this.data_, 0, GetSize());
+    result.span_ = MSpan<ResultShape, LayoutStride>(trans_map);
+
+    return result;
+  }
+
+  /// @brief Transpose array (dynamic shapes) - returns strided view
+  /// @return Transposed view with dynamic shape
+  ///
+  /// For dynamic shapes, returns MArray<T, DShape<Rank>, LayoutStride>.
+  /// Example:
+  /// @code
+  /// DMatrix<int> mat(3, 4);  // 3x4 matrix
+  /// auto mat_T = mat.Transpose();  // Returns DShape<2> with extents (4,3)
+  /// @endcode
+  template <typename S = Shape, typename = std::enable_if_t<S::IsDynamic()>,
+            typename = void>
+  inline MArrayView<T, DShape<Shape::GetRank()>> Transpose() const {
+    using ResultShape = DShape<Shape::GetRank()>;
+
+    // Build transposed shape with runtime loop (supports arbitrary rank)
+    int trans_extents[Shape::GetRank()];
+    for (int i = 0; i < GetRank(); ++i) {
+      trans_extents[i] = GetExtent(GetRank() - 1 - i);
+    }
+
+    // Create transposed shape from reversed extents
+    ResultShape trans_shape = CreateShapeFromArray<ResultShape>(trans_extents);
+
+    // Simple stride wrapper struct for passing to Map constructor
+    struct StrideArray {
+      int data[details::kMaxNDims];
+      int size;
+      constexpr int GetSize() const { return size; }
+      constexpr int operator[](int i) const { return data[i]; }
+    };
+
+    // Create transposed strides (reverse order)
+    StrideArray trans_strides;
+    trans_strides.size = GetRank();
+    for (int i = 0; i < GetRank(); ++i) {
+      trans_strides.data[i] = span_.GetStride(GetRank() - 1 - i);
+    }
+
+    // Create strided layout map with transposed shape and strides
+    typename LayoutStride::template Map<ResultShape> trans_map(trans_shape,
+                                                               trans_strides);
+
+    // Create result with LayoutStride - manually construct to avoid default
+    // init issues
+    MArrayView<T, ResultShape> result;
+    // Access private members directly (we have friend access)
+    auto& mutable_this = const_cast<MArray&>(*this);
+    result.data_.MakeAlias(mutable_this.data_, 0, GetSize());
+    result.span_ = MSpan<ResultShape, LayoutStride>(trans_map);
+
+    return result;
+  }
+
+  /// @brief Permute array dimensions (static shapes, compile-time permutation)
+  /// @tparam Perm Permutation indices as template parameters
+  /// @return Permuted view with permuted compile-time shape
+  ///
+  /// For static shapes, specify permutation at compile time for maximum
+  /// efficiency. Example:
+  /// @code
+  /// STensor<int, 2, 3, 4> tensor;  // Shape: (2, 3, 4)
+  /// auto permuted = tensor.Permute<2, 0, 1>();  // Shape: (4, 2, 3)
+  /// @endcode
+  template <size_t... Perm, typename S = Shape,
+            typename = std::enable_if_t<S::IsStatic() &&
+                                        sizeof...(Perm) == S::GetRank()>>
+  inline MArrayView<T, PermuteShape<Shape, Perm...>> Permute() const {
+    using ResultShape = PermuteShape<Shape, Perm...>;
+
+    // Simple stride wrapper struct for passing to Map constructor
+    struct StrideArray {
+      int data[details::kMaxNDims];
+      int size;
+      constexpr int GetSize() const { return size; }
+      constexpr int operator[](int i) const { return data[i]; }
+    };
+
+    // Create permuted strides using compile-time permutation
+    StrideArray perm_strides;
+    perm_strides.size = GetRank();
+    constexpr size_t perm_array[] = {Perm...};
+    for (int i = 0; i < GetRank(); ++i) {
+      perm_strides.data[i] = span_.GetStride(perm_array[i]);
+    }
+
+    // Create strided layout map
+    typename LayoutStride::template Map<ResultShape> perm_map(ResultShape{},
+                                                              perm_strides);
+
+    // Create result
+    MArrayView<T, ResultShape> result;
+    auto& mutable_this = const_cast<MArray&>(*this);
+    result.data_.MakeAlias(mutable_this.data_, 0, GetSize());
+    result.span_ = MSpan<ResultShape, LayoutStride>(perm_map);
+
+    return result;
+  }
+
+  /// @brief Permute array dimensions (runtime permutation) - returns strided
+  /// view
+  /// @param perm Permutation vector (length must equal rank)
+  /// @return Permuted view with LayoutStride (zero-copy)
+  ///
+  /// Creates a zero-copy view with permuted dimensions. perm[i] specifies
+  /// which original dimension becomes the i-th dimension in the result.
+  ///
+  /// For runtime permutation on any shape type. Always returns dynamic shape.
+  /// Example:
+  /// @code
+  /// DTensor<int, 3> tensor(2, 3, 4);  // Shape: (2, 3, 4)
+  /// DVector<int> perm(3);
+  /// perm << 2, 0, 1;  // Permutation: (0,1,2) -> (2,0,1)
+  /// auto permuted = tensor.Permute(perm);  // Shape: (4, 2, 3)
+  /// @endcode
+  template <typename PermVec>
+  inline MArrayView<T, DShape<Shape::GetRank()>> Permute(
+      const PermVec& perm) const {
+    using ResultShape = DShape<Shape::GetRank()>;
+
+    MDECPP_VERIFY(perm.GetSize() == GetRank(),
+                  "Permutation size must equal array rank");
+
+    // Verify permutation is valid (contains each index 0..rank-1 exactly once)
+    bool seen[details::kMaxNDims] = {false};
+    for (int i = 0; i < GetRank(); ++i) {
+      int p = perm[i];
+      MDECPP_VERIFY(p >= 0 && p < GetRank(),
+                    "Permutation index out of range: " + std::to_string(p));
+      MDECPP_VERIFY(!seen[p],
+                    "Duplicate index in permutation: " + std::to_string(p));
+      seen[p] = true;
+    }
+
+    // Build permuted shape with runtime loop (supports arbitrary rank)
+    int perm_extents[Shape::GetRank()];
+    for (int i = 0; i < GetRank(); ++i) {
+      perm_extents[i] = GetExtent(perm[i]);
+    }
+
+    // Create permuted shape from permuted extents
+    ResultShape perm_shape = CreateShapeFromArray<ResultShape>(perm_extents);
+
+    // Simple stride wrapper struct for passing to Map constructor
+    struct StrideArray {
+      int data[details::kMaxNDims];
+      int size;
+      constexpr int GetSize() const { return size; }
+      constexpr int operator[](int i) const { return data[i]; }
+    };
+
+    // Create permuted strides
+    StrideArray perm_strides;
+    perm_strides.size = GetRank();
+    for (int i = 0; i < GetRank(); ++i) {
+      perm_strides.data[i] = span_.GetStride(perm[i]);
+    }
+
+    // Create strided layout map with permuted shape and strides
+    typename LayoutStride::template Map<ResultShape> perm_map(perm_shape,
+                                                              perm_strides);
+
+    // Create result with LayoutStride - manually construct to avoid default
+    // init issues
+    MArrayView<T, ResultShape> result;
+    // Access private members directly (we have friend access)
+    auto& mutable_this = const_cast<MArray&>(*this);
+    result.data_.MakeAlias(mutable_this.data_, 0, GetSize());
+    result.span_ = MSpan<ResultShape, LayoutStride>(perm_map);
+
+    return result;
+  }
 
   // ========== Iterators and Utility ==========
 
@@ -549,19 +873,93 @@ class MArray {
   /// @param in Input stream
   /// @param fmt Format flag (0: read shape first, 1: data only)
   void Load(std::istream& in, int fmt = 0);
+  // ========== Initialization Methods ==========
 
-  /// @brief Load array with known shape
-  /// @param shape Shape to allocate
-  /// @param in Input stream (data only, no shape)
-  inline void Load(const Shape& shape, std::istream& in) {
-    SetShape(shape);
-    Load(in, 1);
+  /// @brief Set all elements to zero
+  inline void SetZeros() {
+    const int N = span_.GetSize();
+    const bool use_dev = data_.UseDevice();
+    T* x = Write(use_dev);
+    MDECPP_FORALL_SWITCH(use_dev, i, N, x[i] = T(0););
+  }
+
+  /// @brief Set all elements to a constant value
+  /// @param value Constant value to set
+  inline void SetConstants(const T& value) {
+    const int N = span_.GetSize();
+    const bool use_dev = data_.UseDevice();
+    T* x = Write(use_dev);
+    MDECPP_FORALL_SWITCH(use_dev, i, N, x[i] = value;);
+  }
+
+  /// @brief Set tensor to identity (all diagonal elements to 1, others to 0)
+  /// @note Sets element to 1 if all indices are equal, 0 otherwise
+  /// @note For 2D: standard identity matrix; for higher dims: generalized
+  /// identity tensor
+  inline void SetIdentity();
+
+  // ========== Comma Initialization ==========
+
+  /// @brief Helper class for comma-separated initialization
+  ///
+  /// Enables Eigen-style comma initialization:
+  /// @code
+  /// MArray<double, MShape<2, 3>> mat;
+  /// mat << 1, 2, 3,
+  ///        4, 5, 6;
+  /// @endcode
+  class CommaInitializer {
+   public:
+    /// @brief Constructor - starts initialization with first value
+    /// @param array Reference to the array being initialized
+    /// @param first_value First value to initialize
+    inline CommaInitializer(MArray& array, const T& first_value)
+        : array_(array), idx_(1) {
+      data_ = array_.Write(array_.UseDevice());
+      data_[0] = first_value;
+    }
+
+    /// @brief Destructor - verify all elements were initialized
+    inline ~CommaInitializer() {
+      MDECPP_ASSERT(idx_ == array_.GetSize(),
+                    "Comma initialization incomplete: provided " +
+                        std::to_string(idx_) + " values, expected " +
+                        std::to_string(array_.GetSize()));
+    }
+
+    /// @brief Add next value via comma operator
+    /// @param value Value to add
+    /// @return Reference to this initializer for chaining
+    inline CommaInitializer& operator,(const T& value) {
+      MDECPP_ASSERT(idx_ < array_.GetSize(),
+                    "Too many values in comma initialization");
+      data_[idx_++] = value;
+      return *this;
+    }
+
+   private:
+    MArray& array_;  ///< Reference to array being initialized
+    T* data_;        ///< Pointer to array data
+    int idx_;        ///< Current initialization index
+  };
+
+  /// @brief Start comma-separated initialization
+  /// @param value First value
+  /// @return CommaInitializer for remaining values
+  ///
+  /// @par Example:
+  /// @code
+  /// mdecpp::MatrixNr mat(2, 3);
+  /// mat << 1, 2, 3,
+  ///        4, 5, 6;
+  /// @endcode
+  inline CommaInitializer operator<<(const T& value) {
+    return CommaInitializer(*this, value);
   }
 
  private:
   Memory<T> data_;  ///< Underlying memory storage
   Span span_;       ///< Multi-dimensional indexing and shape
-
   /// @brief Grow capacity to accommodate at least min_size elements
   /// @param min_size Minimum required capacity
   inline void GrowMemory(int min_size);
@@ -610,13 +1008,16 @@ inline void Swap(MArray<T, Shape, Layout>& lhs, MArray<T, Shape, Layout>& rhs) {
 
 template <typename T, typename Shape, typename Layout>
 inline MArray<T, Shape, Layout>::MArray() {
-  if constexpr (Shape::GetDynamicRank() == 0) {
-    span_ = Span(Shape{});
-    if (span_.GetSize() > 0) {
-      data_.New(span_.GetSize());
+  // Skip span_ initialization for LayoutStride - it will be set explicitly
+  if constexpr (!std::is_same_v<Layout, LayoutStride>) {
+    if constexpr (Shape::GetDynamicRank() == 0) {
+      span_ = Span(Shape{});
+      if (span_.GetSize() > 0) {
+        data_.New(span_.GetSize());
+      }
+    } else {
+      span_ = Span();
     }
-  } else {
-    span_ = Span();
   }
 }
 
@@ -756,7 +1157,6 @@ inline MArray<T, Shape, Layout>& MArray<T, Shape, Layout>::operator/=(
   MDECPP_FORALL_SWITCH(data_.UseDevice(), i, N, x[i] /= value;);
   return *this;
 }
-
 template <typename T, typename Shape, typename Layout>
 inline void MArray<T, Shape, Layout>::SetShape(const Shape& shape,
                                                MemoryType mt) {
@@ -776,7 +1176,6 @@ inline void MArray<T, Shape, Layout>::SetShape(const Shape& shape,
   data_.UseDevice(use_dev);
   span_ = Span(shape);
 }
-
 template <typename T, typename Shape, typename Layout>
 inline void MArray<T, Shape, Layout>::SetShape(const Shape& shape,
                                                const T& val) {
@@ -915,7 +1314,7 @@ void MArray<T, Shape, Layout>::Load(std::istream& in, int fmt) {
     in >> rank;
     MDECPP_ASSERT(rank == GetRank(), "rank mismatch");
 
-    if constexpr (Shape::GetDynamicRank() > 0) {
+    if constexpr (Shape::IsDynamic()) {
       int extents[GetRank()];
       for (int i = 0; i < GetRank(); ++i) {
         in >> extents[i];
@@ -933,6 +1332,43 @@ void MArray<T, Shape, Layout>::Load(std::istream& in, int fmt) {
   T* data = HostWrite();
   for (int i = 0; i < GetSize(); ++i) {
     in >> data[i];
+  }
+}
+
+// SetIdentity Implementation
+template <typename T, typename Shape, typename Layout>
+inline void MArray<T, Shape, Layout>::SetIdentity() {
+  const int N = span_.GetSize();
+  T* x = HostWrite();
+
+  // Create iterator based on whether shape is static or dynamic
+  auto CreateIterator = [this]() {
+    if constexpr (Shape::IsStatic()) {
+      return MIterator<Shape, Layout>();
+    } else {
+      if constexpr (GetRank() == 1) {
+        return MIterator<Shape, Layout>(GetExtent(0));
+      } else if constexpr (GetRank() == 2) {
+        return MIterator<Shape, Layout>(GetExtent(0), GetExtent(1));
+      } else if constexpr (GetRank() == 3) {
+        return MIterator<Shape, Layout>(GetExtent(0), GetExtent(1),
+                                        GetExtent(2));
+      }
+    }
+  };
+
+  auto iter = CreateIterator();
+  for (; !iter.IsExhausted(); ++iter) {
+    // Check if all indices are equal (diagonal element)
+    bool is_diagonal = true;
+    const int first_idx = iter[0];
+    for (int dim = 1; dim < GetRank(); ++dim) {
+      if (iter[dim] != first_idx) {
+        is_diagonal = false;
+        break;
+      }
+    }
+    x[iter.GetLinear()] = is_diagonal ? T(1) : T(0);
   }
 }
 
@@ -964,7 +1400,7 @@ struct DTensorAlias<T, std::integer_sequence<int, Extents...>> {
 /// Matrix<int>) DTensor<float, 5> t5(2, 3, 4, 5, 6);         // 5D tensor
 /// @endcode
 template <typename T, int Rank>
-using DTensor = typename details::DTensorAlias<T, RepeatDynamic<Rank>>::Type;
+using DTensor = MArray<T, DShape<Rank>>;
 
 /// @brief Generic dynamic-size vector type
 /// @tparam T Element type
@@ -988,7 +1424,7 @@ using DVector = DTensor<T, 1>;
 /// DMatrix<float> fm(3, 4);    // 3x4 matrix of floats
 /// @endcode
 template <typename T>
-using DMatrix = typename details::DTensorAlias<T, RepeatDynamic<2>>::Type;
+using DMatrix = DTensor<T, 2>;
 
 /// @brief Generic static-size tensor type with arbitrary extents
 /// @tparam T Element type
@@ -1012,7 +1448,7 @@ using STensor = MArray<T, MShape<Extents...>>;
 /// v[0] = 1.0; v[1] = 2.0; v[2] = 3.0;
 /// @endcode
 template <typename T, int N>
-using SVector = MArray<T, MShape<N>>;
+using SVector = STensor<T, N>;
 
 /// @brief Generic static-size matrix type
 /// @tparam T Element type
@@ -1025,7 +1461,85 @@ using SVector = MArray<T, MShape<N>>;
 /// SMatrix<int, 2, 4> im;     // 2x4 matrix of ints
 /// @endcode
 template <typename T, int M, int N>
-using SMatrix = MArray<T, MShape<M, N>>;
+using SMatrix = STensor<T, M, N>;
+
+// ============================================================================
+// View type aliases (using LayoutStride for non-contiguous access patterns)
+// ============================================================================
+
+/// @brief Generic dynamic-rank tensor view type
+/// @tparam T Element type
+/// @tparam Rank Number of dimensions
+///
+/// View types use LayoutStride to support arbitrary stride patterns,
+/// enabling zero-copy operations like Transpose, Permute, and Slice.
+///
+/// @par Usage:
+/// @code
+/// DMatrix<double> m(3, 4);
+/// auto m_T = m.Transpose();  // Returns DTensorView<double, 2>
+/// @endcode
+template <typename T, int Rank>
+using DTensorView = MArrayView<T, DShape<Rank>>;
+
+/// @brief Dynamic vector view type
+/// @tparam T Element type
+///
+/// @par Usage:
+/// @code
+/// DVector<double> v(100);
+/// DVectorView<double> v_view = v.Transpose();  // View of same data
+/// @endcode
+template <typename T>
+using DVectorView = DTensorView<T, 1>;
+
+/// @brief Dynamic matrix view type
+/// @tparam T Element type
+///
+/// @par Usage:
+/// @code
+/// DMatrix<double> m(10, 20);
+/// DMatrixView<double> m_T = m.Transpose();  // 20x10 transposed view
+/// @endcode
+template <typename T>
+using DMatrixView = DTensorView<T, 2>;
+
+/// @brief Static-shape tensor view type with arbitrary extents
+/// @tparam T Element type
+/// @tparam Extents Extents of each dimension
+///
+/// @par Usage:
+/// @code
+/// SMatrix<double, 2, 3> m;
+/// STensorView<double, 3, 2> m_T = m.Transpose();  // Transposed view
+/// @endcode
+template <typename T, int... Extents>
+using STensorView = MArrayView<T, MShape<Extents...>>;
+
+/// @brief Static-shape vector view type
+/// @tparam T Element type
+/// @tparam N Vector dimension
+///
+/// @par Usage:
+/// @code
+/// SVector<double, 3> v;
+/// SVectorView<double, 3> v_view = /* some view operation */;
+/// @endcode
+template <typename T, int N>
+using SVectorView = STensorView<T, N>;
+
+/// @brief Static-shape matrix view type
+/// @tparam T Element type
+/// @tparam M Number of rows
+/// @tparam N Number of columns
+///
+/// @par Usage:
+/// @code
+/// SMatrix<double, 2, 3> m;
+/// SMatrixView<double, 3, 2> m_T = m.Transpose();  // 3x2 transposed view
+/// @endcode
+template <typename T, int M, int N>
+using SMatrixView = STensorView<T, M, N>;
 
 // ============================================================================
 // Explicit template instantiations and type aliases
@@ -1046,38 +1560,32 @@ using SMatrix = MArray<T, MShape<M, N>>;
   extern template class MArray<Type, MShape<Size>>;   \
   using Vector##Size##Suffix = MArray<Type, MShape<Size>>;
 
-/// Macro for generating static-size vector instantiations and aliases
+/// Macro for generating static-size matrix instantiations and aliases
 #define MDECPP_MAKE_STATIC_MATRIX(Type, Suffix, Size)     \
   extern template class MArray<Type, MShape<Size, Size>>; \
   using Matrix##Size##Suffix = MArray<Type, MShape<Size, Size>>;
 
-// Generate aliases for dynamic-size arrays
+// Generate aliases for dynamic-size arrays with int and real_t
 MDECPP_MAKE_DYNAMIC_VECTOR(int, i)
-MDECPP_MAKE_DYNAMIC_VECTOR(float, f)
-MDECPP_MAKE_DYNAMIC_VECTOR(double, d)
+MDECPP_MAKE_DYNAMIC_VECTOR(real_t, r)
 MDECPP_MAKE_DYNAMIC_MATRIX(int, i)
-MDECPP_MAKE_DYNAMIC_MATRIX(float, f)
-MDECPP_MAKE_DYNAMIC_MATRIX(double, d)
+MDECPP_MAKE_DYNAMIC_MATRIX(real_t, r)
 
-// Generate aliases for static-size arrays (1D, 2D, 3D)
-MDECPP_MAKE_STATIC_VECTOR(int, i, 1)
+// Generate aliases for static-size vectors (2D, 3D, 4D) with int and real_t
 MDECPP_MAKE_STATIC_VECTOR(int, i, 2)
 MDECPP_MAKE_STATIC_VECTOR(int, i, 3)
-MDECPP_MAKE_STATIC_VECTOR(float, f, 1)
-MDECPP_MAKE_STATIC_VECTOR(float, f, 2)
-MDECPP_MAKE_STATIC_VECTOR(float, f, 3)
-MDECPP_MAKE_STATIC_VECTOR(double, d, 1)
-MDECPP_MAKE_STATIC_VECTOR(double, d, 2)
-MDECPP_MAKE_STATIC_VECTOR(double, d, 3)
-MDECPP_MAKE_STATIC_MATRIX(int, i, 1)
+MDECPP_MAKE_STATIC_VECTOR(int, i, 4)
+MDECPP_MAKE_STATIC_VECTOR(real_t, r, 2)
+MDECPP_MAKE_STATIC_VECTOR(real_t, r, 3)
+MDECPP_MAKE_STATIC_VECTOR(real_t, r, 4)
+
+// Generate aliases for static-size matrices (2x2, 3x3, 4x4) with int and real_t
 MDECPP_MAKE_STATIC_MATRIX(int, i, 2)
 MDECPP_MAKE_STATIC_MATRIX(int, i, 3)
-MDECPP_MAKE_STATIC_MATRIX(float, f, 1)
-MDECPP_MAKE_STATIC_MATRIX(float, f, 2)
-MDECPP_MAKE_STATIC_MATRIX(float, f, 3)
-MDECPP_MAKE_STATIC_MATRIX(double, d, 1)
-MDECPP_MAKE_STATIC_MATRIX(double, d, 2)
-MDECPP_MAKE_STATIC_MATRIX(double, d, 3)
+MDECPP_MAKE_STATIC_MATRIX(int, i, 4)
+MDECPP_MAKE_STATIC_MATRIX(real_t, r, 2)
+MDECPP_MAKE_STATIC_MATRIX(real_t, r, 3)
+MDECPP_MAKE_STATIC_MATRIX(real_t, r, 4)
 
 #undef MDECPP_MAKE_DYNAMIC_VECTOR
 #undef MDECPP_MAKE_DYNAMIC_MATRIX

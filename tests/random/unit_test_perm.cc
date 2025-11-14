@@ -29,9 +29,9 @@ TEST(PrimeTest, FirstPrimes) {
 
 TEST(PrimeTest, LargerPrimes) {
   // Prime::Find uses 1-based indexing
-  EXPECT_EQ(Prime::Get().Find(10), 29);   // 10th prime
-  EXPECT_EQ(Prime::Get().Find(25), 97);  // 25th prime
-  EXPECT_EQ(Prime::Get().Find(100), 541); // 100th prime
+  EXPECT_EQ(Prime::Get().Find(10), 29);    // 10th prime
+  EXPECT_EQ(Prime::Get().Find(25), 97);    // 25th prime
+  EXPECT_EQ(Prime::Get().Find(100), 541);  // 100th prime
 }
 
 TEST(PrimeTest, Caching) {
@@ -89,18 +89,18 @@ TEST(PrimeTest, CacheSumAccess) {
 
 TEST(RadicalInverseTest, Base2) {
   // Binary: 5 = 101₂ -> reversed = 0.101₂ = 0.625
-  double result = RadicalInverse<double>(2, 5);
+  real_t result = RadicalInverse<real_t>(2, 5);
   EXPECT_DOUBLE_EQ(result, 0.625);
 }
 
 TEST(RadicalInverseTest, Base3) {
   // Ternary: 4 = 11₃ -> reversed = 0.11₃ = 1/3 + 1/9 = 4/9
-  double result = RadicalInverse<double>(3, 4);
+  real_t result = RadicalInverse<real_t>(3, 4);
   EXPECT_NEAR(result, 4.0 / 9.0, 1e-10);
 }
 
 TEST(RadicalInverseTest, Zero) {
-  double result = RadicalInverse<double>(2, 0);
+  real_t result = RadicalInverse<real_t>(2, 0);
   EXPECT_DOUBLE_EQ(result, 0.0);
 }
 
@@ -115,14 +115,14 @@ TEST(RadicalInverseTest, FloatType) {
 
 TEST(RadicalInverseScrambledTest, IdentityPermutation) {
   int perm[3] = {0, 1, 2};
-  double result = RadicalInverseScrambled<double>(3, perm, 4);
-  double expected = RadicalInverse<double>(3, 4);
+  real_t result = RadicalInverseScrambled<real_t>(3, perm, 4);
+  real_t expected = RadicalInverse<real_t>(3, 4);
   EXPECT_DOUBLE_EQ(result, expected);
 }
 
 TEST(RadicalInverseScrambledTest, Permutation) {
   int perm[3] = {0, 2, 1};  // Swap digits 1 and 2
-  double result = RadicalInverseScrambled<double>(3, perm, 4);
+  real_t result = RadicalInverseScrambled<real_t>(3, perm, 4);
 
   // 4 = 11₃, with permutation: 22₃ = 0.22₃ = 2/3 + 2/9 = 8/9
   EXPECT_NEAR(result, 8.0 / 9.0, 1e-10);
@@ -134,22 +134,22 @@ TEST(RadicalInverseScrambledTest, Permutation) {
 
 TEST(RadicalInverseMultiDimTest, Dimension0) {
   // Dimension 0 should use base 2 without scrambling
-  double result = RadicalInverse<double>(0, 2, nullptr, 5);
-  double expected = RadicalInverse<double>(2, 5);
+  real_t result = RadicalInverse<real_t>(0, 2, nullptr, 5);
+  real_t expected = RadicalInverse<real_t>(2, 5);
   EXPECT_DOUBLE_EQ(result, expected);
 }
 
 TEST(RadicalInverseMultiDimTest, Dimension1) {
   // Dimension 1 should use base 3 without scrambling
-  double result = RadicalInverse<double>(1, 3, nullptr, 4);
-  double expected = RadicalInverse<double>(3, 4);
+  real_t result = RadicalInverse<real_t>(1, 3, nullptr, 4);
+  real_t expected = RadicalInverse<real_t>(3, 4);
   EXPECT_DOUBLE_EQ(result, expected);
 }
 
 TEST(RadicalInverseMultiDimTest, HigherDimensions) {
   // Dimension 2+ should use prime bases with scrambling
   int perm[5] = {0, 1, 2, 3, 4};
-  double result = RadicalInverse<double>(2, 5, perm, 10);
+  real_t result = RadicalInverse<real_t>(2, 5, perm, 10);
 
   // Should return a value in [0, 1)
   EXPECT_GE(result, 0.0);
@@ -181,14 +181,16 @@ TEST(LowDiscrepancyPermutationTest, PermutationValues) {
   const int* primes = prime.GetData();
   const int* prime_sums = prime.GetCumsum();
 
-  // Check that first prime (2) permutation is identity (0-indexed array, 0 and 1)
+  // Check that first prime (2) permutation is identity (0-indexed array, 0 and
+  // 1)
   for (int i = 0; i < 2; ++i) {
     EXPECT_EQ(cache[i], i);
   }
 
   // Check that second prime (3) permutation is identity
   // Offset is the cumulative sum of the first prime's elements
-  int offset = prime_sums[1];  // Sum of first 1 prime = size of first permutation
+  int offset =
+      prime_sums[1];  // Sum of first 1 prime = size of first permutation
   for (int i = 0; i < 3; ++i) {
     EXPECT_EQ(cache[offset + i], i);
   }

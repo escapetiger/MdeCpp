@@ -19,6 +19,9 @@ CMakeCache.txt
 # Legacy files
 /legacy/
 
+# Developing files
+/develop/
+
 # config
 config/user.cmake
 

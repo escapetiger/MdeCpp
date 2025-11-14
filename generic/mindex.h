@@ -78,6 +78,7 @@
 #include <array>
 #include <type_traits>
 
+#include "config/config.h"
 #include "generic/error.h"
 #include "generic/globals.h"
 #include "generic/mspan.h"
@@ -127,7 +128,7 @@ namespace mdecpp {
 ///
 /// @see MIterator for iterating using MIndex objects
 /// @see MSpan for layout policy definitions
-template <typename Shape, typename Layout = LayoutLeft>
+template <typename Shape, typename Layout = DefaultLayout>
 class MIndex {
  public:
   using Map = typename Layout::template Map<Shape>;
@@ -178,7 +179,9 @@ class MIndex {
   /// @brief Get extent in dimension i
   /// @param i Dimension index
   /// @return Extent in dimension i
-  constexpr int GetExtent(int i) const { return map_.GetShape().GetExtent(i); }
+  constexpr int GetExtent(int i) const {
+    return map_.GetShape().GetExtent(i);
+  }
 
   /// @brief Get stride in dimension i
   /// @param i Dimension index
@@ -234,7 +237,9 @@ class MIndex {
   /// @brief Set from multi-dimensional index array
   /// @param multi_idx Array of multi-dimensional indices
   constexpr void SetMulti(const int* multi_idx) {
-    multi_idx_ = multi_idx;
+    for (int i = 0; i < GetRank(); ++i) {
+      multi_idx_[i] = multi_idx[i];
+    }
     MultiToLinearImpl();
   }
 
@@ -298,8 +303,8 @@ class MIndex {
   /// @brief Helper for dynamic MultiToLinear
   template <std::size_t... Extents, std::size_t... Indices, typename... Args>
   static constexpr int MultiToLinearDynamic(std::index_sequence<Extents...>,
-                                            std::index_sequence<Indices...>,
-                                            Args... args) {
+                                                std::index_sequence<Indices...>,
+                                                Args... args) {
     int arr[sizeof...(Args)] = {static_cast<int>(args)...};
     Map map(Shape(arr[Extents]...));
     return map(arr[GetRank() + Indices]...);
@@ -308,7 +313,7 @@ class MIndex {
   /// @brief Helper for dynamic LinearToMulti
   template <std::size_t... Is, typename... Args>
   static constexpr int* LinearToMultiDynamic(std::index_sequence<Is...>,
-                                             Args... args) {
+                                                 Args... args) {
     int arr[sizeof...(Args)] = {static_cast<int>(args)...};
     MIndex idx(arr[Is]...);
     idx.SetLinear(arr[GetRank()]);
@@ -320,19 +325,19 @@ class MIndex {
   /// @brief Helper: Set multi-dimensional index from variadic arguments
   template <typename Idx>
   constexpr void SetMultiImpl(int dim, Idx idx) {
-    MDECPP_ASSERT(
-        static_cast<int>(idx) >= 0 && static_cast<int>(idx) < GetExtent(dim),
-        "Multi-dimensional index out of bounds");
+    MDECPP_ASSERT(static_cast<int>(idx) >= 0 &&
+                      static_cast<int>(idx) < GetExtent(dim),
+                  "Multi-dimensional index out of bounds");
     multi_idx_[dim] = static_cast<int>(idx);
   }
 
-  template <typename Head, typename... Tails>
-  constexpr void SetMultiImpl(int dim, Head head, Tails... tails) {
-    MDECPP_ASSERT(
-        static_cast<int>(head) >= 0 && static_cast<int>(head) < GetExtent(dim),
-        "Multi-dimensional index out of bounds");
-    multi_idx_[dim] = static_cast<int>(head);
-    SetMultiImpl(dim + 1, tails...);
+  template <typename First, typename... Rest>
+  constexpr void SetMultiImpl(int dim, First first, Rest... rest) {
+    MDECPP_ASSERT(static_cast<int>(first) >= 0 &&
+                      static_cast<int>(first) < GetExtent(dim),
+                  "Multi-dimensional index out of bounds");
+    multi_idx_[dim] = static_cast<int>(first);
+    SetMultiImpl(dim + 1, rest...);
   }
 
   /// @brief Helper: Compute linear index from multi-dimensional index
@@ -451,11 +456,12 @@ class MIndex {
 ///
 /// @see MIndex for the index data class
 /// @see MSpan for layout policy definitions
-template <typename Shape, typename Layout = LayoutLeft>
+template <typename Shape, typename Layout = DefaultLayout>
 class MIterator {
  public:
   using Index = MIndex<Shape, Layout>;
 
+ public:
   /// @brief Get the rank (number of dimensions)
   /// @return Number of dimensions
   static constexpr int GetRank() { return Shape::GetRank(); }
@@ -585,7 +591,7 @@ class MIterator {
   }
 
  private:
-  Index index_;
+  MIndex<Shape, Layout> index_;
   int limit_;
 };
 

@@ -33,7 +33,7 @@ namespace mdecpp {
 /// @return Value clamped to [0, 1 - epsilon)
 template <typename T>
 T Variate(T x) {
-  return Min<T, T>(x, static_cast<T>(1) - Limit<T>::kEpsilon);
+  return Min<T, T>(x, T(1) - std::numeric_limits<T>::epsilon());
 }
 
 /// @brief Base class for all random samplers
@@ -98,7 +98,7 @@ class PseudoSampler : public RandomSampler<T, Generator> {
   template <typename Buffer>
   std::enable_if_t<kIsVector<Buffer>> Sample(Buffer& buffer) {
     const int m = buffer.GetSize();
-    T* data = buffer.HostWrite();
+    T* data = buffer.Write();
     for (int i = 0; i < m; ++i) {
       data[i] = this->generator_->Next();
     }
@@ -111,7 +111,7 @@ class PseudoSampler : public RandomSampler<T, Generator> {
   std::enable_if_t<kIsMatrix<Buffer>> Sample(Buffer& buffer) {
     const int m = buffer.GetExtent(0);
     const int n = buffer.GetExtent(1);
-    T* data = buffer.HostWrite();
+    T* data = buffer.Write();
     // Column-major: iterate columns (j), then rows (i)
     for (int j = 0; j < n; ++j) {
       for (int i = 0; i < m; ++i) {
@@ -153,7 +153,7 @@ class LatinSampler : public RandomSampler<T, Generator> {
   template <typename Buffer>
   std::enable_if_t<kIsVector<Buffer>> Sample(Buffer& buffer) {
     const int m = buffer.GetSize();
-    T* data = buffer.HostWrite();
+    T* data = buffer.Write();
     const T delta = static_cast<T>(1) / static_cast<T>(m);
 
     for (int j = 0; j < m; ++j) {
@@ -171,7 +171,7 @@ class LatinSampler : public RandomSampler<T, Generator> {
   std::enable_if_t<kIsMatrix<Buffer>> Sample(Buffer& buffer) {
     const int m = buffer.GetExtent(0);
     const int n = buffer.GetExtent(1);
-    T* data = buffer.HostWrite();
+    T* data = buffer.Write();
     const T delta = static_cast<T>(1) / static_cast<T>(m);
 
     // Column-major: each column is shuffled independently
@@ -230,7 +230,7 @@ class HaltonSampler : public RandomSampler<T, Generator> {
   template <typename Buffer>
   std::enable_if_t<kIsVector<Buffer>> Sample(Buffer& buffer) {
     const int m = buffer.GetSize();
-    T* data = buffer.HostWrite();
+    T* data = buffer.Write();
     for (int j = 0; j < m; ++j) {
       data[j] = SampleHalton(0, j);
     }
@@ -244,7 +244,7 @@ class HaltonSampler : public RandomSampler<T, Generator> {
   std::enable_if_t<kIsMatrix<Buffer>> Sample(Buffer& buffer) {
     const int m = buffer.GetExtent(0);
     const int n = buffer.GetExtent(1);
-    T* data = buffer.HostWrite();
+    T* data = buffer.Write();
     // Column-major: iterate columns (j), then rows (i)
     for (int j = 0; j < n; ++j) {
       for (int i = 0; i < m; ++i) {
@@ -327,7 +327,7 @@ class HammersleySampler : public RandomSampler<T, Generator> {
   template <typename Buffer>
   std::enable_if_t<kIsVector<Buffer>> Sample(Buffer& buffer) {
     const int m = buffer.GetSize();
-    T* data = buffer.HostWrite();
+    T* data = buffer.Write();
     for (int j = 0; j < m; ++j) {
       data[j] = SampleHammersley(0, j);
     }
@@ -341,7 +341,7 @@ class HammersleySampler : public RandomSampler<T, Generator> {
   std::enable_if_t<kIsMatrix<Buffer>> Sample(Buffer& buffer) {
     const int m = buffer.GetExtent(0);
     const int n = buffer.GetExtent(1);
-    T* data = buffer.HostWrite();
+    T* data = buffer.Write();
     // Column-major: iterate columns (j), then rows (i)
     for (int j = 0; j < n; ++j) {
       for (int i = 0; i < m; ++i) {
@@ -734,7 +734,7 @@ class SobolSampler {
   template <typename Buffer>
   std::enable_if_t<kIsVector<Buffer>> Sample(Buffer& buffer) {
     const int m = buffer.GetSize();
-    T* data = buffer.HostWrite();
+    T* data = buffer.Write();
 
     // Sample m points in 1D
     for (int i = 0; i < m; ++i) {
@@ -750,7 +750,7 @@ class SobolSampler {
   std::enable_if_t<kIsMatrix<Buffer>> Sample(Buffer& buffer) {
     const int m = buffer.GetExtent(0);  // Number of samples
     const int n = buffer.GetExtent(1);  // Dimension
-    T* data = buffer.HostWrite();
+    T* data = buffer.Write();
 
     // Sample m points in n dimensions
     // Store in column-major: data[i + j * m] is sample i, dimension j
@@ -822,9 +822,9 @@ class NormalSampler : public RandomSampler<T, Generator> {
   template <typename Buffer>
   std::enable_if_t<kIsVector<Buffer>> Sample(Buffer& buffer) {
     const int m = buffer.GetSize();
-    T* data = buffer.HostWrite();
-    const T* mean_data = mean_.HostRead();
-    const T* transform_data = transform_.HostRead();
+    T* data = buffer.Write();
+    const T* mean_data = mean_.Read();
+    const T* transform_data = transform_.Read();
     const int n = mean_.GetSize();
 
     MDECPP_VERIFY(n == 1, "Use 2D Sample for multivariate distribution");
@@ -843,9 +843,9 @@ class NormalSampler : public RandomSampler<T, Generator> {
   std::enable_if_t<kIsMatrix<Buffer>> Sample(Buffer& buffer) {
     const int m = buffer.GetExtent(0);  // Number of samples
     const int n = buffer.GetExtent(1);  // Dimension
-    T* data = buffer.HostWrite();
-    const T* mean_data = mean_.HostRead();
-    const T* transform_data = transform_.HostRead();
+    T* data = buffer.Write();
+    const T* mean_data = mean_.Read();
+    const T* transform_data = transform_.Read();
 
     MDECPP_VERIFY(n <= mean_.GetSize(),
                   "Buffer dimension exceeds distribution dimension");
@@ -854,14 +854,14 @@ class NormalSampler : public RandomSampler<T, Generator> {
     DVector<T> z(n);
     for (int i = 0; i < m; ++i) {
       // Generate standard normal samples
-      T* z_data = z.HostWrite();
+      T* z_data = z.Write();
       for (int j = 0; j < n; ++j) {
         z_data[j] = this->generator_->Next();
       }
 
       // Transform: x = mean + L * z (L is lower triangular)
       // Column-major: data[i + j * m] is sample i, dimension j
-      const T* z_read = z.HostRead();
+      const T* z_read = z.Read();
       for (int j = 0; j < n; ++j) {
         T sum = 0.0;
         for (int k = 0; k <= j; ++k) {
@@ -880,8 +880,8 @@ class NormalSampler : public RandomSampler<T, Generator> {
   /// Uses column-major storage for both input and output.
   void ComputeCholesky() {
     const int n = mean_.GetSize();
-    T* L = transform_.HostWrite();
-    const T* Sigma = covariance_.HostRead();
+    T* L = transform_.Write();
+    const T* Sigma = covariance_.Read();
 
     // Initialize to zero
     for (int i = 0; i < n * n; ++i) {
@@ -949,7 +949,7 @@ class SphericalSampler : public RandomSampler<T, Generator> {
   template <typename Buffer>
   std::enable_if_t<kIsVector<Buffer>> Sample(Buffer& buffer) {
     const int m = buffer.GetSize();
-    T* data = buffer.HostWrite();
+    T* data = buffer.Write();
 
     // For 1D case, samples are just ±1
     for (int i = 0; i < m; ++i) {
@@ -970,7 +970,7 @@ class SphericalSampler : public RandomSampler<T, Generator> {
     // Sample from standard normal and normalize
     normal_->Sample(buffer);
 
-    T* data = buffer.HostWrite();
+    T* data = buffer.Write();
 
     // Normalize each sample to unit length
     // Column-major: data[i + j * m] is sample i, dimension j
@@ -997,8 +997,8 @@ class SphericalSampler : public RandomSampler<T, Generator> {
     DVector<T> mean(n_dims_);
     DMatrix<T> covariance(n_dims_, n_dims_);
 
-    T* mean_data = mean.HostWrite();
-    T* cov_data = covariance.HostWrite();
+    T* mean_data = mean.Write();
+    T* cov_data = covariance.Write();
 
     for (int i = 0; i < n_dims_; ++i) {
       mean_data[i] = 0.0;
