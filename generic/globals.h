@@ -157,6 +157,10 @@ void PPrint(std::ostream& os, const T& x) {
   os << x;
 }
 
+// ============================================================================
+// Type traits and utilities
+// ============================================================================
+
 namespace details {
 // Build an integer_sequence<int, I, I, ..., I> (length N)
 template <int I, class Seq>
@@ -176,13 +180,13 @@ template <int I, std::size_t N>
 using RepeatInt =
     typename details::RepeatIntImpl<I, std::make_index_sequence<N>>::Type;
 
-/// @brief Special value indicating dynamic extent
-static constexpr int kDynamic = -1;
+/// @brief Sentinel value for dynamic extent
+inline constexpr int kDynamicExtent = -1;
 
 /// @brief Repeat kDynamic N times
 /// @tparam N Number of repetitions
 template <std::size_t N>
-using RepeatDynamic = RepeatInt<kDynamic, N>;
+using DynamicExtents = RepeatInt<kDynamicExtent, N>;
 
 }  // namespace mdecpp
 

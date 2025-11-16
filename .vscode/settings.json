@@ -74,6 +74,7 @@
         "codecvt": "cpp",
         "stream_ref": "cpp",
         "pardisosupport": "cpp",
-        "target": "cpp"
+        "target": "cpp",
+        "span": "cpp"
     }
 }

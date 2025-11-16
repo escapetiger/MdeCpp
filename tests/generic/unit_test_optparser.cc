@@ -11,7 +11,8 @@
 #include <fstream>
 #include <sstream>
 #include <filesystem>
-#include "common.h"
+#include "common/common.h"
+#include "generic/optparser.h"
 
 namespace mdecpp {
 

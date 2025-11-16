@@ -20,7 +20,7 @@
 /// @par Key Features:
 /// - Compile-time or runtime dimensionality via Shape parameter
 /// - Support for both static and dynamic extents (e.g., MShape<3> vs
-/// MShape<kDynamic>)
+/// MShape<kDynamicExtent>)
 /// - Heterogeneous computing: CPU/GPU memory with automatic synchronization
 /// - Flexible memory layouts: column-major (LayoutLeft) or row-major
 /// (LayoutRight)
@@ -39,7 +39,7 @@
 /// - Capacity management (Reserve for pre-allocation, avoids reallocation)
 ///
 /// @par Shape and Layout:
-/// - Shape: MShape<N1, N2, ...> where Ni is extent (kDynamic for runtime)
+/// - Shape: MShape<N1, N2, ...> where Ni is extent (kDynamicExtent for runtime)
 /// - Layout: LayoutLeft (column-major, Fortran order) or LayoutRight
 /// (row-major, C order)
 /// - Example: MArray<double, MShape<3, 4>, LayoutLeft> is a 3x4 column-major
@@ -95,10 +95,11 @@
 /// mat.Load(std::cin);                 // Load from stream
 /// @endcode
 ///
-/// @see MSpan for non-owning views with multi-dimensional indexing
+/// @see Layout::Map for shape and stride management
 /// @see Memory for underlying memory management
 /// @see MShape for shape specification
 
+#include <cmath>
 #include <iostream>
 #include <type_traits>
 #include <utility>
@@ -107,11 +108,35 @@
 #include "generic/error.h"
 #include "generic/memory.h"
 #include "generic/device.h"
-#include "generic/mspan.h"
 #include "generic/mindex.h"
 #include "generic/forall.h"
 
 namespace mdecpp {
+
+template <typename T>
+struct PlusOp {
+  constexpr T operator()(const T& a, const T& b) const { return a + b; }
+};
+
+template <typename T>
+struct MinusOp {
+  constexpr T operator()(const T& a, const T& b) const { return a - b; }
+};
+
+template <typename T>
+struct MultipliesOp {
+  constexpr T operator()(const T& a, const T& b) const { return a * b; }
+};
+
+template <typename T>
+struct DividesOp {
+  constexpr T operator()(const T& a, const T& b) const { return a / b; }
+};
+
+template <typename T>
+struct AssignOp {
+  constexpr T operator()(const T& a, const T& b) const { return b; }
+};
 
 template <typename T, typename Shape, typename Layout = DefaultLayout>
 class MArray;
@@ -143,7 +168,7 @@ void Swap(MArray<T, Shape, Layout>&, MArray<T, Shape, Layout>&);
 /// specification.
 ///
 /// @tparam T Element type (must be trivial/POD type)
-/// @tparam Shape Shape type (e.g., MShape<3, 4> or MShape<kDynamic>)
+/// @tparam Shape Shape type (e.g., MShape<3, 4> or MShape<kDynamicExtent>)
 /// @tparam Layout Memory layout (LayoutLeft for column-major, LayoutRight for
 /// row-major)
 ///
@@ -159,14 +184,14 @@ void Swap(MArray<T, Shape, Layout>&, MArray<T, Shape, Layout>&);
 /// @par Thread Safety:
 /// MArray is NOT thread-safe. Use separate instances per thread.
 ///
-/// @see MSpan for non-owning multi-dimensional views
+/// @see Layout::Map for shape and stride management
 /// @see Memory for underlying memory management
 /// @see UArray for 1D dynamic arrays
 template <typename T, typename Shape, typename Layout>
 class MArray {
  public:
   /// Type aliases
-  using Span = MSpan<Shape, Layout>;
+  using MapType = typename Layout::template Map<Shape>;
   using DType = T;
 
   /// Get the rank (number of dimensions) of the array
@@ -247,22 +272,38 @@ class MArray {
   /// @param value Value to assign
   /// @return Reference to this array
   inline MArray& operator=(const T& value) {
-    const int N = span_.GetSize();
+    const int N = map_.GetSize();
     T* x = Write();
     MDECPP_FORALL_SWITCH(data_.UseDevice(), i, N, x[i] = value;);
     return *this;
   }
 
+  /// @brief Assignment from another array with broadcasting support
+  /// @tparam A Array type (can be any MArray instantiation)
+  /// @param other Source array to assign from
+  /// @return Reference to this array
+  ///
+  /// Supports broadcasting when shapes are compatible:
+  /// - Same size: element-wise copy
+  /// - Vector to matrix: broadcasts vector along first dimension
+  /// - General broadcasting: dimensions must be equal or one is 1
+  template <typename Other>
+  inline MArray& operator=(const Other& other);
+
   // ========== Compound Arithmetic Operators ==========
 
-  /// Element-wise addition with another array
-  inline MArray& operator+=(const MArray& other);
-  /// Element-wise subtraction with another array
-  inline MArray& operator-=(const MArray& other);
-  /// Element-wise multiplication with another array
-  inline MArray& operator*=(const MArray& other);
-  /// Element-wise division with another array
-  inline MArray& operator/=(const MArray& other);
+  /// Element-wise addition with another array (supports broadcasting)
+  template <typename Other>
+  inline MArray& operator+=(const Other& other);
+  /// Element-wise subtraction with another array (supports broadcasting)
+  template <typename Other>
+  inline MArray& operator-=(const Other& other);
+  /// Element-wise multiplication with another array (supports broadcasting)
+  template <typename Other>
+  inline MArray& operator*=(const Other& other);
+  /// Element-wise division with another array (supports broadcasting)
+  template <typename Other>
+  inline MArray& operator/=(const Other& other);
 
   /// Add scalar to all elements
   inline MArray& operator+=(const T& value);
@@ -277,7 +318,7 @@ class MArray {
 
   /// @brief Get the shape object
   /// @return Reference to the shape
-  inline const Shape& GetShape() const { return span_.GetShape(); }
+  inline const Shape& GetShape() const { return map_.GetShape(); }
 
   /// @brief Change the shape, reallocating if necessary
   /// @param shape New shape
@@ -285,7 +326,7 @@ class MArray {
     if (shape.GetSize() > data_.GetCapacity()) {
       GrowMemory(shape.GetSize());
     }
-    span_ = Span(shape);
+    map_ = MapType(shape);
   }
 
   /// @brief Change the shape and memory type, reallocating if necessary
@@ -307,29 +348,53 @@ class MArray {
     }
   }
 
-  /// @brief Get the associated span object
-  /// @return Reference to the span
-  inline const Span& GetSpan() const { return span_; }
+  /// @brief Get the layout map
+  /// @return Reference to the layout map
+  inline const MapType& GetMap() const { return map_; }
+
+  /// @brief Check if array uses LayoutLeft (column-major)
+  /// @return True if layout is LayoutLeft
+  inline bool IsLayoutLeft() const {
+    return std::is_same<Layout, LayoutLeft>::value;
+  }
+
+  /// @brief Check if array uses LayoutRight (row-major)
+  /// @return True if layout is LayoutRight
+  inline bool IsLayoutRight() const {
+    return std::is_same<Layout, LayoutRight>::value;
+  }
+
+  /// @brief Check if array uses LayoutStride (custom strides)
+  /// @return True if layout is LayoutStride
+  inline bool IsLayoutStride() const {
+    return std::is_same<Layout, LayoutStride>::value;
+  }
 
   /// @brief Get the current number of elements
   /// @return Number of elements in the array
-  inline int GetSize() const { return span_.GetSize(); }
+  inline int GetSize() const { return map_.GetSize(); }
 
   /// @brief Get extent (size) along a specific dimension
   /// @param dim Dimension index
   /// @return Extent along dimension i
-  inline int GetExtent(int dim) const { return span_.GetExtent(dim); }
+  inline int GetExtent(int dim) const { return map_.GetExtent(dim); }
 
   /// @brief Check if array is empty
   /// @return True if GetSize() == 0
   inline bool IsEmpty() const { return GetSize() == 0; }
+
+  /// @brief Create an MIterator instance for this array
+  /// @return MIterator for traversing the array
+  inline MIterator<Shape, Layout> GetIterator() const {
+    return MIterator<Shape, Layout>(map_);
+  }
 
   /// @brief Delete all elements and free memory
   inline void DeleteAll() {
     const bool use_dev = data_.UseDevice();
     data_.Delete();
     data_.Reset();
-    span_ = Span();
+    map_ = MapType();
     data_.UseDevice(use_dev);
   }
 
@@ -344,7 +409,7 @@ class MArray {
                   "incorrect number of indices");
     CheckBounds(indices...);
     T* ptr = ReadWrite(UseDevice());
-    return ptr[span_.GetOffset(indices...)];
+    return ptr[map_(indices...)];
   }
 
   /// @brief Access element by multi-dimensional indices (const)
@@ -356,25 +421,25 @@ class MArray {
                   "incorrect number of indices");
     CheckBounds(indices...);
     const T* ptr = Read(UseDevice());
-    return ptr[span_.GetOffset(indices...)];
+    return ptr[map_(indices...)];
   }
 
   /// @brief Element access with bounds checking (debug builds)
-  /// @param linear_index Linear index (must be in [0, GetSize()))
+  /// @param i Linear index (must be in [0, GetSize()))
   /// @return Reference to element at index
-  inline T& operator[](int linear_index) {
-    CheckBounds(linear_index);
+  inline T& operator[](int i) {
+    CheckBounds(i);
     T* ptr = ReadWrite(UseDevice());
-    return ptr[linear_index];
+    return ptr[i];
   }
 
   /// @brief Element access with bounds checking (const, debug builds)
-  /// @param linear_index Linear index (must be in [0, GetSize()))
+  /// @param i Linear index (must be in [0, GetSize()))
   /// @return Const reference to element at index
-  inline const T& operator[](int linear_index) const {
-    CheckBounds(linear_index);
+  inline const T& operator[](int i) const {
+    CheckBounds(i);
     const T* ptr = Read(UseDevice());
-    return ptr[linear_index];
+    return ptr[i];
   }
 
   /// @brief Element access using MIndex with function-call syntax (non-const)
@@ -427,37 +492,37 @@ class MArray {
   /// @param on_dev If true, get device pointer; else get host pointer
   /// @return Const pointer to data
   inline const T* Read(bool on_dev = true) const {
-    return mdecpp::Read(data_, span_.GetSize(), on_dev);
+    return mdecpp::Read(data_, map_.GetSize(), on_dev);
   }
 
   /// @brief Get read-only host pointer
   /// @return Const pointer to host data
   inline const T* HostRead() const {
-    return mdecpp::Read(data_, span_.GetSize(), false);
+    return mdecpp::Read(data_, map_.GetSize(), false);
   }
 
   /// @brief Get write-only pointer (invalidates other copy)
   /// @param on_dev If true, get device pointer; else get host pointer
   /// @return Pointer to data
   inline T* Write(bool on_dev = true) {
-    return mdecpp::Write(data_, span_.GetSize(), on_dev);
+    return mdecpp::Write(data_, map_.GetSize(), on_dev);
   }
 
   /// @brief Get write-only host pointer
   /// @return Pointer to host data
-  inline T* HostWrite() { return mdecpp::Write(data_, span_.GetSize(), false); }
+  inline T* HostWrite() { return mdecpp::Write(data_, map_.GetSize(), false); }
 
   /// @brief Get read-write pointer (synchronizes data if needed)
   /// @param on_dev If true, get device pointer; else get host pointer
   /// @return Pointer to data
   inline T* ReadWrite(bool on_dev = true) {
-    return mdecpp::ReadWrite(data_, span_.GetSize(), on_dev);
+    return mdecpp::ReadWrite(data_, map_.GetSize(), on_dev);
   }
 
   /// @brief Get read-write host pointer
   /// @return Pointer to host data
   inline T* HostReadWrite() {
-    return mdecpp::ReadWrite(data_, span_.GetSize(), false);
+    return mdecpp::ReadWrite(data_, map_.GetSize(), false);
   }
 
   // ========== Copy Operations ==========
@@ -465,31 +530,31 @@ class MArray {
   /// @brief Copy data from another MArray
   /// @param src Source array (must have compatible size)
   inline void CopyFrom(const MArray& src) {
-    MDECPP_ASSERT(src.span_.GetSize() <= span_.GetSize(), "source too large");
-    if (span_.GetSize() == 0) return;
-    data_.CopyFrom(src.data_, src.span_.GetSize());
+    MDECPP_ASSERT(src.map_.GetSize() <= map_.GetSize(), "source too large");
+    if (map_.GetSize() == 0) return;
+    data_.CopyFrom(src.data_, src.map_.GetSize());
   }
 
   /// @brief Copy data from host pointer
   /// @param src Source host pointer (must have at least GetSize() elements)
   inline void CopyFromHost(const T* src) {
-    if (span_.GetSize() == 0) return;
-    data_.CopyFromHost(src, span_.GetSize());
+    if (map_.GetSize() == 0) return;
+    data_.CopyFromHost(src, map_.GetSize());
   }
 
   /// @brief Copy data to another MArray (resizes destination if needed)
   /// @param dest Destination array
   inline void CopyTo(MArray& dest) const {
-    if (span_.GetSize() == 0) return;
-    data_.CopyTo(dest.data_, span_.GetSize());
+    if (map_.GetSize() == 0) return;
+    data_.CopyTo(dest.data_, map_.GetSize());
   }
 
   /// @brief Copy data to host pointer
   /// @param dest Destination host pointer (must have at least GetSize()
   /// elements)
   inline void CopyToHost(T* dest) const {
-    if (span_.GetSize() == 0) return;
-    data_.CopyToHost(dest, span_.GetSize());
+    if (map_.GetSize() == 0) return;
+    data_.CopyToHost(dest, map_.GetSize());
   }
 
   /// @brief Copy data to external pointer with type conversion
@@ -512,8 +577,8 @@ class MArray {
   /// @param own_data If true, take ownership of the data
   inline void MakeRef(T* data, const Shape& shape, bool own_data = false) {
     data_.Delete();
-    span_ = Span(shape);
-    data_.Wrap(data, span_.GetSize(), own_data);
+    map_ = MapType(shape);
+    data_.Wrap(data, map_.GetSize(), own_data);
   }
 
   /// @brief Make this a non-owning reference with specific memory type
@@ -524,22 +589,22 @@ class MArray {
   inline void MakeRef(T* data, const Shape& shape, MemoryType mt,
                       bool own_data) {
     data_.Delete();
-    span_ = Span(shape);
-    data_.Wrap(data, span_.GetSize(), mt, own_data);
+    map_ = MapType(shape);
+    data_.Wrap(data, map_.GetSize(), mt, own_data);
   }
 
   /// @brief Make this a reference (alias) to another MArray
   /// @param master Source array to reference
   inline void MakeRef(const MArray& master) {
     data_.Delete();
-    span_ = master.span_;
-    data_.MakeAlias(master.GetMemory(), 0, span_.GetSize());
+    map_ = master.map_;
+    data_.MakeAlias(master.GetMemory(), 0, map_.GetSize());
   }
 
   // ========== Cross-Rank View Methods ==========
 
   /// @brief Create a different-rank view of this array's data (zero-copy)
-  /// @tparam TargetShape Shape type for the target array
+  /// @tparam ResultShape Shape type for the target array
   /// @param shape Target shape object
   /// @return New MArray with different rank sharing the same underlying data
   ///
@@ -553,24 +618,24 @@ class MArray {
   /// auto mat = vec.ViewAs<DShape<2>>(DShape<2>(3, 4));  // 1D -> 2D view
   /// mat(1, 2) = 42;  // Modifies vec as well
   /// @endcode
-  template <typename TargetShape>
-  inline MArray<T, TargetShape, Layout> ViewAs(const TargetShape& shape) const {
+  template <typename ResultShape>
+  inline MArray<T, ResultShape, Layout> ViewAs(const ResultShape& shape) const {
     MDECPP_VERIFY(
         shape.GetSize() == GetSize(),
         "ViewAs: total size must match (current=" + std::to_string(GetSize()) +
             ", target=" + std::to_string(shape.GetSize()) + ")");
 
-    MArray<T, TargetShape, Layout> result;
+    MArray<T, ResultShape, Layout> result;
     // Cast away const to get non-const reference for MakeAlias
     auto& mutable_this = const_cast<MArray&>(*this);
     // Directly access private members (allowed via friend declaration)
     result.data_.MakeAlias(mutable_this.data_, 0, GetSize());
-    result.span_ = MSpan<TargetShape, Layout>(shape);
+    result.map_ = typename Layout::template Map<ResultShape>(shape);
     return result;
   }
 
   /// @brief Create a different-rank view with variadic extents (zero-copy)
-  /// @tparam TargetShape Shape type for the target array
+  /// @tparam ResultShape Shape type for the target array
   /// @param extents Variadic extent values for the target shape
   /// @return New MArray with different rank sharing the same underlying data
   ///
@@ -585,254 +650,67 @@ class MArray {
   /// SVector<int, 12> svec;
   /// auto smat = svec.ViewAs<MShape<3, 4>>(0, 0);  // Pass dummy values
   /// @endcode
-  template <typename TargetShape, typename... Extents>
-  inline MArray<T, TargetShape, Layout> ViewAs(Extents... extents) const {
-    TargetShape shape;
-    if constexpr (TargetShape::GetDynamicRank() > 0) {
+  template <typename ResultShape, typename... Extents>
+  inline MArray<T, ResultShape, Layout> ViewAs(Extents... extents) const {
+    ResultShape shape;
+    if constexpr (ResultShape::GetDynamicRank() > 0) {
       // Dynamic shape: construct with extents
-      shape = TargetShape(extents...);
+      shape = ResultShape(extents...);
     }
     // Static shape: use default constructor (extents are compile-time)
     return ViewAs(shape);
   }
 
-  /// @brief Assign data from external host pointer
-  /// @param ptr Source host pointer
-  inline void Assign(const T* ptr) { data_.CopyFromHost(ptr, GetSize()); }
-
   // ========== Transpose and Permute Methods ==========
-
- private:
-  /// @brief Helper: Create dynamic shape from array of extents
-  /// @tparam ShapeType Target shape type (must be fully dynamic)
-  /// @param extents Array of extent values
-  /// @return Constructed shape object
-  template <typename ShapeType>
-  static inline ShapeType CreateShapeFromArray(const int* extents) {
-    constexpr int rank = ShapeType::GetRank();
-    // Use template recursion to construct shape with correct number of args
-    return CreateShapeFromArrayImpl<ShapeType>(
-        extents, std::make_index_sequence<rank>{});
-  }
-
-  /// @brief Helper: Construct shape using index sequence
-  template <typename ShapeType, size_t... Is>
-  static inline ShapeType CreateShapeFromArrayImpl(const int* extents,
-                                                   std::index_sequence<Is...>) {
-    return ShapeType(extents[Is]...);
-  }
-
  public:
-  /// @brief Transpose array (static shapes) - returns strided view with static
-  /// shape
-  /// @return Transposed view with reversed compile-time shape
-  ///
-  /// For static shapes like MShape<2,3>, returns MArray<T, MShape<3,2>,
-  /// LayoutStride>. The transposed shape is computed at compile time for
-  /// maximum efficiency.
-  template <typename S = Shape, typename = std::enable_if_t<S::IsStatic()>>
-  inline MArrayView<T, ReverseShape<Shape>> Transpose() const {
-    using ResultShape = ReverseShape<Shape>;
-
-    // Simple stride wrapper struct for passing to Map constructor
-    struct StrideArray {
-      int data[details::kMaxNDims];
-      int size;
-      constexpr int GetSize() const { return size; }
-      constexpr int operator[](int i) const { return data[i]; }
-    };
-
-    // Create transposed strides (reverse order)
-    StrideArray trans_strides;
-    trans_strides.size = GetRank();
-    for (int i = 0; i < GetRank(); ++i) {
-      trans_strides.data[i] = span_.GetStride(GetRank() - 1 - i);
-    }
-
-    // Create strided layout map with transposed shape and strides
-    typename LayoutStride::template Map<ResultShape> trans_map(ResultShape{},
-                                                               trans_strides);
-
-    // Create result with LayoutStride
-    MArrayView<T, ResultShape> result;
-    auto& mutable_this = const_cast<MArray&>(*this);
-    result.data_.MakeAlias(mutable_this.data_, 0, GetSize());
-    result.span_ = MSpan<ResultShape, LayoutStride>(trans_map);
-
-    return result;
-  }
-
-  /// @brief Transpose array (dynamic shapes) - returns strided view
-  /// @return Transposed view with dynamic shape
-  ///
-  /// For dynamic shapes, returns MArray<T, DShape<Rank>, LayoutStride>.
-  /// Example:
-  /// @code
-  /// DMatrix<int> mat(3, 4);  // 3x4 matrix
-  /// auto mat_T = mat.Transpose();  // Returns DShape<2> with extents (4,3)
-  /// @endcode
-  template <typename S = Shape, typename = std::enable_if_t<S::IsDynamic()>,
-            typename = void>
-  inline MArrayView<T, DShape<Shape::GetRank()>> Transpose() const {
-    using ResultShape = DShape<Shape::GetRank()>;
-
-    // Build transposed shape with runtime loop (supports arbitrary rank)
-    int trans_extents[Shape::GetRank()];
-    for (int i = 0; i < GetRank(); ++i) {
-      trans_extents[i] = GetExtent(GetRank() - 1 - i);
-    }
-
-    // Create transposed shape from reversed extents
-    ResultShape trans_shape = CreateShapeFromArray<ResultShape>(trans_extents);
-
-    // Simple stride wrapper struct for passing to Map constructor
-    struct StrideArray {
-      int data[details::kMaxNDims];
-      int size;
-      constexpr int GetSize() const { return size; }
-      constexpr int operator[](int i) const { return data[i]; }
-    };
-
-    // Create transposed strides (reverse order)
-    StrideArray trans_strides;
-    trans_strides.size = GetRank();
-    for (int i = 0; i < GetRank(); ++i) {
-      trans_strides.data[i] = span_.GetStride(GetRank() - 1 - i);
-    }
-
-    // Create strided layout map with transposed shape and strides
-    typename LayoutStride::template Map<ResultShape> trans_map(trans_shape,
-                                                               trans_strides);
-
-    // Create result with LayoutStride - manually construct to avoid default
-    // init issues
-    MArrayView<T, ResultShape> result;
-    // Access private members directly (we have friend access)
-    auto& mutable_this = const_cast<MArray&>(*this);
-    result.data_.MakeAlias(mutable_this.data_, 0, GetSize());
-    result.span_ = MSpan<ResultShape, LayoutStride>(trans_map);
-
-    return result;
-  }
+  /// @brief Transpose array with reversed dimensions
+  /// @return Transposed view with reversed shape
+  inline MArrayView<T, ReverseShape<Shape>> Transpose() const;
 
   /// @brief Permute array dimensions (static shapes, compile-time permutation)
   /// @tparam Perm Permutation indices as template parameters
   /// @return Permuted view with permuted compile-time shape
   ///
   /// For static shapes, specify permutation at compile time for maximum
-  /// efficiency. Example:
+  /// efficiency. For runtime permutation on any shape type. Always returns
+  /// dynamic shape.
+  ///
+  /// Example:
   /// @code
   /// STensor<int, 2, 3, 4> tensor;  // Shape: (2, 3, 4)
   /// auto permuted = tensor.Permute<2, 0, 1>();  // Shape: (4, 2, 3)
   /// @endcode
-  template <size_t... Perm, typename S = Shape,
-            typename = std::enable_if_t<S::IsStatic() &&
-                                        sizeof...(Perm) == S::GetRank()>>
-  inline MArrayView<T, PermuteShape<Shape, Perm...>> Permute() const {
-    using ResultShape = PermuteShape<Shape, Perm...>;
-
-    // Simple stride wrapper struct for passing to Map constructor
-    struct StrideArray {
-      int data[details::kMaxNDims];
-      int size;
-      constexpr int GetSize() const { return size; }
-      constexpr int operator[](int i) const { return data[i]; }
-    };
-
-    // Create permuted strides using compile-time permutation
-    StrideArray perm_strides;
-    perm_strides.size = GetRank();
-    constexpr size_t perm_array[] = {Perm...};
-    for (int i = 0; i < GetRank(); ++i) {
-      perm_strides.data[i] = span_.GetStride(perm_array[i]);
-    }
-
-    // Create strided layout map
-    typename LayoutStride::template Map<ResultShape> perm_map(ResultShape{},
-                                                              perm_strides);
-
-    // Create result
-    MArrayView<T, ResultShape> result;
-    auto& mutable_this = const_cast<MArray&>(*this);
-    result.data_.MakeAlias(mutable_this.data_, 0, GetSize());
-    result.span_ = MSpan<ResultShape, LayoutStride>(perm_map);
-
-    return result;
-  }
-
-  /// @brief Permute array dimensions (runtime permutation) - returns strided
-  /// view
-  /// @param perm Permutation vector (length must equal rank)
-  /// @return Permuted view with LayoutStride (zero-copy)
-  ///
-  /// Creates a zero-copy view with permuted dimensions. perm[i] specifies
-  /// which original dimension becomes the i-th dimension in the result.
-  ///
-  /// For runtime permutation on any shape type. Always returns dynamic shape.
-  /// Example:
   /// @code
   /// DTensor<int, 3> tensor(2, 3, 4);  // Shape: (2, 3, 4)
-  /// DVector<int> perm(3);
-  /// perm << 2, 0, 1;  // Permutation: (0,1,2) -> (2,0,1)
-  /// auto permuted = tensor.Permute(perm);  // Shape: (4, 2, 3)
+  /// auto permuted = tensor.Permute<2, 0, 1>();  // Shape: (4, 2, 3)
   /// @endcode
-  template <typename PermVec>
-  inline MArrayView<T, DShape<Shape::GetRank()>> Permute(
-      const PermVec& perm) const {
-    using ResultShape = DShape<Shape::GetRank()>;
+  template <size_t... Is>
+  inline MArrayView<T, PermuteShape<Shape, Is...>> Permute() const;
 
-    MDECPP_VERIFY(perm.GetSize() == GetRank(),
-                  "Permutation size must equal array rank");
+  // ========== Slicing and Subarray Views ==========
 
-    // Verify permutation is valid (contains each index 0..rank-1 exactly once)
-    bool seen[details::kMaxNDims] = {false};
-    for (int i = 0; i < GetRank(); ++i) {
-      int p = perm[i];
-      MDECPP_VERIFY(p >= 0 && p < GetRank(),
-                    "Permutation index out of range: " + std::to_string(p));
-      MDECPP_VERIFY(!seen[p],
-                    "Duplicate index in permutation: " + std::to_string(p));
-      seen[p] = true;
-    }
-
-    // Build permuted shape with runtime loop (supports arbitrary rank)
-    int perm_extents[Shape::GetRank()];
-    for (int i = 0; i < GetRank(); ++i) {
-      perm_extents[i] = GetExtent(perm[i]);
-    }
-
-    // Create permuted shape from permuted extents
-    ResultShape perm_shape = CreateShapeFromArray<ResultShape>(perm_extents);
-
-    // Simple stride wrapper struct for passing to Map constructor
-    struct StrideArray {
-      int data[details::kMaxNDims];
-      int size;
-      constexpr int GetSize() const { return size; }
-      constexpr int operator[](int i) const { return data[i]; }
-    };
-
-    // Create permuted strides
-    StrideArray perm_strides;
-    perm_strides.size = GetRank();
-    for (int i = 0; i < GetRank(); ++i) {
-      perm_strides.data[i] = span_.GetStride(perm[i]);
-    }
-
-    // Create strided layout map with permuted shape and strides
-    typename LayoutStride::template Map<ResultShape> perm_map(perm_shape,
-                                                              perm_strides);
-
-    // Create result with LayoutStride - manually construct to avoid default
-    // init issues
-    MArrayView<T, ResultShape> result;
-    // Access private members directly (we have friend access)
-    auto& mutable_this = const_cast<MArray&>(*this);
-    result.data_.MakeAlias(mutable_this.data_, 0, GetSize());
-    result.span_ = MSpan<ResultShape, LayoutStride>(perm_map);
-
-    return result;
-  }
+  /// @brief Extract a slice along a specific dimension (zero-copy)
+  /// @param dim Dimension to slice along
+  /// @param index Index along that dimension
+  /// @return View with rank reduced by 1
+  ///
+  /// Creates a zero-copy view by fixing one dimension at a specific index,
+  /// reducing the rank by 1. The resulting view shares memory with the
+  /// original array.
+  ///
+  /// @par Example:
+  /// @code
+  /// DTensor<double, 3> tensor(2, 3, 4);  // 2x3x4 tensor
+  /// auto slice = tensor.Slice(1, 2);     // Fix dimension 1 at index 2
+  /// // Result is 2x4 matrix (dimensions 0 and 2)
+  /// slice(0, 3) = 42.0;  // Modifies tensor(0, 2, 3)
+  ///
+  /// DMatrix<double> mat(3, 4);  // 3x4 matrix
+  /// auto col = mat.Slice(1, 2); // Extract column 2 (3rd column)
+  /// // Result is a 3-element vector
+  /// @endcode
+  template <int R = Shape::GetRank(), typename = std::enable_if_t<(R > 1)>>
+  inline MArrayView<T, DShape<R - 1>> Slice(int dim, int index) const;
 
   // ========== Iterators and Utility ==========
 
@@ -873,30 +751,40 @@ class MArray {
   /// @param in Input stream
   /// @param fmt Format flag (0: read shape first, 1: data only)
   void Load(std::istream& in, int fmt = 0);
+
   // ========== Initialization Methods ==========
 
   /// @brief Set all elements to zero
-  inline void SetZeros() {
-    const int N = span_.GetSize();
-    const bool use_dev = data_.UseDevice();
-    T* x = Write(use_dev);
-    MDECPP_FORALL_SWITCH(use_dev, i, N, x[i] = T(0););
-  }
+  inline void SetZeros();
+
+  /// @brief Set all elements to one
+  inline void SetOnes();
 
   /// @brief Set all elements to a constant value
   /// @param value Constant value to set
-  inline void SetConstants(const T& value) {
-    const int N = span_.GetSize();
-    const bool use_dev = data_.UseDevice();
-    T* x = Write(use_dev);
-    MDECPP_FORALL_SWITCH(use_dev, i, N, x[i] = value;);
-  }
+  inline void SetConstants(const T& value);
 
   /// @brief Set tensor to identity (all diagonal elements to 1, others to 0)
   /// @note Sets element to 1 if all indices are equal, 0 otherwise
   /// @note For 2D: standard identity matrix; for higher dims: generalized
   /// identity tensor
   inline void SetIdentity();
+
+  /// @brief Compute p-norm of the array
+  /// @param p Norm parameter:
+  ///          - p = 0: L0 "norm" (total number of elements)
+  ///          - p = 1: L1 norm (sum of absolute values)
+  ///          - p = 2: L2 norm (Euclidean, default)
+  ///          - p = -1: L-infinity norm (maximum absolute value)
+  ///          - p > 0: General Lp norm
+  /// @return The p-norm value
+  ///
+  /// @par Layout Awareness:
+  /// This method is layout-aware and works correctly with strided layouts,
+  /// including sliced views (e.g., row or column slices of matrices).
+  /// For rank-1 arrays with non-unit stride, it properly accounts for the
+  /// stride when accessing elements.
+  inline T Norm(int p = 2) const;
 
   // ========== Comma Initialization ==========
 
@@ -957,9 +845,17 @@ class MArray {
     return CommaInitializer(*this, value);
   }
 
+  /// @brief Apply binary operation with broadcasting support
+  /// @tparam A Array type (can be any MArray instantiation)
+  /// @tparam BinaryOp Binary operation type (e.g., PlusOp, MinusOp)
+  /// @param other Other array to operate with
+  /// @param op Binary operation functor
+  template <typename Other, typename BinaryOp>
+  inline void Broadcast(const Other& other, BinaryOp op);
+
  private:
   Memory<T> data_;  ///< Underlying memory storage
-  Span span_;       ///< Multi-dimensional indexing and shape
+  MapType map_;     ///< Layout map (shape + strides + mapping logic)
   /// @brief Grow capacity to accommodate at least min_size elements
   /// @param min_size Minimum required capacity
   inline void GrowMemory(int min_size);
@@ -999,7 +895,7 @@ class MArray {
 template <typename T, typename Shape, typename Layout>
 inline void Swap(MArray<T, Shape, Layout>& lhs, MArray<T, Shape, Layout>& rhs) {
   std::swap(lhs.data_, rhs.data_);
-  std::swap(lhs.span_, rhs.span_);
+  std::swap(lhs.map_, rhs.map_);
 }
 
 // ============================================================================
@@ -1008,116 +904,111 @@ inline void Swap(MArray<T, Shape, Layout>& lhs, MArray<T, Shape, Layout>& rhs) {
 
 template <typename T, typename Shape, typename Layout>
 inline MArray<T, Shape, Layout>::MArray() {
-  // Skip span_ initialization for LayoutStride - it will be set explicitly
-  if constexpr (!std::is_same_v<Layout, LayoutStride>) {
-    if constexpr (Shape::GetDynamicRank() == 0) {
-      span_ = Span(Shape{});
-      if (span_.GetSize() > 0) {
-        data_.New(span_.GetSize());
-      }
-    } else {
-      span_ = Span();
+  if constexpr (Shape::GetDynamicRank() == 0 &&
+                !std::is_same_v<Layout, LayoutStride>) {
+    // Static shape (non-stride): initialize map with default shape
+    map_ = MapType(Shape{});
+    if (map_.GetSize() > 0) {
+      data_.New(map_.GetSize());
     }
   }
+  // For dynamic shapes or LayoutStride, map_ is default-constructed
 }
 
 template <typename T, typename Shape, typename Layout>
 inline MArray<T, Shape, Layout>::MArray(MemoryType mt) : data_(mt) {
-  if constexpr (Shape::GetDynamicRank() == 0) {
-    span_ = Span(Shape{});
-    if (span_.GetSize() > 0) {
-      data_.New(span_.GetSize());
+  if constexpr (Shape::GetDynamicRank() == 0 &&
+                !std::is_same_v<Layout, LayoutStride>) {
+    map_ = MapType(Shape{});
+    if (map_.GetSize() > 0) {
+      data_.New(map_.GetSize());
     }
-  } else {
-    span_ = Span();
   }
+  // For dynamic shapes or LayoutStride, map_ is default-constructed
 }
 
 template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout>::MArray(const Shape& shape) : span_(shape) {
-  if (span_.GetSize() > 0) {
-    data_.New(span_.GetSize());
+inline MArray<T, Shape, Layout>::MArray(const Shape& shape) : map_(shape) {
+  if (map_.GetSize() > 0) {
+    data_.New(map_.GetSize());
   }
 }
 
 template <typename T, typename Shape, typename Layout>
 inline MArray<T, Shape, Layout>::MArray(const Shape& shape, MemoryType mt)
-    : data_(mt), span_(shape) {
-  if (span_.GetSize() > 0) {
-    data_.New(span_.GetSize(), mt);
+    : data_(mt), map_(shape) {
+  if (map_.GetSize() > 0) {
+    data_.New(map_.GetSize(), mt);
   }
 }
 
 template <typename T, typename Shape, typename Layout>
 template <typename... Extents>
 inline MArray<T, Shape, Layout>::MArray(Extents... extents)
-    : span_(extents...) {
-  if (span_.GetSize() > 0) {
-    data_.New(span_.GetSize());
+    : map_(Shape(extents...)) {
+  if (map_.GetSize() > 0) {
+    data_.New(map_.GetSize());
   }
 }
 
 template <typename T, typename Shape, typename Layout>
 template <typename... Extents>
 inline MArray<T, Shape, Layout>::MArray(MemoryType mt, Extents... extents)
-    : data_(mt), span_(extents...) {
-  if (span_.GetSize() > 0) {
-    data_.New(span_.GetSize(), mt);
+    : data_(mt), map_(Shape(extents...)) {
+  if (map_.GetSize() > 0) {
+    data_.New(map_.GetSize(), mt);
   }
 }
 
 template <typename T, typename Shape, typename Layout>
 inline MArray<T, Shape, Layout>::MArray(const MArray& other)
-    : span_(other.span_) {
-  if (span_.GetSize() > 0) {
-    data_.New(span_.GetSize(), other.data_.GetMemoryType());
-    data_.CopyFrom(other.data_, span_.GetSize());
+    : map_(other.map_) {
+  if (map_.GetSize() > 0) {
+    data_.New(map_.GetSize(), other.data_.GetMemoryType());
+    data_.CopyFrom(other.data_, map_.GetSize());
     data_.UseDevice(other.data_.UseDevice());
   }
 }
 
-// Compound assignment operators with MArray
+// Assignment operator with broadcasting
 template <typename T, typename Shape, typename Layout>
+template <typename Other>
+inline MArray<T, Shape, Layout>& MArray<T, Shape, Layout>::operator=(
+    const Other& other) {
+  Broadcast(other, AssignOp<T>());
+  return *this;
+}
+
+// Compound assignment operators with MArray (unified template version)
+template <typename T, typename Shape, typename Layout>
+template <typename Other>
 inline MArray<T, Shape, Layout>& MArray<T, Shape, Layout>::operator+=(
-    const MArray& other) {
-  MDECPP_ASSERT(GetSize() == other.GetSize(), "size mismatch");
-  const int N = GetSize();
-  T* x = ReadWrite(data_.UseDevice());
-  const T* y = other.Read(data_.UseDevice());
-  MDECPP_FORALL_SWITCH(data_.UseDevice(), i, N, x[i] += y[i];);
+    const Other& other) {
+  Broadcast(other, PlusOp<T>());
   return *this;
 }
 
 template <typename T, typename Shape, typename Layout>
+template <typename Other>
 inline MArray<T, Shape, Layout>& MArray<T, Shape, Layout>::operator-=(
-    const MArray& other) {
-  MDECPP_ASSERT(GetSize() == other.GetSize(), "size mismatch");
-  const int N = GetSize();
-  T* x = ReadWrite(data_.UseDevice());
-  const T* y = other.Read(data_.UseDevice());
-  MDECPP_FORALL_SWITCH(data_.UseDevice(), i, N, x[i] -= y[i];);
+    const Other& other) {
+  Broadcast(other, MinusOp<T>());
   return *this;
 }
 
 template <typename T, typename Shape, typename Layout>
+template <typename Other>
 inline MArray<T, Shape, Layout>& MArray<T, Shape, Layout>::operator*=(
-    const MArray& other) {
-  MDECPP_ASSERT(GetSize() == other.GetSize(), "size mismatch");
-  const int N = GetSize();
-  T* x = ReadWrite(data_.UseDevice());
-  const T* y = other.Read(data_.UseDevice());
-  MDECPP_FORALL_SWITCH(data_.UseDevice(), i, N, x[i] *= y[i];);
+    const Other& other) {
+  Broadcast(other, MultipliesOp<T>());
   return *this;
 }
 
 template <typename T, typename Shape, typename Layout>
+template <typename Other>
 inline MArray<T, Shape, Layout>& MArray<T, Shape, Layout>::operator/=(
-    const MArray& other) {
-  MDECPP_ASSERT(GetSize() == other.GetSize(), "size mismatch");
-  const int N = GetSize();
-  T* x = ReadWrite(data_.UseDevice());
-  const T* y = other.Read(data_.UseDevice());
-  MDECPP_FORALL_SWITCH(data_.UseDevice(), i, N, x[i] /= y[i];);
+    const Other& other) {
+  Broadcast(other, DividesOp<T>());
   return *this;
 }
 
@@ -1157,12 +1048,13 @@ inline MArray<T, Shape, Layout>& MArray<T, Shape, Layout>::operator/=(
   MDECPP_FORALL_SWITCH(data_.UseDevice(), i, N, x[i] /= value;);
   return *this;
 }
+
 template <typename T, typename Shape, typename Layout>
 inline void MArray<T, Shape, Layout>::SetShape(const Shape& shape,
                                                MemoryType mt) {
   if (mt == data_.GetMemoryType()) {
     if (shape.GetSize() <= data_.GetCapacity()) {
-      span_ = Span(shape);
+      map_ = MapType(shape);
       return;
     }
   }
@@ -1174,16 +1066,17 @@ inline void MArray<T, Shape, Layout>::SetShape(const Shape& shape,
     data_.Reset();
   }
   data_.UseDevice(use_dev);
-  span_ = Span(shape);
+  map_ = MapType(shape);
 }
+
 template <typename T, typename Shape, typename Layout>
 inline void MArray<T, Shape, Layout>::SetShape(const Shape& shape,
                                                const T& val) {
-  const int old_size = span_.GetSize();
+  const int old_size = map_.GetSize();
   SetShape(shape);
-  if (span_.GetSize() > old_size) {
+  if (map_.GetSize() > old_size) {
     T* data = data_;
-    for (int i = old_size; i < span_.GetSize(); ++i) {
+    for (int i = old_size; i < map_.GetSize(); ++i) {
       data[i] = val;
     }
   }
@@ -1211,7 +1104,7 @@ template <typename T, typename Shape, typename Layout>
 inline void MArray<T, Shape, Layout>::GrowMemory(int min_size) {
   const int new_size = std::max(min_size, 2 * data_.GetCapacity());
   Memory<T> new_data(new_size, data_.GetMemoryType());
-  new_data.CopyFrom(data_, span_.GetSize());
+  new_data.CopyFrom(data_, map_.GetSize());
   new_data.UseDevice(data_.UseDevice());
   data_.Delete();
   data_ = new_data;
@@ -1219,9 +1112,9 @@ inline void MArray<T, Shape, Layout>::GrowMemory(int min_size) {
 
 template <typename T, typename Shape, typename Layout>
 inline void MArray<T, Shape, Layout>::CheckBounds(int linear_index) const {
-  MDECPP_ASSERT(linear_index >= 0 && linear_index < span_.GetSize(),
+  MDECPP_ASSERT(linear_index >= 0 && linear_index < map_.GetSize(),
                 "index " << linear_index << " out of bounds [0, "
-                         << span_.GetSize() << ")");
+                         << map_.GetSize() << ")");
 }
 
 template <typename T, typename Shape, typename Layout>
@@ -1237,10 +1130,120 @@ inline void MArray<T, Shape, Layout>::CheckBounds(Indices... indices) const {
 }
 
 template <typename T, typename Shape, typename Layout>
+template <typename Other, typename BinaryOp>
+inline void MArray<T, Shape, Layout>::Broadcast(const Other& other,
+                                                BinaryOp op) {
+  const bool use_dev = data_.UseDevice();
+
+  // Special case: Scalar broadcasting (rank 0)
+  if (other.GetRank() == 0) {
+    const int N = GetSize();
+    T* x_data = ReadWrite(use_dev);
+    const T scalar_value = *other.Read(use_dev);
+    MDECPP_FORALL_SWITCH(use_dev, i, N,
+                         x_data[i] = op(x_data[i], scalar_value););
+    return;
+  }
+
+  // Detect if other array has strided layout
+  // Check if A has GetMap() method and if its type is LayoutStride-based
+  const bool other_is_strided =
+      other.GetRank() == 1 && other.GetMap().GetStride(0) != 1;
+
+  // Check if broadcasting is needed
+  if (GetSize() == other.GetSize()) {
+    // Element-wise operation (same size)
+    const int N = GetSize();
+    T* x_data = ReadWrite(use_dev);
+    const T* y_data = other.Read(use_dev);
+
+    // For strided 1D views, account for the stride
+    if (other_is_strided) {
+      const int stride = other.GetMap().GetStride(0);
+      MDECPP_FORALL_SWITCH(use_dev, i, N,
+                           x_data[i] = op(x_data[i], y_data[i * stride]););
+    } else {
+      // Standard contiguous access
+      MDECPP_FORALL_SWITCH(use_dev, i, N,
+                           x_data[i] = op(x_data[i], y_data[i]););
+    }
+  } else {
+    // Broadcasting: other must be broadcastable to this
+    MDECPP_VERIFY(other.GetRank() == 1 || other.GetRank() == GetRank(),
+                  "Broadcasting: incompatible ranks");
+
+    if (other.GetRank() == 1) {
+      // Vector broadcasting to higher-rank array
+      // For column-major layout: broadcast vector along first dimension
+      MDECPP_VERIFY(other.GetSize() == GetExtent(0),
+                    "Broadcasting: vector size must match first dimension");
+
+      const int vec_size = other.GetSize();
+      T* x_data = ReadWrite(use_dev);
+      const T* vec_data = other.Read(use_dev);
+
+      // Account for potential stride in the vector
+      if (other_is_strided) {
+        const int stride = other.GetMap().GetStride(0);
+        MDECPP_FORALL_SWITCH(use_dev, idx, GetSize(), {
+          const int i = idx % vec_size;  // Index in vector
+          x_data[idx] = op(x_data[idx], vec_data[i * stride]);
+        });
+      } else {
+        MDECPP_FORALL_SWITCH(use_dev, idx, GetSize(), {
+          const int i = idx % vec_size;  // Index in vector
+          x_data[idx] = op(x_data[idx], vec_data[i]);
+        });
+      }
+    } else {
+      // General broadcasting for same-rank arrays
+      // Check that all dimensions are either equal or one is 1
+      bool broadcastable = true;
+      for (int d = 0; d < GetRank(); ++d) {
+        if (GetExtent(d) != other.GetExtent(d) && other.GetExtent(d) != 1) {
+          broadcastable = false;
+          break;
+        }
+      }
+      MDECPP_VERIFY(broadcastable,
+                    "Broadcasting: dimensions must be compatible");
+
+      // Perform broadcasting operation
+      T* x_data = ReadWrite(use_dev);
+      const T* y_data = other.Read(use_dev);
+
+      // Capture member variables for CUDA lambda
+      int extents[GetRank()];
+      int other_extents[GetRank()];
+      for (int d = 0; d < GetRank(); ++d) {
+        extents[d] = GetExtent(d);
+        other_extents[d] = other.GetExtent(d);
+      }
+
+      MDECPP_FORALL_SWITCH(use_dev, idx, GetSize(), {
+        // Compute multi-dimensional index for this array
+        int temp_idx = idx;
+        int other_idx = 0;
+        int stride = 1;
+        for (int d = GetRank() - 1; d >= 0; --d) {
+          int coord = temp_idx % extents[d];
+          temp_idx /= extents[d];
+          // For other array, use coord or 0 if dimension is 1
+          int other_coord = (other_extents[d] == 1) ? 0 : coord;
+          other_idx += other_coord * stride;
+          stride *= other_extents[d];
+        }
+        x_data[idx] = op(x_data[idx], y_data[other_idx]);
+      });
+    }
+  }
+}
+
+template <typename T, typename Shape, typename Layout>
 void MArray<T, Shape, Layout>::PrintImpl(std::ostream& os, int axis, int offset,
                                          int indent) const {
   const int limit = PrintFlag<T>::kLimit;
-  int size = span_.GetExtent(axis);
+  int size = map_.GetExtent(axis);
   int ellipsis_start = limit / 2;
   int ellipsis_end = size - (limit / 2);
   if (axis == GetRank() - 1) {
@@ -1259,7 +1262,7 @@ void MArray<T, Shape, Layout>::PrintImpl(std::ostream& os, int axis, int offset,
     os << "[";
     int stride = 1;
     for (int i = axis + 1; i < GetRank(); ++i) {
-      stride *= span_.GetExtent(i);
+      stride *= map_.GetExtent(i);
     }
     for (int i = 0; i < size; ++i) {
       if (size > limit && i == ellipsis_start) {
@@ -1335,29 +1338,40 @@ void MArray<T, Shape, Layout>::Load(std::istream& in, int fmt) {
   }
 }
 
-// SetIdentity Implementation
+template <typename T, typename Shape, typename Layout>
+inline void MArray<T, Shape, Layout>::SetZeros() {
+  const int N = map_.GetSize();
+  const bool use_dev = data_.UseDevice();
+  T* x = Write(use_dev);
+  MDECPP_FORALL_SWITCH(use_dev, i, N, x[i] = T(0););
+}
+
+template <typename T, typename Shape, typename Layout>
+inline void MArray<T, Shape, Layout>::SetOnes() {
+  const int N = map_.GetSize();
+  const bool use_dev = data_.UseDevice();
+  T* x = Write(use_dev);
+  MDECPP_FORALL_SWITCH(use_dev, i, N, x[i] = T(1););
+}
+
+/// @brief Set all elements to a constant value
+/// @param value Constant value to set
+template <typename T, typename Shape, typename Layout>
+inline void MArray<T, Shape, Layout>::SetConstants(const T& value) {
+  const int N = map_.GetSize();
+  const bool use_dev = data_.UseDevice();
+  T* x = Write(use_dev);
+  MDECPP_FORALL_SWITCH(use_dev, i, N, x[i] = value;);
+}
+
 template <typename T, typename Shape, typename Layout>
 inline void MArray<T, Shape, Layout>::SetIdentity() {
-  const int N = span_.GetSize();
-  T* x = HostWrite();
+  const int N = map_.GetSize();
+  const bool use_dev = data_.UseDevice();
+  T* x = Write(use_dev);
 
   // Create iterator based on whether shape is static or dynamic
-  auto CreateIterator = [this]() {
-    if constexpr (Shape::IsStatic()) {
-      return MIterator<Shape, Layout>();
-    } else {
-      if constexpr (GetRank() == 1) {
-        return MIterator<Shape, Layout>(GetExtent(0));
-      } else if constexpr (GetRank() == 2) {
-        return MIterator<Shape, Layout>(GetExtent(0), GetExtent(1));
-      } else if constexpr (GetRank() == 3) {
-        return MIterator<Shape, Layout>(GetExtent(0), GetExtent(1),
-                                        GetExtent(2));
-      }
-    }
-  };
-
-  auto iter = CreateIterator();
+  MIterator<Shape, Layout> iter = GetIterator();
   for (; !iter.IsExhausted(); ++iter) {
     // Check if all indices are equal (diagonal element)
     bool is_diagonal = true;
@@ -1370,6 +1384,177 @@ inline void MArray<T, Shape, Layout>::SetIdentity() {
     }
     x[iter.GetLinear()] = is_diagonal ? T(1) : T(0);
   }
+}
+
+template <typename T, typename Shape, typename Layout>
+inline T MArray<T, Shape, Layout>::Norm(int p) const {
+  MDECPP_ASSERT(GetSize() > 0, "array is empty");
+  const int N = GetSize();
+  if (p == 0) {
+    // L0 "norm": total number of elements
+    return T(N);
+  }
+
+  const bool use_dev = data_.UseDevice();
+  const T* x = Read(use_dev);
+  MIterator<Shape, Layout> iter = GetIterator();
+  T result = T(0);
+  for (; !iter.IsExhausted(); ++iter) {
+    int i = iter.GetLinear();
+    if (p == 1) {
+      // L1 norm: sum of absolute values
+      result += std::abs(x[i]);
+    } else if (p == 2) {
+      // L2 norm: Euclidean norm
+      result += x[i] * x[i];
+    } else if (p == -1) {
+      // L-infinity norm: maximum absolute value
+      T abs_val = std::abs(x[i]);
+      if (abs_val > result) result = abs_val;
+    } else if (p > 0) {
+      // General Lp norm
+      result += std::pow(std::abs(x[i]), T(p));
+    }
+  }
+  if (p == 2) {
+    return std::sqrt(result);
+  } else if (p > 0) {
+    return std::pow(result, T(1) / T(p));
+  } else {
+    return result;
+  }
+}
+
+template <typename T, typename Shape, typename Layout>
+inline MArrayView<T, ReverseShape<Shape>> MArray<T, Shape, Layout>::Transpose()
+    const {
+  using ResultShape = ReverseShape<Shape>;
+
+  ResultShape trans_shape = CreateReverseShape<Shape>(GetShape());
+
+  // Create transposed strides (reverse order)
+  constexpr int kRank = GetRank();
+  int trans_strides[kRank];
+  for (int i = 0; i < kRank; ++i) {
+    trans_strides[i] = map_.GetStride(kRank - 1 - i);
+  }
+
+  // Create strided layout map with transposed shape and strides
+  typename LayoutStride::template Map<ResultShape> trans_map(trans_shape,
+                                                             trans_strides);
+
+  // Create result with LayoutStride
+  MArrayView<T, ResultShape> result;
+  auto& mutable_this = const_cast<MArray&>(*this);
+  result.data_.MakeAlias(mutable_this.data_, 0, GetSize());
+  result.map_ = trans_map;
+
+  return result;
+}
+
+template <typename T, typename Shape, typename Layout>
+template <size_t... Is>
+inline MArrayView<T, PermuteShape<Shape, Is...>>
+MArray<T, Shape, Layout>::Permute() const {
+  using ResultShape = PermuteShape<Shape, Is...>;
+
+  MDECPP_VERIFY(sizeof...(Is) == GetRank(),
+                "Permutation size must equal array rank");
+
+  // Verify permutation is valid (contains each index 0..rank-1 exactly once)
+  constexpr int perm[] = {Is...};
+  bool seen[GetRank()] = {false};
+  for (int i = 0; i < GetRank(); ++i) {
+    int p = perm[i];
+    MDECPP_VERIFY(p >= 0 && p < GetRank(),
+                  "Permutation index out of range: " + std::to_string(p));
+    MDECPP_VERIFY(!seen[p],
+                  "Duplicate index in permutation: " + std::to_string(p));
+    seen[p] = true;
+  }
+
+  ResultShape perm_shape = CreatePermuteShape<Shape, Is...>(GetShape());
+
+  // Create permuted strides using compile-time permutation
+  constexpr int kRank = GetRank();
+  int perm_strides[kRank];
+  for (int i = 0; i < kRank; ++i) {
+    perm_strides[i] = map_.GetStride(perm[i]);
+  }
+
+  // Create strided layout map
+  typename LayoutStride::template Map<ResultShape> perm_map(perm_shape,
+                                                            perm_strides);
+
+  // Create result
+  MArrayView<T, ResultShape> result;
+  auto& mutable_this = const_cast<MArray&>(*this);
+  result.data_.MakeAlias(mutable_this.data_, 0, GetSize());
+  result.map_ = perm_map;
+
+  return result;
+}
+
+template <typename T, typename Shape, typename Layout>
+template <int R, typename>
+inline MArrayView<T, DShape<R - 1>> MArray<T, Shape, Layout>::Slice(
+    int dim, int index) const {
+  MDECPP_VERIFY(dim >= 0 && dim < GetRank(),
+                "Slice dimension out of bounds: " + std::to_string(dim) +
+                    " (must be in [0, " + std::to_string(GetRank()) + "))");
+  MDECPP_VERIFY(index >= 0 && index < GetExtent(dim),
+                "Slice index out of bounds: " + std::to_string(index) +
+                    " (must be in [0, " + std::to_string(GetExtent(dim)) +
+                    "))");
+
+  using ResultShape = DShape<R - 1>;
+
+  // Build new shape with dimension `dim` removed
+  int new_extents[R - 1];
+  int new_strides[R - 1];
+  int out_idx = 0;
+  for (int i = 0; i < GetRank(); ++i) {
+    if (i != dim) {
+      new_extents[out_idx] = GetExtent(i);
+      new_strides[out_idx] = map_.GetStride(i);
+      out_idx++;
+    }
+  }
+
+  // Create result shape
+  ResultShape result_shape = ResultShape(new_extents);
+
+  // Create result strides
+  int strides[R - 1];
+  for (int i = 0; i < R - 1; ++i) {
+    strides[i] = new_strides[i];
+  }
+
+  typename LayoutStride::template Map<ResultShape> map(result_shape, strides);
+
+  // Create result view
+  MArrayView<T, ResultShape> result;
+  auto& mutable_this = const_cast<MArray&>(*this);
+
+  // Compute offset for the sliced index
+  const int offset = index * map_.GetStride(dim);
+
+  // For the MakeAlias, we need the memory range that will be accessed.
+  // The sliced view has its own shape/stride, and it will access elements
+  // through its stride pattern starting from offset.
+  // The maximum linear index that can be accessed is:
+  // offset + sum((extent[i]-1) * stride[i]) for all i in result dimensions
+  int max_offset = offset;
+  for (int i = 0; i < R - 1; ++i) {
+    max_offset += (new_extents[i] - 1) * new_strides[i];
+  }
+  // Size of memory range that might be accessed
+  int alias_size = max_offset - offset + 1;
+
+  result.data_.MakeAlias(mutable_this.data_, offset, alias_size);
+  result.map_ = map;
+
+  return result;
 }
 
 // ============================================================================
@@ -1386,6 +1571,18 @@ struct DTensorAlias<T, std::integer_sequence<int, Extents...>> {
   using Type = MArray<T, MShape<Extents...>>;
 };
 }  // namespace details
+
+/// @brief Scalar type (rank-0 tensor)
+/// @tparam T Element type
+/// @par Usage:
+/// @code
+/// Scalar<double> s;          // Scalar of type double
+/// Scalar<int> si;            // Scalar of type int
+/// s = 3.14;                  // Assign value
+/// double val = s();          // Access value
+/// @endcode
+template <typename T>
+using Scalar = MArray<T, DShape<0>>;
 
 /// @brief Generic dynamic-size tensor type with arbitrary rank
 /// @tparam T Element type
@@ -1545,14 +1742,14 @@ using SMatrixView = STensorView<T, M, N>;
 // ============================================================================
 
 /// Macro for generating dynamic-size vector instantiations and aliases
-#define MDECPP_MAKE_DYNAMIC_VECTOR(Type, Suffix)        \
-  extern template class MArray<Type, MShape<kDynamic>>; \
-  using VectorX##Suffix = MArray<Type, MShape<kDynamic>>;
+#define MDECPP_MAKE_DYNAMIC_VECTOR(Type, Suffix)              \
+  extern template class MArray<Type, MShape<kDynamicExtent>>; \
+  using VectorX##Suffix = MArray<Type, MShape<kDynamicExtent>>;
 
 /// Macro for generating dynamic-size matrix instantiations and aliases
-#define MDECPP_MAKE_DYNAMIC_MATRIX(Type, Suffix)                  \
-  extern template class MArray<Type, MShape<kDynamic, kDynamic>>; \
-  using MatrixX##Suffix = MArray<Type, MShape<kDynamic, kDynamic>>;
+#define MDECPP_MAKE_DYNAMIC_MATRIX(Type, Suffix)                              \
+  extern template class MArray<Type, MShape<kDynamicExtent, kDynamicExtent>>; \
+  using MatrixX##Suffix = MArray<Type, MShape<kDynamicExtent, kDynamicExtent>>;
 
 /// Macro for generating static-size vector instantiations and aliases
 #define MDECPP_MAKE_STATIC_VECTOR(Type, Suffix, Size) \
@@ -1618,7 +1815,7 @@ template <typename T>
 struct IsDVector : std::false_type {};
 
 template <typename T, typename Layout>
-struct IsDVector<MArray<T, MShape<kDynamic>, Layout>> : std::true_type {};
+struct IsDVector<MArray<T, MShape<kDynamicExtent>, Layout>> : std::true_type {};
 
 template <typename T>
 inline constexpr bool kIsDVector = IsDVector<std::decay_t<T>>::value;
@@ -1640,7 +1837,7 @@ template <typename T>
 struct IsDMatrix : std::false_type {};
 
 template <typename T, typename Layout>
-struct IsDMatrix<MArray<T, MShape<kDynamic, kDynamic>, Layout>>
+struct IsDMatrix<MArray<T, MShape<kDynamicExtent, kDynamicExtent>, Layout>>
     : std::true_type {};
 
 template <typename T>

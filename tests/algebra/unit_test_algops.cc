@@ -8,7 +8,8 @@
 
 #include <gtest/gtest.h>
 #include <cmath>
-#include "common.h"
+#include "common/common.h"
+#include "algebra/algops.h"
 
 namespace mdecpp {
 
@@ -556,61 +557,6 @@ TYPED_TEST(AlgOpsTest, MinReduction) {
 
   double min_val = Min(x);
   EXPECT_DOUBLE_EQ(min_val, 2.0);
-}
-
-// ============================================================================
-// Norm Operation Tests
-// ============================================================================
-
-TYPED_TEST(AlgOpsTest, NormL1) {
-  DVector<double> x(this->kMemType, 5);
-  x << 1.0, -2.0, 3.0, -4.0, 5.0;
-
-  double l1 = Norm(x, 1);
-  EXPECT_DOUBLE_EQ(l1, 15.0);
-}
-
-TYPED_TEST(AlgOpsTest, NormL2) {
-  DVector<double> x(this->kMemType, 3);
-  x << 3.0, 4.0, 0.0;
-
-  double l2 = Norm(x, 2);
-  EXPECT_DOUBLE_EQ(l2, 5.0);
-
-  double l2_default = Norm(x);
-  EXPECT_DOUBLE_EQ(l2_default, 5.0);
-}
-
-TYPED_TEST(AlgOpsTest, NormLinf) {
-  DVector<double> x(this->kMemType, 5);
-  x << 1.0, -7.0, 3.0, -4.0, 5.0;
-
-  double linf = Norm(x, -1);
-  EXPECT_DOUBLE_EQ(linf, 7.0);
-}
-
-TYPED_TEST(AlgOpsTest, NormLp) {
-  DVector<double> x(this->kMemType, 3);
-  x << 1.0, 2.0, 2.0;
-
-  double l3 = Norm(x, 3);
-  EXPECT_NEAR(l3, std::pow(1.0 + 8.0 + 8.0, 1.0 / 3.0), 1e-10);
-}
-
-TYPED_TEST(AlgOpsTest, Normalize) {
-  DVector<double> x(this->kMemType, 3);
-  x << 3.0, 4.0, 0.0;
-
-  DVector<double> y(this->kMemType, 3);
-  Normalize(x, y, 2);
-
-  const double* y_ptr = y.Read(false);
-  EXPECT_NEAR(y_ptr[0], 0.6, 1e-10);
-  EXPECT_NEAR(y_ptr[1], 0.8, 1e-10);
-  EXPECT_NEAR(y_ptr[2], 0.0, 1e-10);
-
-  double norm = Norm(y, 2);
-  EXPECT_NEAR(norm, 1.0, 1e-10);
 }
 
 // ============================================================================

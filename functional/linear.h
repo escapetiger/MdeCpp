@@ -31,12 +31,12 @@ class Constant : public Operator<Constant<T>> {
  public:
   /// @brief Constructor for constant operator
   ///
+  /// Creates a constant operator f: R^n → R^m where f(x) = c for all x,
+  /// and c = (value, value, ..., value).
+  ///
   /// @param n_dims Number of input dimensions
   /// @param n_codims Number of output dimensions
   /// @param value Constant output value (default: 0)
-  ///
-  /// Creates a constant operator f: R^n → R^m where f(x) = c for all x,
-  /// and c = (value, value, ..., value).
   explicit Constant(int n_dims, int n_codims, T value = 0.)
       : Base(n_dims, n_codims), value_(value) {}
 
@@ -64,10 +64,10 @@ class Constant : public Operator<Constant<T>> {
  protected:
   /// @brief Implementation of constant operator evaluation
   ///
+  /// Fills all output values with the constant value.
+  ///
   /// @param X Input tensor (unused)
   /// @param Y Output tensor
-  ///
-  /// Fills all output values with the constant value.
   template <typename Input, typename Output>
   void EvalImpl(const Input& X, Output& Y) const {
     (void)X;  // Unused parameter
@@ -76,11 +76,11 @@ class Constant : public Operator<Constant<T>> {
 
   /// @brief Implementation of derivative for constant operator
   ///
+  /// For a constant operator f(x) = c, all derivatives are zero.
+  ///
   /// @param X Input tensor (unused)
   /// @param dY Output derivative tensor
   /// @param dim Dimension index (unused)
-  ///
-  /// For a constant operator f(x) = c, all derivatives are zero.
   template <typename Input, typename Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     (void)X;    // Unused parameter
@@ -125,10 +125,10 @@ class Linear : public Operator<Linear<T>> {
  public:
   /// @brief Constructor for linear operator
   ///
+  /// Creates a linear operator f: R^n → R^m with A = 0 (zero matrix).
+  ///
   /// @param n_dims Number of input dimensions (n)
   /// @param n_codims Number of output dimensions (m)
-  ///
-  /// Creates a linear operator f: R^n → R^m with A = 0 (zero matrix).
   explicit Linear(int n_dims, int n_codims)
       : Base(n_dims, n_codims), A_(n_codims, n_dims) {
     A_.SetZeros();
@@ -148,10 +148,10 @@ class Linear : public Operator<Linear<T>> {
 
   /// @brief Set to identity transform with optional scaling
   ///
-  /// @param scale Scaling factor (default: 1)
-  ///
   /// Sets A = scale * I for square matrices.
   /// For non-square matrices, sets A(i,i) = scale where valid.
+  ///
+  /// @param scale Scaling factor (default: 1)
   void SetIdentity(T scale = T(1)) {
     A_.SetIdentity();
     A_ *= scale;
@@ -172,10 +172,10 @@ class Linear : public Operator<Linear<T>> {
  protected:
   /// @brief Implementation of linear operator evaluation
   ///
+  /// Computes Y = A * X for all points (pure linear transformation).
+  ///
   /// @param X Input tensor with shape (n_dims, batch_size)
   /// @param Y Output tensor with shape (n_codims, batch_size)
-  ///
-  /// Computes Y = A * X for all points (pure linear transformation).
   template <typename Input, typename Output>
   void EvalImpl(const Input& X, Output& Y) const {
     // Y = A * X where A is (n_codims × n_dims), X is (n_dims × batch_size)
@@ -185,26 +185,16 @@ class Linear : public Operator<Linear<T>> {
 
   /// @brief Implementation of derivative for linear operator
   ///
+  /// For a linear operator f(x) = Ax, ∂f_i/∂x_dim = A(i, dim).
+  /// The derivative is constant (independent of x).
+  ///
   /// @param X Input tensor (unused)
   /// @param dY Output derivative tensor
   /// @param dim Dimension index
-  ///
-  /// For a linear operator f(x) = Ax, ∂f_i/∂x_dim = A(i, dim).
-  /// The derivative is constant (independent of x).
   template <typename Input, typename Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     (void)X;  // Unused parameter
-    // TODO(generic/marray.h): View of subarray
-    const int batch_size = X.GetSize() / this->n_dims_;
-    const T* A_data = A_.Read();
-    T* dY_data = dY.Write();
-
-    // ∂f_i/∂x_dim = A(i, dim) for all points
-    for (int p = 0; p < batch_size; ++p) {
-      for (int i = 0; i < this->n_codims_; ++i) {
-        dY_data[i + p * this->n_codims_] = A_data[i + dim * this->n_codims_];
-      }
-    }
+    dY = A_.Slice(1, dim);
   }
 
   /// @brief Forward mode: Jv = Av
@@ -295,19 +285,7 @@ class Affine : public Operator<Affine<T>> {
   void EvalImpl(const Input& X, Output& Y) const {
     // Y = A * X + b
     MatMul(A_, X, Y);
-
-    // TODO(generic/marray.h): broadcast add
-
-    // Add bias b to each column of Y
-    const int batch_size = X.GetSize() / this->n_dims_;
-    const T* b_data = b_.Read();
-    T* Y_data = Y.ReadWrite();
-
-    for (int p = 0; p < batch_size; ++p) {
-      for (int i = 0; i < this->n_codims_; ++i) {
-        Y_data[i + p * this->n_codims_] += b_data[i];
-      }
-    }
+    Y += b_;
   }
 
   /// @brief Implementation of derivative for affine operator
@@ -315,17 +293,13 @@ class Affine : public Operator<Affine<T>> {
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     (void)X;  // Unused parameter
 
-    // TODO(generic/marray.h): View of subarray
-    const int batch_size = X.GetSize() / this->n_dims_;
-    const T* A_data = A_.Read();
-    T* dY_data = dY.Write();
+    // Extract column dim from A: A[:,dim]
+    // For column-major layout, Slice(1, dim) gives the dim-th column
+    auto A_col = A_.Slice(1, dim);
 
+    // Broadcast assignment: dY = A_col (broadcasts vector to all columns)
     // ∂f_i/∂x_dim = A(i, dim) for all points (bias doesn't affect derivative)
-    for (int p = 0; p < batch_size; ++p) {
-      for (int i = 0; i < this->n_codims_; ++i) {
-        dY_data[i + p * this->n_codims_] = A_data[i + dim * this->n_codims_];
-      }
-    }
+    dY = A_col;
   }
 
   /// @brief Forward mode: Jv = Av (bias doesn't affect Jacobian)
@@ -338,7 +312,7 @@ class Affine : public Operator<Affine<T>> {
   /// @brief Backward mode: J^T z = A^T z (bias doesn't affect Jacobian)
   template <typename Input, typename Adjoint, typename Output>
   void BackwardImpl(const Input& X, const Adjoint& z, Output& JTz) const {
-    (void)X;            // Unused parameter
+    (void)X;                         // Unused parameter
     MatMul(A_.Transpose(), z, JTz);  // JTz = A^T * z
   }
 

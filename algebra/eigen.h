@@ -17,10 +17,9 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include "../generic/globals.h"
-#include "../generic/error.h"
-#include "../generic/marray.h"
-#include "../generic/mspan.h"
+#include "generic/globals.h"
+#include "generic/error.h"
+#include "generic/marray.h"
 
 #ifdef MDECPP_USE_MKL
 #define EIGEN_USE_MKL_ALL
@@ -36,7 +35,7 @@
 namespace Eigen {
 
 // https://stackoverflow.com/a/25389481/11927397
-template <class Matrix>
+template <typename Matrix>
 void WriteDenseMatrix(std::string filename, const Matrix& matrix) {
   std::ofstream out(filename,
                     std::ios::out | std::ios::binary | std::ios::trunc);
@@ -44,17 +43,17 @@ void WriteDenseMatrix(std::string filename, const Matrix& matrix) {
     typename Matrix::Index rows = matrix.rows(), cols = matrix.cols();
     out.write(reinterpret_cast<char*>(&rows), sizeof(typename Matrix::Index));
     out.write(reinterpret_cast<char*>(&cols), sizeof(typename Matrix::Index));
-    out.write(reinterpret_cast<const char*>(matrix.data()),
-              rows * cols *
-                  static_cast<typename Matrix::Index>(
-                      sizeof(typename Matrix::Scalar)));
+    out.write(
+        reinterpret_cast<const char*>(matrix.data()),
+        rows * cols *
+            static_cast<typename Matrix::Index>(sizeof(typename Matrix::T)));
     out.close();
   } else {
     MDECPP_ABORT("Can not write to file: " << filename);
   }
 }
 
-template <class Matrix>
+template <typename Matrix>
 void ReadDenseMatrix(std::string filename, Matrix& matrix) {
   std::ifstream in(filename, std::ios::in | std::ios::binary);
   if (in.is_open()) {
@@ -62,10 +61,10 @@ void ReadDenseMatrix(std::string filename, Matrix& matrix) {
     in.read(reinterpret_cast<char*>(&rows), sizeof(typename Matrix::Index));
     in.read(reinterpret_cast<char*>(&cols), sizeof(typename Matrix::Index));
     matrix->resize(rows, cols);
-    in.read(reinterpret_cast<char*>(matrix.data()),
-            rows * cols *
-                static_cast<typename Matrix::Index>(
-                    sizeof(typename Matrix::Scalar)));
+    in.read(
+        reinterpret_cast<char*>(matrix.data()),
+        rows * cols *
+            static_cast<typename Matrix::Index>(sizeof(typename Matrix::T)));
     in.close();
   } else {
     MDECPP_ABORT("Can not open binary matrix file: " << filename);
@@ -73,7 +72,7 @@ void ReadDenseMatrix(std::string filename, Matrix& matrix) {
 }
 
 // https://scicomp.stackexchange.com/a/21438
-template <class SparseMatrix>
+template <typename SparseMatrix>
 void WriteSparseMatrix(std::string filename, const SparseMatrix& matrix) {
   assert(matrix.isCompressed() == true);
 
@@ -86,7 +85,7 @@ void WriteSparseMatrix(std::string filename, const SparseMatrix& matrix) {
             sizeof(typename SparseMatrix::Index));
     typename SparseMatrix::Index size_scalar =
         static_cast<typename SparseMatrix::Index>(
-            sizeof(typename SparseMatrix::Scalar));
+            sizeof(typename SparseMatrix::T));
     typename SparseMatrix::Index size_storage_index =
         static_cast<typename SparseMatrix::Index>(
             sizeof(typename SparseMatrix::StorageIndex));
@@ -115,7 +114,7 @@ void WriteSparseMatrix(std::string filename, const SparseMatrix& matrix) {
   }
 }
 
-template <class SparseMatrix>
+template <typename SparseMatrix>
 void ReadSparseMatrix(std::string filename, SparseMatrix& matrix) {
   // Bug: When the number of nonzero is 1,
   //      and it locates at the right bottom corner of the matrix, this routine
@@ -128,7 +127,7 @@ void ReadSparseMatrix(std::string filename, SparseMatrix& matrix) {
             sizeof(typename SparseMatrix::Index));
     typename SparseMatrix::Index size_scalar =
         static_cast<typename SparseMatrix::Index>(
-            sizeof(typename SparseMatrix::Scalar));
+            sizeof(typename SparseMatrix::T));
     typename SparseMatrix::Index size_scalar_index =
         static_cast<typename SparseMatrix::Index>(
             sizeof(typename SparseMatrix::StorageIndex));
@@ -172,51 +171,50 @@ constexpr int kDefaultEigenOptions = std::is_same_v<DefaultLayout, LayoutLeft>
                                          : Eigen::RowMajor;
 
 /// @brief Eigen dynamic-size vector (column vector)
-template <typename Scalar, int Options = kDefaultEigenOptions>
-using EDVector = Eigen::Matrix<Scalar, Eigen::Dynamic, 1, Options>;
+template <typename T, int Options = kDefaultEigenOptions>
+using EDVector = Eigen::Matrix<T, Eigen::Dynamic, 1, Options>;
 
 /// @brief Eigen static-size vector (column vector)
-template <typename Scalar, int Size, int Options = kDefaultEigenOptions>
-using ESVector = Eigen::Matrix<Scalar, Size, 1, Options>;
+template <typename T, int Size, int Options = kDefaultEigenOptions>
+using ESVector = Eigen::Matrix<T, Size, 1, Options>;
 
 /// @brief Eigen dynamic-size matrix
-template <typename Scalar, int Options = kDefaultEigenOptions>
-using EDMatrix = Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic, Options>;
+template <typename T, int Options = kDefaultEigenOptions>
+using EDMatrix = Eigen::Matrix<T, Eigen::Dynamic, Eigen::Dynamic, Options>;
 
 /// @brief Eigen static-size matrix
-template <typename Scalar, int Row, int Col, int Options = kDefaultEigenOptions>
-using ESMatrix = Eigen::Matrix<Scalar, Row, Col, Options>;
+template <typename T, int Rows, int Cols, int Options = kDefaultEigenOptions>
+using ESMatrix = Eigen::Matrix<T, Rows, Cols, Options>;
 
-template <typename Scalar, int Options = kDefaultEigenOptions>
-using SpMatrix = Eigen::SparseMatrix<Scalar, Options>;
+template <typename T, int Options = kDefaultEigenOptions>
+using SpMatrix = Eigen::SparseMatrix<T, Options>;
 
 // sparse lapack
-template <typename Scalar>
-using SpLU = Eigen::SparseLU<SpMatrix<Scalar>>;
+template <typename T>
+using SpLU = Eigen::SparseLU<SpMatrix<T>>;
 
-template <typename Scalar>
-using SpLLT = Eigen::SimplicialLLT<SpMatrix<Scalar>>;
+template <typename T>
+using SpLLT = Eigen::SimplicialLLT<SpMatrix<T>>;
 
-template <typename Scalar>
-using SpLDLT = Eigen::SimplicialLDLT<SpMatrix<Scalar>>;
+template <typename T>
+using SpLDLT = Eigen::SimplicialLDLT<SpMatrix<T>>;
 
-template <typename Scalar>
-using SpCG = Eigen::ConjugateGradient<SpMatrix<Scalar>, Eigen::Upper>;
+template <typename T>
+using SpCG = Eigen::ConjugateGradient<SpMatrix<T>, Eigen::Upper>;
 
-template <typename Scalar>
-using SpBiCGStab =
-    Eigen::BiCGSTAB<SpMatrix<Scalar>, Eigen::IdentityPreconditioner>;
+template <typename T>
+using SpBiCGStab = Eigen::BiCGSTAB<SpMatrix<T>, Eigen::IdentityPreconditioner>;
 
 #ifdef MKL_USE_parallel
 
-template <typename Scalar>
-using SpPardisoLU = Eigen::PardisoLU<SpMatrix<Scalar>>;
+template <typename T>
+using SpPardisoLU = Eigen::PardisoLU<SpMatrix<T>>;
 
-template <typename Scalar>
-using SpPardisoLLT = Eigen::PardisoLDLT<SpMatrix<Scalar>>;
+template <typename T>
+using SpPardisoLLT = Eigen::PardisoLDLT<SpMatrix<T>>;
 
-template <typename Scalar>
-using SpPardisoLDLT = Eigen::PardisoLDLT<SpMatrix<Scalar>>;
+template <typename T>
+using SpPardisoLDLT = Eigen::PardisoLDLT<SpMatrix<T>>;
 
 #endif
 
@@ -239,14 +237,14 @@ enum SpLinearSolverStatus : unsigned {
   kComputed = 1 << 1,     ///< matrix is factorized
 };
 
-template <typename Scalar>
+template <typename T>
 class SpLinearSolver {
  public:
   int type_;                  ///< solver type
   int status_;                ///< solver status
-  SpMatrix<Scalar> lhs_;      ///< LHS matrix
-  EDVector<Scalar> rhs_;      ///< RHS vector
-  EDVector<Scalar> result_;   ///< result vector
+  SpMatrix<T> lhs_;           ///< LHS matrix
+  EDVector<T> rhs_;           ///< RHS vector
+  EDVector<T> result_;        ///< result vector
   std::string lhs_tmp_file_;  ///< LHS temporary file
   std::string rhs_tmp_file_;  ///< RHS temporary file
 
@@ -282,9 +280,9 @@ class SpLinearSolver {
     }
     // try cholesky decomposition
 #ifndef MKL_USE_parallel
-    SpLDLT<Scalar> check;
+    SpLDLT<T> check;
 #else
-    SpPardisoLDLT<Scalar> check;
+    SpPardisoLDLT<T> check;
 #endif
     check.compute(lhs_);
     return (check.info() == Eigen::Success);
@@ -292,18 +290,15 @@ class SpLinearSolver {
 };
 
 // direct method
-template <typename Scalar>
-class SpDirect : public SpLinearSolver<Scalar> {
+template <typename T>
+class SpDirect : public SpLinearSolver<T> {
  public:
-  SpLU<Scalar>* lu_;
-  SpLLT<Scalar>* llt_;
-  SpLDLT<Scalar>* ldlt_;
+  SpLU<T>* lu_;
+  SpLLT<T>* llt_;
+  SpLDLT<T>* ldlt_;
 
   explicit SpDirect(const int size)
-      : SpLinearSolver<Scalar>(size),
-        lu_(nullptr),
-        llt_(nullptr),
-        ldlt_(nullptr) {}
+      : SpLinearSolver<T>(size), lu_(nullptr), llt_(nullptr), ldlt_(nullptr) {}
 
   virtual ~SpDirect() {
     delete lu_;
@@ -322,32 +317,32 @@ class SpDirect : public SpLinearSolver<Scalar> {
   void ComputeLDLT();
 };
 
-template <typename Scalar>
-void SpDirect<Scalar>::SetType() {
+template <typename T>
+void SpDirect<T>::SetType() {
   bool spd = (!this->CheckSymmetric()) ? false : this->CheckPostiveDefinite();
   this->type_ = (spd) ? kLDLT : kLU;
 }
-template <typename Scalar>
-void SpDirect<Scalar>::Init() {
+template <typename T>
+void SpDirect<T>::Init() {
   if (this->IsInitialized()) return;
 
   switch (this->type_) {
     case kLU:
-      lu_ = new SpLU<Scalar>;
+      lu_ = new SpLU<T>;
       break;
     case kLLT:
-      llt_ = new SpLLT<Scalar>;
+      llt_ = new SpLLT<T>;
       break;
     case kLDLT:
-      ldlt_ = new SpLDLT<Scalar>;
+      ldlt_ = new SpLDLT<T>;
       break;
     default:
       MDECPP_ABORT("invalid sparse linear solver type");
   }
   this->status_ |= kInitialized;
 }
-template <typename Scalar>
-void SpDirect<Scalar>::Compute() {
+template <typename T>
+void SpDirect<T>::Compute() {
   if (this->IsComputed()) return;
 
   switch (this->type_) {
@@ -363,8 +358,8 @@ void SpDirect<Scalar>::Compute() {
   }
 }
 
-template <typename Scalar>
-void SpDirect<Scalar>::Solve() {
+template <typename T>
+void SpDirect<T>::Solve() {
   switch (this->type_) {
     case kLU:
       this->result_ = lu_->solve(this->rhs_);
@@ -378,37 +373,37 @@ void SpDirect<Scalar>::Solve() {
   }
 }
 
-template <typename Scalar>
-void SpDirect<Scalar>::ComputeLU() {
+template <typename T>
+void SpDirect<T>::ComputeLU() {
   this->status_ |= kComputed;
   lu_->compute(this->lhs_);
 
   MDECPP_VERIFY(lu_->info() == Eigen::Success, "precomputation failed");
 }
 
-template <typename Scalar>
-void SpDirect<Scalar>::ComputeLLT() {
+template <typename T>
+void SpDirect<T>::ComputeLLT() {
   this->status_ |= kComputed;
   llt_->compute(this->lhs_);
   MDECPP_VERIFY(llt_->info() == Eigen::Success, "precomputation failed");
 }
 
-template <typename Scalar>
-void SpDirect<Scalar>::ComputeLDLT() {
+template <typename T>
+void SpDirect<T>::ComputeLDLT() {
   this->status_ |= kComputed;
   ldlt_->compute(this->lhs_);
   MDECPP_VERIFY(ldlt_->info() == Eigen::Success, "precomputation failed");
 }
 
 // Krylov subspace method
-template <typename Scalar>
-class SpKrylov : public SpLinearSolver<Scalar> {
+template <typename T>
+class SpKrylov : public SpLinearSolver<T> {
  public:
-  SpCG<Scalar>* cg_;
-  SpBiCGStab<Scalar>* bicg_;
+  SpCG<T>* cg_;
+  SpBiCGStab<T>* bicg_;
 
   explicit SpKrylov(const int size)
-      : SpLinearSolver<Scalar>(size), cg_(nullptr), bicg_(nullptr) {}
+      : SpLinearSolver<T>(size), cg_(nullptr), bicg_(nullptr) {}
 
   virtual ~SpKrylov() {
     delete cg_;
@@ -424,29 +419,29 @@ class SpKrylov : public SpLinearSolver<Scalar> {
   void ComputeCG();
   void ComputeBiCGStab();
 };
-template <typename Scalar>
-void SpKrylov<Scalar>::SetType() {
+template <typename T>
+void SpKrylov<T>::SetType() {
   bool spd = (!this->CheckSymmetric()) ? false : this->CheckPostiveDefinite();
   this->type_ = (spd) ? kCG : kBiCGStab;
 }
-template <typename Scalar>
-void SpKrylov<Scalar>::Init() {
+template <typename T>
+void SpKrylov<T>::Init() {
   if (this->IsInitialized()) return;
 
   switch (this->type_) {
     case kCG:
-      cg_ = new SpCG<Scalar>;
+      cg_ = new SpCG<T>;
       break;
     case kBiCGStab:
-      bicg_ = new SpBiCGStab<Scalar>;
+      bicg_ = new SpBiCGStab<T>;
       break;
     default:
       MDECPP_ABORT("invalid sparse linear solver type");
   }
   this->status_ |= kInitialized;
 }
-template <typename Scalar>
-void SpKrylov<Scalar>::Compute() {
+template <typename T>
+void SpKrylov<T>::Compute() {
   if (this->IsComputed()) return;
 
   switch (this->type_) {
@@ -459,8 +454,8 @@ void SpKrylov<Scalar>::Compute() {
   }
 }
 
-template <typename Scalar>
-void SpKrylov<Scalar>::Solve() {
+template <typename T>
+void SpKrylov<T>::Solve() {
   switch (this->type_) {
     case kCG:
       this->result_ = cg_->solve(this->rhs_);
@@ -471,8 +466,8 @@ void SpKrylov<Scalar>::Solve() {
   }
 }
 
-template <typename Scalar>
-void SpKrylov<Scalar>::ComputeCG() {
+template <typename T>
+void SpKrylov<T>::ComputeCG() {
   this->status_ |= kComputed;
   cg_->compute(this->lhs_);
   if (cg_->info() != Eigen::Success) {
@@ -480,8 +475,8 @@ void SpKrylov<Scalar>::ComputeCG() {
   }
 }
 
-template <typename Scalar>
-void SpKrylov<Scalar>::ComputeBiCGStab() {
+template <typename T>
+void SpKrylov<T>::ComputeBiCGStab() {
   this->status_ |= kComputed;
   bicg_->compute(this->lhs_);
   MDECPP_VERIFY(bicg_->info() == Eigen::Success, "precomputation failed");
@@ -489,15 +484,15 @@ void SpKrylov<Scalar>::ComputeBiCGStab() {
 
 // parallelized direct method
 #ifdef MKL_USE_parallel
-template <typename Scalar>
-class SpPardisoDirect : public SpLinearSolver<Scalar> {
+template <typename T>
+class SpPardisoDirect : public SpLinearSolver<T> {
  public:
-  SpPardisoLU<Scalar>* plu_;
-  SpPardisoLLT<Scalar>* pllt_;
-  SpPardisoLDLT<Scalar>* pldlt_;
+  SpPardisoLU<T>* plu_;
+  SpPardisoLLT<T>* pllt_;
+  SpPardisoLDLT<T>* pldlt_;
 
   explicit SpPardisoDirect(const int size)
-      : SparseLinearSolver<Scalar>(size),
+      : SparseLinearSolver<T>(size),
         plu_(nullptr),
         pllt_(nullptr),
         pldlt_(nullptr) {}
@@ -519,26 +514,26 @@ class SpPardisoDirect : public SpLinearSolver<Scalar> {
   void ComputeLDLT();
 };
 
-template <typename Scalar>
-void SpPardisoDirect<Scalar>::SetType() {
+template <typename T>
+void SpPardisoDirect<T>::SetType() {
   bool spd = (!this->CheckSymmetric()) ? false : this->CheckPostiveDefinite();
   this->type_ = (spd) ? kPardisoLDLT : kPardisoLU;
 }
 
-template <typename Scalar>
-void SpPardisoDirect<Scalar>::Init() {
+template <typename T>
+void SpPardisoDirect<T>::Init() {
   if (this->IsInitialized()) return;
 
   this->status_ = 0;
   switch (this->type_) {
     case kPardisoLU:
-      plu_ = new SpPardisoLU<Scalar>;
+      plu_ = new SpPardisoLU<T>;
       break;
     case kPardisoLLT:
-      pllt_ = new SpPardisoLLT<Scalar>;
+      pllt_ = new SpPardisoLLT<T>;
       break;
     case kPardisoLDLT:
-      pldlt_ = new SpPardisoLDLT<Scalar>;
+      pldlt_ = new SpPardisoLDLT<T>;
       break;
     default:
       MDECPP_ABORT("invalid sparse linear solver type");
@@ -546,8 +541,8 @@ void SpPardisoDirect<Scalar>::Init() {
   this->status_ |= kInitialized;
 }
 
-template <typename Scalar>
-void SpPardisoDirect<Scalar>::Compute() {
+template <typename T>
+void SpPardisoDirect<T>::Compute() {
   if (this->IsComputed()) return;
 
   switch (this->type_) {
@@ -563,8 +558,8 @@ void SpPardisoDirect<Scalar>::Compute() {
   }
 }
 
-template <typename Scalar>
-void SpPardisoDirect<Scalar>::Solve() {
+template <typename T>
+void SpPardisoDirect<T>::Solve() {
   switch (this->type_) {
     case kPardisoLU:
       this->result_ = plu_->solve(this->rhs_);
@@ -578,21 +573,21 @@ void SpPardisoDirect<Scalar>::Solve() {
   }
 }
 
-template <typename Scalar>
-void SpPardisoDirect<Scalar>::ComputeLU() {
+template <typename T>
+void SpPardisoDirect<T>::ComputeLU() {
   this->status_ |= kComputed;
   plu_->compute(this->lhs_);
   MDECPP_VERIFY(plu_->info() == Eigen::Success, "precomputation failed");
 }
-template <typename Scalar>
-void SpPardisoDirect<Scalar>::ComputeLLT() {
+template <typename T>
+void SpPardisoDirect<T>::ComputeLLT() {
   this->status_ |= kComputed;
   pllt_->compute(this->lhs_);
   MDECPP_VERIFY(pllt_->info() == Eigen::Success, "precomputation failed");
 }
 
-template <typename Scalar>
-void SpPardisoDirect<Scalar>::ComputeLDLT() {
+template <typename T>
+void SpPardisoDirect<T>::ComputeLDLT() {
   this->status_ |= kComputed;
   pldlt_->compute(this->lhs_);
   MDECPP_VERIFY(pldlt_->info() == Eigen::Success, "precomputation failed");
@@ -600,59 +595,57 @@ void SpPardisoDirect<Scalar>::ComputeLDLT() {
 
 #endif
 
-template <typename Scalar, int Size>
-void CVectorToEigen(Scalar (&src)[Size], EDVector<Scalar>& dest) {
+template <typename T, int Size>
+void CVectorToEigen(T (&src)[Size], EDVector<T>& dest) {
   dest.resize(Size);
-  dest = Eigen::Map<EDVector<Scalar>>(src, Size);
+  dest = Eigen::Map<EDVector<T>>(src, Size);
 }
 
-template <typename Scalar, int Size>
-void CVectorToEigen(Scalar (&src)[Size], ESVector<Scalar, Size>& dest) {
-  dest = Eigen::Map<ESVector<Scalar, Size>>(src, Size);
+template <typename T, int Size>
+void CVectorToEigen(T (&src)[Size], ESVector<T, Size>& dest) {
+  dest = Eigen::Map<ESVector<T, Size>>(src, Size);
 }
 
-template <typename Scalar, int Rows, int Cols>
-void CMatrixToEigen(Scalar (&src)[Rows][Cols], EDMatrix<Scalar>& dest) {
+template <typename T, int Rows, int Cols>
+void CMatrixToEigen(T (&src)[Rows][Cols], EDMatrix<T>& dest) {
   dest.resize(Rows, Cols);
   for (int i = 0; i < Rows; ++i) {
-    dest.row(i) = Eigen::Map<EDVector<Scalar>>(src[i], Cols);
+    dest.row(i) = Eigen::Map<EDVector<T>>(src[i], Cols);
   }
 }
 
-template <typename Scalar, int Rows, int Cols>
-void CMatrixToEigen(Scalar (&src)[Rows][Cols],
-                    ESMatrix<Scalar, Rows, Cols>& dest) {
+template <typename T, int Rows, int Cols>
+void CMatrixToEigen(T (&src)[Rows][Cols], ESMatrix<T, Rows, Cols>& dest) {
   for (int i = 0; i < Rows; ++i) {
-    dest.row(i) = Eigen::Map<ESVector<Scalar, Cols>>(src[i], Cols);
+    dest.row(i) = Eigen::Map<ESVector<T, Cols>>(src[i], Cols);
   }
 }
 
-template <typename Scalar, int Size>
-void CVectorFromEigen(EDVector<Scalar>& src, Scalar (&dest)[Size]) {
+template <typename T, int Size>
+void CVectorFromEigen(EDVector<T>& src, T (&dest)[Size]) {
   MDECPP_VERIFY(src.size() >= Size,
                 "invalid copy from eigen vector to plain array");
-  Eigen::Map<EDVector<Scalar>>(dest, Size) = src;
+  Eigen::Map<EDVector<T>>(dest, Size) = src;
 }
 
-template <typename Scalar, int Size>
-void CVectorFromEigen(ESVector<Scalar, Size>& src, Scalar (&dest)[Size]) {
-  Eigen::Map<ESVector<Scalar, Size>>(dest, Size) = src;
+template <typename T, int Size>
+void CVectorFromEigen(ESVector<T, Size>& src, T (&dest)[Size]) {
+  Eigen::Map<ESVector<T, Size>>(dest, Size) = src;
 }
 
-template <typename Scalar, int Rows, int Cols>
-void CMatrixFromEigen(EDMatrix<Scalar>& src, Scalar (&dest)[Rows][Cols]) {
+template <typename T, int Rows, int Cols>
+void CMatrixFromEigen(EDMatrix<T>& src, T (&dest)[Rows][Cols]) {
   MDECPP_VERIFY(src.rows() >= Rows && src.cols() >= Cols,
                 "invalid copy from eigen matrix to nested plain array");
   for (int i = 0; i < Rows; ++i) {
-    Eigen::Map<EDVector<Scalar>>(dest[i], Cols) = src.row(i);
+    Eigen::Map<EDVector<T>>(dest[i], Cols) = src.row(i);
   }
 }
 
-template <typename Scalar, int Rows, int Cols>
-void CMatrixFromEigen(ESMatrix<Scalar, Rows, Cols>& src,
-                      Scalar (&dest)[Rows][Cols]) {
+template <typename T, int Rows, int Cols>
+void CMatrixFromEigen(ESMatrix<T, Rows, Cols>& src, T (&dest)[Rows][Cols]) {
   for (int i = 0; i < Rows; ++i) {
-    Eigen::Map<ESVector<Scalar, Cols>>(dest[i], Cols) = src.row(i);
+    Eigen::Map<ESVector<T, Cols>>(dest[i], Cols) = src.row(i);
   }
 }
 
@@ -668,9 +661,9 @@ void DVectorToEigen(const DVector<T>& src, EDVector<T>& dest) {
 /// @brief Convert MdeCpp SVector to Eigen ESVector (zero-copy via Map)
 /// @param src Source MdeCpp SVector
 /// @param dest Destination Eigen ESVector (mapped to source data)
-template <typename T, int N>
-void SVectorToEigen(const SVector<T, N>& src, ESVector<T, N>& dest) {
-  dest = Eigen::Map<const ESVector<T, N>>(src.Read());
+template <typename T, int Size>
+void SVectorToEigen(const SVector<T, Size>& src, ESVector<T, Size>& dest) {
+  dest = Eigen::Map<const ESVector<T, Size>>(src.Read());
 }
 
 /// @brief Convert MdeCpp DMatrix to Eigen EDMatrix (zero-copy via Map)
@@ -686,9 +679,10 @@ void DMatrixToEigen(const DMatrix<T>& src, EDMatrix<T>& dest) {
 /// @brief Convert MdeCpp SMatrix to Eigen ESMatrix (zero-copy via Map)
 /// @param src Source MdeCpp SMatrix
 /// @param dest Destination Eigen ESMatrix (mapped to source data)
-template <typename T, int M, int N>
-void SMatrixToEigen(const SMatrix<T, M, N>& src, ESMatrix<T, M, N>& dest) {
-  dest = Eigen::Map<const ESMatrix<T, M, N>>(src.Read());
+template <typename T, int Rows, int Cols>
+void SMatrixToEigen(const SMatrix<T, Rows, Cols>& src,
+                    ESMatrix<T, Rows, Cols>& dest) {
+  dest = Eigen::Map<const ESMatrix<T, Rows, Cols>>(src.Read());
 }
 
 /// @brief Convert Eigen EDVector to MdeCpp DVector (copy)
@@ -706,10 +700,10 @@ void DVectorFromEigen(const EDVector<T>& src, DVector<T>& dest) {
 /// @brief Convert Eigen ESVector to MdeCpp SVector (copy)
 /// @param src Source Eigen ESVector
 /// @param dest Destination MdeCpp SVector
-template <typename T, int N>
-void SVectorFromEigen(const ESVector<T, N>& src, SVector<T, N>& dest) {
+template <typename T, int Size>
+void SVectorFromEigen(const ESVector<T, Size>& src, SVector<T, Size>& dest) {
   T* dest_ptr = dest.ReadWrite();
-  for (int i = 0; i < N; ++i) {
+  for (int i = 0; i < Size; ++i) {
     dest_ptr[i] = src(i);
   }
 }
@@ -732,13 +726,14 @@ void DMatrixFromEigen(const EDMatrix<T>& src, DMatrix<T>& dest) {
 /// @brief Convert Eigen ESMatrix to MdeCpp SMatrix (copy)
 /// @param src Source Eigen ESMatrix
 /// @param dest Destination MdeCpp SMatrix
-template <typename T, int M, int N>
-void SMatrixFromEigen(const ESMatrix<T, M, N>& src, SMatrix<T, M, N>& dest) {
+template <typename T, int Rows, int Cols>
+void SMatrixFromEigen(const ESMatrix<T, Rows, Cols>& src,
+                      SMatrix<T, Rows, Cols>& dest) {
   T* dest_ptr = dest.ReadWrite();
   // Copy column-major data (both Eigen and MdeCpp use LayoutLeft)
-  for (int j = 0; j < N; ++j) {
-    for (int i = 0; i < M; ++i) {
-      dest_ptr[i + j * M] = src(i, j);
+  for (int j = 0; j < Cols; ++j) {
+    for (int i = 0; i < Rows; ++i) {
+      dest_ptr[i + j * Rows] = src(i, j);
     }
   }
 }

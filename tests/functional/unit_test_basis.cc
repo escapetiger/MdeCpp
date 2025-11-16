@@ -9,8 +9,8 @@
 
 #include <gtest/gtest.h>
 #include <cmath>
-#include "functional/basis.h"
 #include "common/common.h"
+#include "functional/basis.h"
 
 namespace mdecpp {
 

@@ -33,7 +33,6 @@ list(APPEND HDRS
     forall.h
     uarray.h
     carray.h
-    mspan.h
     mindex.h
     marray.h
 )

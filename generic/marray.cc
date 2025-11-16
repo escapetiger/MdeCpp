@@ -12,11 +12,11 @@ namespace mdecpp {
 
 /// Macro for generating dynamic-size vector instantiations
 #define MDECPP_MAKE_DYNAMIC_VECTOR(Type) \
-  template class MArray<Type, MShape<kDynamic>>;
+  template class MArray<Type, MShape<kDynamicExtent>>;
 
 /// Macro for generating dynamic-size matrix instantiations
 #define MDECPP_MAKE_DYNAMIC_MATRIX(Type) \
-  template class MArray<Type, MShape<kDynamic, kDynamic>>;
+  template class MArray<Type, MShape<kDynamicExtent, kDynamicExtent>>;
 
 /// Macro for generating static-size vector instantiations
 #define MDECPP_MAKE_STATIC_VECTOR(Type, Size) \

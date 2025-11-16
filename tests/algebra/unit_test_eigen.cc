@@ -8,8 +8,10 @@
 
 #include <gtest/gtest.h>
 #include <cmath>
+#include "common/common.h"
 
 #ifdef MDECPP_USE_EIGEN
+#include "algebra/eigen.h"
 
 namespace mdecpp {
 

@@ -33,7 +33,7 @@ namespace mdecpp {
 /// @return Value clamped to [0, 1 - epsilon)
 template <typename T>
 T Variate(T x) {
-  return Min<T, T>(x, T(1) - std::numeric_limits<T>::epsilon());
+  return Min(x, T(1) - std::numeric_limits<T>::epsilon());
 }
 
 /// @brief Base class for all random samplers

@@ -719,97 +719,8 @@ inline T Min(const Tensor& x) {
 }
 
 // ============================================================================
-// Norm Operations - Unified p-norm interface
+// Matrix Operations
 // ============================================================================
-
-/// @brief Compute p-norm of an array
-/// @tparam T Element type
-/// @tparam Shape Shape type
-/// @param x Input array
-/// @param p Norm parameter:
-///          - p = 1: L1 norm (Manhattan norm, sum of absolute values)
-///          - p = 2: L2 norm (Euclidean norm, default)
-///          - p = -1: L-infinity norm (maximum absolute value)
-///          - p > 0: General Lp norm (sum(|x[i]|^p))^(1/p)
-/// @return The p-norm of the array
-///
-/// @par Mathematical Definition:
-/// - ||x||_1 = sum(|x[i]|)
-/// - ||x||_2 = sqrt(sum(x[i]^2))
-/// - ||x||_p = (sum(|x[i]|^p))^(1/p) for p > 0
-/// - ||x||_inf = max(|x[i]|)
-///
-/// @par Usage Examples:
-/// @code
-/// VectorXr x(100);
-/// double l1 = Norm(x, 1);      // L1 norm
-/// double l2 = Norm(x, 2);      // L2 norm (Euclidean)
-/// double l2_default = Norm(x); // L2 norm (default)
-/// double linf = Norm(x, -1);   // L-infinity norm
-/// double l4 = Norm(x, 4);      // L4 norm
-/// @endcode
-template <typename Tensor, typename T = typename Tensor::DType,
-          typename Enabled = std::enable_if_t<kIsMArray<Tensor>>>
-inline T Norm(const Tensor& x, int p = 2) {
-  MDECPP_ASSERT(x.GetSize() > 0, "array is empty");
-  const int N = x.GetSize();
-  const T* data = x.Read();
-
-  if (p == 1) {
-    // L1 norm: sum of absolute values
-    T result = T(0);
-    for (int i = 0; i < N; ++i) {
-      result += std::abs(data[i]);
-    }
-    return result;
-  } else if (p == 2) {
-    // L2 norm: Euclidean norm
-    T result = T(0);
-    for (int i = 0; i < N; ++i) {
-      result += data[i] * data[i];
-    }
-    return std::sqrt(result);
-  } else if (p == -1) {
-    // L-infinity norm: maximum absolute value
-    T result = std::abs(data[0]);
-    for (int i = 1; i < N; ++i) {
-      T abs_val = std::abs(data[i]);
-      if (abs_val > result) result = abs_val;
-    }
-    return result;
-  } else if (p > 0) {
-    // General Lp norm
-    T result = T(0);
-    for (int i = 0; i < N; ++i) {
-      result += std::pow(std::abs(data[i]), T(p));
-    }
-    return std::pow(result, T(1.0) / T(p));
-  } else {
-    MDECPP_ASSERT(false, "invalid norm parameter p = " << p);
-    return T(0);
-  }
-}
-
-/// @brief Normalize array to unit p-norm
-/// @tparam T Element type
-/// @tparam Shape Shape type
-/// @param x Input array
-/// @param y Output normalized array
-/// @param p Norm parameter (default: 2 for L2 norm)
-template <typename Tensor, typename T = typename Tensor::DType>
-inline std::enable_if_t<kIsMArray<Tensor>> Normalize(const Tensor& x, Tensor& y,
-                                                     int p = 2) {
-  T norm = Norm(x, p);
-  MDECPP_ASSERT(norm > T(0), "cannot normalize zero vector");
-  MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
-
-  const int N = x.GetSize();
-  T* ydata = y.ReadWrite();
-  const T* xdata = x.Read();
-  const bool use_dev = x.UseDevice();
-  y.UseDevice(use_dev);
-  MDECPP_FORALL_SWITCH(use_dev, i, N, ydata[i] = xdata[i] / norm;);
-}
 
 /// @brief Dot product of two arrays
 /// @tparam T Element type
@@ -829,10 +740,6 @@ inline T Dot(const Tensor& a, const Tensor& b) {
   }
   return result;
 }
-
-// ============================================================================
-// Matrix Operations
-// ============================================================================
 
 /// @brief Matrix-matrix multiplication: C = A * B
 /// @tparam T Element type

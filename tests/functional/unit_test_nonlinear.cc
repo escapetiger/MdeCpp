@@ -8,11 +8,9 @@
 // ============================================================================
 
 #include <gtest/gtest.h>
-
 #include <cmath>
-
-#include "functional/nonlinear.h"
 #include "common/common.h"
+#include "functional/nonlinear.h"
 
 namespace mdecpp {
 

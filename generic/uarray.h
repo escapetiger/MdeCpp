@@ -112,7 +112,23 @@ void Swap(UArray<T>&, UArray<T>&);
 template <typename T>
 class UArray {
  public:
+  // ========== Type Aliases ==========
+
+  using value_type = T;
+  using size_type = int;
+  using difference_type = int;
+  using pointer = T*;
+  using const_pointer = const T*;
+  using reference = T&;
+  using const_reference = const T&;
+  using iterator = T*;
+  using const_iterator = const T*;
+
+  // ========== Friend Functions ==========
+
   friend void Swap<T>(UArray<T>&, UArray<T>&);
+
+  // ========== Constructors and Destructor ==========
 
   /// @brief Default constructor - creates an empty array
   inline UArray() : size_(0) {}
@@ -179,6 +195,8 @@ class UArray {
   /// @brief Destructor - deletes owned memory
   inline ~UArray() { data_.Delete(); }
 
+  // ========== Assignment Operators ==========
+
   /// @brief Copy assignment operator
   /// @param src Source array to copy from
   /// @return Reference to this array
@@ -209,6 +227,8 @@ class UArray {
   /// @brief Implicit conversion to const raw pointer
   /// @return Const pointer to the underlying data
   inline operator const T*() const { return data_; }
+
+  /// ========== Data Access and Management ==========
 
   /// @brief Get pointer to underlying data
   /// @return Pointer to the data array
@@ -302,10 +322,6 @@ class UArray {
   /// @param el Element to append
   /// @return New size of the array
   inline int Append(const T& el);
-
-  /// @brief STL-compatible alias for Append
-  /// @param el Element to append
-  void push_back(const T& el) { Append(el); }
 
   /// @brief Append multiple elements from raw array
   /// @param els Pointer to elements to append

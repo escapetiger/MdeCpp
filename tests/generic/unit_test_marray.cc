@@ -10,7 +10,8 @@
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <sstream>
-#include "common.h"
+#include "common/common.h"
+#include "generic/marray.h"
 
 namespace mdecpp {
 
@@ -250,6 +251,16 @@ TYPED_TEST(MArrayTest, SetZeros) {
   const real_t* vec_ptr = vec.HostRead();
   for (int i = 0; i < 10; ++i) {
     EXPECT_EQ(vec_ptr[i], 0.0_r);
+  }
+}
+
+TYPED_TEST(MArrayTest, SetOnes) {
+  DVector<real_t> vec(this->kMemType, 10);
+  vec.SetOnes();
+
+  const real_t* vec_ptr = vec.HostRead();
+  for (int i = 0; i < 10; ++i) {
+    EXPECT_EQ(vec_ptr[i], 1.0_r);
   }
 }
 
@@ -773,10 +784,7 @@ TYPED_TEST(MArrayTest, Permute2D) {
   mat << 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11;
 
   // Permutation (0, 1) -> (1, 0) is equivalent to transpose
-  DVector<int> perm(2);
-  perm << 1, 0;
-
-  DMatrixView<int> mat_perm = mat.Permute(perm);
+  DMatrixView<int> mat_perm = mat.Permute<1, 0>();
 
   EXPECT_EQ(mat_perm.GetExtent(0), 4);
   EXPECT_EQ(mat_perm.GetExtent(1), 3);
@@ -804,10 +812,7 @@ TYPED_TEST(MArrayTest, Permute3D_Swap01) {
   }
 
   // Permutation: (0, 1, 2) -> (1, 0, 2) - swap first two dimensions
-  DVector<int> perm(3);
-  perm << 1, 0, 2;
-
-  auto tensor_perm = tensor.Permute(perm);
+  DTensorView<int, 3> tensor_perm = tensor.Permute<1, 0, 2>();
 
   EXPECT_EQ(tensor_perm.GetExtent(0), 3);
   EXPECT_EQ(tensor_perm.GetExtent(1), 2);
@@ -837,10 +842,7 @@ TYPED_TEST(MArrayTest, Permute3D_CyclicRotation) {
   }
 
   // Cyclic rotation: (0, 1, 2) -> (2, 0, 1)
-  DVector<int> perm(3);
-  perm << 2, 0, 1;
-
-  DTensorView<int, 3> tensor_perm = tensor.Permute(perm);
+  DTensorView<int, 3> tensor_perm = tensor.Permute<2, 0, 1>();
 
   EXPECT_EQ(tensor_perm.GetExtent(0), 4);  // Was dim 2
   EXPECT_EQ(tensor_perm.GetExtent(1), 2);  // Was dim 0
@@ -870,10 +872,7 @@ TYPED_TEST(MArrayTest, Permute3D_Reverse) {
   }
 
   // Reverse dimensions: (0, 1, 2) -> (2, 1, 0)
-  DVector<int> perm(3);
-  perm << 2, 1, 0;
-
-  DTensorView<int, 3> tensor_perm = tensor.Permute(perm);
+  DTensorView<int, 3> tensor_perm = tensor.Permute<2, 1, 0>();
 
   EXPECT_EQ(tensor_perm.GetExtent(0), 4);
   EXPECT_EQ(tensor_perm.GetExtent(1), 3);
@@ -894,10 +893,7 @@ TYPED_TEST(MArrayTest, PermuteZeroCopy) {
   tensor = 0;
   tensor(1, 2, 3) = 42;
 
-  DVector<int> perm(3);
-  perm << 2, 0, 1;
-
-  DTensorView<int, 3> tensor_perm = tensor.Permute(perm);
+  DTensorView<int, 3> tensor_perm = tensor.Permute<2, 0, 1>();
 
   // Verify zero-copy: tensor(1, 2, 3) = tensor_perm(3, 1, 2)
   EXPECT_EQ(tensor_perm(3, 1, 2), 42);
@@ -914,11 +910,7 @@ TYPED_TEST(MArrayTest, PermuteIdentityPermutation) {
   mat << 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11;
 
   // Identity permutation: (0, 1) -> (0, 1)
-  DVector<int> perm(2);
-  perm << 0, 1;
-
-  DMatrixView<int> mat_perm = mat.Permute(perm);
-
+  DMatrixView<int> mat_perm = mat.Permute<0, 1>();
   EXPECT_EQ(mat_perm.GetExtent(0), 3);
   EXPECT_EQ(mat_perm.GetExtent(1), 4);
 
@@ -928,6 +920,214 @@ TYPED_TEST(MArrayTest, PermuteIdentityPermutation) {
       EXPECT_EQ(mat_perm(i, j), mat(i, j));
     }
   }
+}
+
+// ============================================================================
+// MArray Slice Tests
+// ============================================================================
+
+TYPED_TEST(MArrayTest, SliceMatrixColumn) {
+  DMatrix<int> mat(this->kMemType, 3, 4);
+  mat << 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11;
+
+  // Extract column 2 (third column in column-major layout)
+  auto col = mat.Slice(1, 2);
+
+  EXPECT_EQ(col.GetRank(), 1);
+  EXPECT_EQ(col.GetSize(), 3);
+
+  const int* col_data = col.HostRead();
+  EXPECT_EQ(col(0), 6);
+  EXPECT_EQ(col(1), 7);
+  EXPECT_EQ(col(2), 8);
+}
+
+TYPED_TEST(MArrayTest, SliceMatrixRow) {
+  DMatrix<int> mat(this->kMemType, 3, 4);
+  mat << 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11;
+
+  // Extract row 1 (second row)
+  auto row = mat.Slice(0, 1);
+
+  EXPECT_EQ(row.GetRank(), 1);
+  EXPECT_EQ(row.GetSize(), 4);
+
+  // For row slices (strided in column-major), use indexed access
+  // instead of raw pointer access to account for strides
+  EXPECT_EQ(row(0), 1);
+  EXPECT_EQ(row(1), 4);
+  EXPECT_EQ(row(2), 7);
+  EXPECT_EQ(row(3), 10);
+}
+
+TYPED_TEST(MArrayTest, SliceZeroCopy) {
+  DMatrix<int> mat(this->kMemType, 3, 4);
+  mat = 0;
+  mat(2, 3) = 42;
+
+  // Extract column 3
+  auto col = mat.Slice(1, 3);
+
+  // Verify zero-copy: col[2] should be mat(2, 3)
+  const int* col_data = col.HostRead();
+  EXPECT_EQ(col_data[2], 42);
+
+  // Modify through slice
+  int* col_write = col.HostWrite();
+  col_write[0] = 999;
+
+  // Should affect original matrix
+  const int* mat_data = mat.HostRead();
+  EXPECT_EQ(mat(0, 3), 999);
+}
+
+TYPED_TEST(MArrayTest, Slice3DTensor) {
+  DTensor<int, 3> tensor(this->kMemType, 2, 3, 4);
+  // Initialize tensor with unique values
+  int* data = tensor.HostWrite();
+  for (int i = 0; i < 24; ++i) {
+    data[i] = i;
+  }
+
+  // Slice along dimension 2 (third dimension), index 1
+  auto slice = tensor.Slice(2, 1);
+
+  EXPECT_EQ(slice.GetRank(), 2);
+  EXPECT_EQ(slice.GetExtent(0), 2);
+  EXPECT_EQ(slice.GetExtent(1), 3);
+
+  // Verify values: slice(i, j) should be tensor(i, j, 1)
+  const int* slice_data = slice.HostRead();
+  for (int j = 0; j < 3; ++j) {
+    for (int i = 0; i < 2; ++i) {
+      EXPECT_EQ(slice(i, j), tensor(i, j, 1));
+    }
+  }
+}
+
+// ============================================================================
+// MArray Broadcasting Tests
+// ============================================================================
+
+TYPED_TEST(MArrayTest, BroadcastAddSameSize) {
+  DVector<int> a(this->kMemType, 5);
+  DVector<int> b(this->kMemType, 5);
+  a << 1, 2, 3, 4, 5;
+  b << 10, 20, 30, 40, 50;
+
+  a += b;
+
+  const int* result = a.HostRead();
+  EXPECT_EQ(result[0], 11);
+  EXPECT_EQ(result[1], 22);
+  EXPECT_EQ(result[2], 33);
+  EXPECT_EQ(result[3], 44);
+  EXPECT_EQ(result[4], 55);
+}
+
+// Note: Broadcasting between different template types (e.g., DVector to DMatrix)
+// is not currently supported because compound operators require exact type match.
+// The BroadcastBinaryOp method supports broadcasting logic internally, but the
+// operator+= signature is: MArray<T,Shape,Layout>& operator+=(const MArray<T,Shape,Layout>&)
+
+// ============================================================================
+// MArray Norm Tests
+// ============================================================================
+
+TYPED_TEST(MArrayTest, NormL0) {
+  DVector<double> x(this->kMemType, 5);
+  x << 1.0, -2.0, 3.0, -4.0, 5.0;
+
+  // L0 "norm": total number of elements
+  double l0 = x.Norm(0);
+  EXPECT_DOUBLE_EQ(l0, 5.0);
+}
+
+TYPED_TEST(MArrayTest, NormL1) {
+  DVector<double> x(this->kMemType, 5);
+  x << 1.0, -2.0, 3.0, -4.0, 5.0;
+
+  // Test member function
+  double l1 = x.Norm(1);
+  EXPECT_DOUBLE_EQ(l1, 15.0);
+}
+
+TYPED_TEST(MArrayTest, NormL2) {
+  DVector<double> x(this->kMemType, 3);
+  x << 3.0, 4.0, 0.0;
+
+  // Test member function with explicit p=2
+  double l2 = x.Norm(2);
+  EXPECT_DOUBLE_EQ(l2, 5.0);
+
+  // Test member function with default parameter
+  double l2_default = x.Norm();
+  EXPECT_DOUBLE_EQ(l2_default, 5.0);
+}
+
+TYPED_TEST(MArrayTest, NormLinf) {
+  DVector<double> x(this->kMemType, 5);
+  x << 1.0, -7.0, 3.0, -4.0, 5.0;
+
+  // L-infinity norm: maximum absolute value
+  double linf = x.Norm(-1);
+  EXPECT_DOUBLE_EQ(linf, 7.0);
+}
+
+TYPED_TEST(MArrayTest, NormLp) {
+  DVector<double> x(this->kMemType, 3);
+  x << 1.0, 2.0, 2.0;
+
+  // L3 norm: (|x1|^3 + |x2|^3 + |x3|^3)^(1/3)
+  double l3 = x.Norm(3);
+  EXPECT_NEAR(l3, std::pow(1.0 + 8.0 + 8.0, 1.0 / 3.0), 1e-10);
+}
+
+TYPED_TEST(MArrayTest, NormMatrix) {
+  DMatrix<double> mat(this->kMemType, 2, 3);
+  mat << 1.0, 2.0, 3.0, 4.0, 5.0, 6.0;
+
+  // L2 norm of all elements (Frobenius norm)
+  double l2 = mat.Norm(2);
+  double expected = std::sqrt(1.0 + 4.0 + 9.0 + 16.0 + 25.0 + 36.0);
+  EXPECT_NEAR(l2, expected, 1e-10);
+
+  // L1 norm of all elements
+  double l1 = mat.Norm(1);
+  EXPECT_DOUBLE_EQ(l1, 21.0);
+}
+
+TYPED_TEST(MArrayTest, NormLayoutAware) {
+  // Test that Norm works correctly with sliced views
+  DMatrix<double> mat(this->kMemType, 3, 2);
+  // Column-major initialization: (0,0)=1, (1,0)=2, (2,0)=3, (0,1)=4, (1,1)=5, (2,1)=6
+  mat << 1.0, 2.0, 3.0, 4.0, 5.0, 6.0;
+
+  // Full matrix norm as reference
+  double full_norm = mat.Norm(2);
+  double expected_full = std::sqrt(1.0 + 4.0 + 9.0 + 16.0 + 25.0 + 36.0);
+  EXPECT_NEAR(full_norm, expected_full, 1e-10);
+
+  // Test column slice (contiguous in column-major layout)
+  auto col0 = mat.Slice(1, 0);
+  double col0_norm = col0.Norm(2);
+  // Column 0 contains: mat(0, 0)=1, mat(1, 0)=2, mat(2, 0)=3
+  double expected_col0 = std::sqrt(1.0 + 4.0 + 9.0);
+  EXPECT_NEAR(col0_norm, expected_col0, 1e-10);
+}
+
+TYPED_TEST(MArrayTest, NormLayoutRowAware) {
+  // Test that Norm works correctly with sliced views
+  DMatrix<double> mat(this->kMemType, 3, 2);
+  // Column-major initialization: (0,0)=1, (1,0)=2, (2,0)=3, (0,1)=4, (1,1)=5, (2,1)=6
+  mat << 1.0, 2.0, 3.0, 4.0, 5.0, 6.0;
+
+  // Test column slice (contiguous in column-major layout)
+  auto col0 = mat.Slice(0, 0);
+  double col0_norm = col0.Norm(2);
+  // Column 0 contains: mat(0, 0)=1, mat(0, 1)=4
+  double expected_col0 = std::sqrt(1.0 + 16.0);
+  EXPECT_NEAR(col0_norm, expected_col0, 1e-10);
 }
 
 }  // namespace mdecpp

@@ -11,326 +11,717 @@
 #define MDECPP_MINDEX_H_
 
 /// @file mindex.h
-/// @brief Multi-dimensional index data structure and iteration with layout
-/// support
+/// @brief Unified multi-dimensional indexing, shape, and layout system
 ///
-/// This module provides the MIndex and MIterator class templates for
-/// multi-dimensional array indexing and traversal. MIndex stores both linear
-/// and multi-dimensional index representations with conversion capabilities.
-/// MIterator uses MIndex objects to iterate through all indices in a
-/// multi-dimensional array.
+/// This module provides the complete foundation for multi-dimensional array
+/// indexing with compile-time and runtime shape specifications, flexible
+/// memory layouts, and efficient iteration.
+///
+/// @par Architecture:
+/// 1. MShape: Compile-time shape manipulation and dynamic extent storage
+/// 2. Layout Hierarchy: Shape + stride storage with bidirectional index mapping
+///    - MapBase: CRTP base class with common functionality
+///    - LayoutLeft: Column-major (Fortran-style) layout
+///    - LayoutRight: Row-major (C-style) layout
+///    - LayoutStride: Custom stride layout
+/// 3. MIndex: Data class storing linear and multi-dimensional indices
+/// 4. MIterator: Iterator using Layout::Map and MIndex
 ///
 /// @par Key Features:
-/// - MIndex: Data class storing linear and multi-dimensional indices
-/// - Bidirectional conversion between linear and multi-dimensional indices
-/// - Layout-aware iteration (column-major, row-major, or custom stride)
-/// - Compile-time or runtime dimensionality via Shape parameter
-/// - Static or dynamic extents (e.g., MShape<3, 4> vs MShape<kDynamic>)
-/// - Const-correct and constexpr-enabled design
-/// - Integration with MSpan layout policies
-///
-/// @par Storage Order:
-/// - LayoutLeft (column-major): First dimension varies fastest
-///   Example: (0,0), (1,0), (2,0), (0,1), (1,1), (2,1), ...
-/// - LayoutRight (row-major): Last dimension varies fastest
-///   Example: (0,0), (0,1), (0,2), (1,0), (1,1), (1,2), ...
-/// - LayoutStride: Arbitrary stride pattern
-///
-/// @par Common Use Cases:
-/// - Converting between multi-dimensional and linear array indices
-/// - Iterating over all elements in a multi-dimensional array in memory order
-/// - Implementing multi-dimensional algorithms with different memory layouts
-/// - Serialization and deserialization of multi-dimensional data
+/// - Bidirectional index mapping: multi ↔ linear
+/// - Layout-aware iteration with canonical column-major order
+/// - Compile-time or runtime dimensionality
+/// - Static or dynamic extents
+/// - Zero-overhead abstractions (fully constexpr)
+/// - CUDA support via MDECPP_HOST_DEVICE
 ///
 /// @par Usage Examples:
 /// @code
-/// // Example 1: MIndex as a data class
-/// using Shape = mdecpp::MShape<3, 4>;  // 3x4 array
-/// mdecpp::MIndex<Shape, mdecpp::LayoutLeft> idx(Shape{});
+/// // Create a layout map
+/// mdecpp::MShape<3, 4> shape;
+/// mdecpp::LayoutLeft::Map<mdecpp::MShape<3, 4>> map(shape);
 ///
-/// // Set from multi-dimensional index
-/// idx.SetMulti(1, 2);
-/// int linear = idx.GetLinear();        // Get linear: 7
+/// // Multi → linear mapping
+/// int offset = map(1, 2);  // Returns 7
 ///
-/// // Set from linear index
-/// idx.SetLinear(7);
-/// int i = idx[0], j = idx[1];          // Get multi: (1, 2)
+/// // Linear → multi mapping
+/// int multi_idx[2];
+/// map.LinearToMulti(7, multi_idx);  // Sets multi_idx to {1, 2}
 ///
-/// // Example 2: MIterator uses MIndex objects
-/// mdecpp::MIterator<Shape, mdecpp::LayoutLeft> it(Shape{});
-/// while (!it.IsExhausted()) {
-///   const auto& idx = it.GetIndex();   // Get MIndex object
-///   int i = idx[0], j = idx[1];        // Multi-dimensional indices
-///   int linear = idx.GetLinear();      // Linear index
-///   ++it;                               // Advance to next
-/// }
-///
-/// // Example 3: Direct conversion
-/// mdecpp::MIndex<Shape> idx1(Shape{}, 1, 2);  // Construct from multi-index
-/// mdecpp::MIndex<Shape> idx2(Shape{}, 7);     // Construct from linear index
+/// // Create index and iterator
+/// mdecpp::MIndex<mdecpp::MShape<3, 4>> idx(map);
+/// mdecpp::MIterator<mdecpp::MShape<3, 4>> iter(map);
 /// @endcode
-///
-/// @see MSpan for layout policies and shape definitions
-/// @see MArray for multi-dimensional arrays using these utilities
-/// @see LayoutLeft for column-major layout
-/// @see LayoutRight for row-major layout
 
-#include <array>
+#include <cstddef>
 #include <type_traits>
+#include <initializer_list>
+#include <utility>
 
 #include "config/config.h"
-#include "generic/error.h"
 #include "generic/globals.h"
-#include "generic/mspan.h"
+#include "generic/error.h"
 
 namespace mdecpp {
 
-/// @brief Multi-dimensional index data class with layout support
+// ============================================================================
+// Section 1: MShape - Shape Specification
+// ============================================================================
+
+/// @brief Multi-dimensional shape with static or dynamic extents
 ///
-/// MIndex<Shape, Layout> is a data class that stores both linear and
-/// multi-dimensional index representations. It provides bidirectional
-/// conversion and maintains consistency between the two representations.
+/// MShape<Extents...> represents the shape of a multi-dimensional array.
+/// Each extent can be:
+/// - A positive integer for static (compile-time) size
+/// - kDynamicExtent for dynamic (runtime) size
 ///
-/// @tparam Shape Multi-dimensional shape (e.g., MShape<3, 4> or
-/// MShape<kDynamic>)
-/// @tparam Layout Memory layout policy (LayoutLeft for column-major,
-/// LayoutRight for row-major, or LayoutStride for custom)
+/// @tparam Extents Extent for each dimension (static or kDynamicExtent)
 ///
-/// @par Index Conversion:
-/// Linear index is computed from multi-dimensional index (i0, i1, ..., in) as:
-/// - LayoutLeft: linear = i0*stride[0] + i1*stride[1] + ... + in*stride[n]
-///   where stride[0]=1, stride[j]=stride[j-1]*extent[j-1]
-/// - LayoutRight: linear = i0*stride[0] + i1*stride[1] + ... + in*stride[n]
-///   where stride[n]=1, stride[j]=stride[j+1]*extent[j+1]
-/// - LayoutStride: Uses user-specified strides
-///
-/// @par Thread Safety:
-/// MIndex is thread-safe for const operations. Multiple threads can safely
-/// call const methods on the same instance. Modification methods (SetLinear,
-/// SetMulti) are not thread-safe.
+/// @par Storage:
+/// Only dynamic extents consume storage. Static extents are pure compile-time
+/// information.
 ///
 /// @par Usage Examples:
 /// @code
-/// // Static shape (3x4 array)
-/// using Shape = mdecpp::MShape<3, 4>;
-/// mdecpp::MIndex<Shape, mdecpp::LayoutLeft> idx(Shape{});
+/// // Fully static shape (3x4)
+/// mdecpp::MShape<3, 4> static_shape;
 ///
-/// // Set and get indices
-/// idx.SetMulti(1, 2);                  // Set from multi-index
-/// int linear = idx.GetLinear();        // Get linear: 7
-/// idx.SetLinear(5);                    // Set from linear
-/// auto multi = idx.GetMulti();         // Get multi: {2, 1}
+/// // Fully dynamic shape
+/// mdecpp::MShape<kDynamicExtent, kDynamicExtent> dyn_shape(3, 4);
 ///
-/// // Construct with indices
-/// mdecpp::MIndex<Shape> idx1(Shape{}, 1, 2);  // From multi-index
-/// mdecpp::MIndex<Shape> idx2(Shape{}, 7);     // From linear index
+/// // Mixed shape (static first dimension, dynamic second)
+/// mdecpp::MShape<3, kDynamicExtent> mixed_shape(4);
 /// @endcode
+template <int... Extents>
+class MShape {
+ public:
+  /// @brief Get the rank (number of dimensions)
+  static constexpr int GetRank() { return sizeof...(Extents); }
+
+  /// @brief Get the number of dynamic extents
+  static constexpr int GetDynamicRank() {
+    return ((Extents == kDynamicExtent ? 1 : 0) + ...);
+  }
+
+  /// @brief Check if shape has any dynamic extents
+  static constexpr bool IsDynamic() { return GetDynamicRank() == GetRank(); }
+
+  /// @brief Check if shape has only static extents
+  static constexpr bool IsStatic() { return GetDynamicRank() == 0; }
+
+  /// @brief Get effective number of dimensions for array sizing
+  static constexpr int GetNDims() { return GetRank() > 0 ? GetRank() : 1; }
+
+  /// @brief Get effective number of stored extents
+  static constexpr int GetNumDynamicExtents() {
+    return GetDynamicRank() > 0 ? GetDynamicRank() : 1;
+  }
+
+  /// @brief Default constructor
+  constexpr MShape() {
+    // Zero-initialize dynamic extents
+    if constexpr (GetDynamicRank() > 0) {
+      for (int i = 0; i < GetDynamicRank(); ++i) {
+        extents_[i] = 0;
+      }
+    }
+  }
+
+  /// @brief Constructor for dynamic extents (variadic)
+  /// @param extents Runtime values for each dynamic extent
+  template <typename... DExtents,
+            typename = std::enable_if_t<
+                std::conjunction_v<std::is_integral<DExtents>...> &&
+                (sizeof...(DExtents) == GetDynamicRank())>>
+  constexpr explicit MShape(DExtents... extents) {
+    MDECPP_STATIC_ASSERT(GetDynamicRank() > 0,
+                         "MShape must have dynamic extents.");
+    if constexpr (GetDynamicRank() > 0) {
+      InitExtents(0, extents...);
+    }
+  }
+
+  /// @brief Constructor for dynamic extents (runtime array)
+  /// @param extents Pointer to array of extent values
+  constexpr explicit MShape(const int* extents) {
+    MDECPP_STATIC_ASSERT(GetDynamicRank() > 0,
+                         "MShape must have dynamic extents.");
+    if constexpr (GetDynamicRank() > 0) {
+      for (int i = 0; i < GetDynamicRank(); ++i) {
+        extents_[i] = extents[i];
+      }
+    }
+  }
+
+  /// @brief Constructor for dynamic extents (initializer list)
+  /// @param extents Initializer list of extent values
+  constexpr MShape(std::initializer_list<int> extents) {
+    MDECPP_STATIC_ASSERT(GetDynamicRank() > 0,
+                         "MShape must have dynamic extents.");
+    if constexpr (GetDynamicRank() > 0) {
+      int i = 0;
+      for (int val : extents) {
+        extents_[i++] = val;
+        if (i >= GetDynamicRank()) break;
+      }
+    }
+  }
+
+  /// @brief Get extent in dimension dim
+  /// @param dim Dimension index (0 to GetRank()-1)
+  /// @return Extent in dimension dim
+  constexpr int GetExtent(int dim) const {
+    MDECPP_ASSERT(dim < GetRank(), "extent index out of bounds");
+    constexpr int static_extents[GetRank()] = {Extents...};
+    int dynamic_idx = 0;
+    for (int j = 0; j < GetRank(); ++j) {
+      if (j == dim) {
+        return (static_extents[j] == kDynamicExtent) ? extents_[dynamic_idx]
+                                                     : static_extents[j];
+      }
+      if (static_extents[j] == kDynamicExtent) {
+        dynamic_idx++;
+      }
+    }
+    return 0;
+  }
+
+  /// @brief Get shape as an array of extents
+  constexpr int* GetExtents() { return extents_; }
+  constexpr const int* GetExtents() const { return extents_; }
+
+  /// @brief Array-style access to extent
+  constexpr int operator[](int dim) const { return GetExtent(dim); }
+
+  /// @brief Get total size (product of all extents)
+  constexpr int GetSize() const {
+    int result = 1;
+    for (int i = 0; i < GetRank(); ++i) {
+      result *= GetExtent(i);
+    }
+    return result;
+  }
+
+ private:
+  /// Storage for dynamic extents only
+  int extents_[GetNumDynamicExtents()];
+
+  /// @brief Helper: Initialize single dynamic extent
+  template <typename Extent>
+  constexpr void InitExtents(int dim, Extent extent) {
+    if constexpr (GetDynamicRank() > 0) {
+      extents_[dim] = static_cast<int>(extent);
+    }
+  }
+
+  /// @brief Helper: Initialize multiple dynamic extents recursively
+  template <typename First, typename... Rest>
+  constexpr void InitExtents(int dim, First first, Rest... rest) {
+    if constexpr (GetDynamicRank() > 0) {
+      extents_[dim] = static_cast<int>(first);
+      InitExtents(dim + 1, rest...);
+    }
+  }
+};
+
+// ============================================================================
+// Section 2: Layout Hierarchy - Shape + Stride + Mapping
+// ============================================================================
+
+// Forward declarations
+struct LayoutLeft;
+struct LayoutRight;
+struct LayoutStride;
+
+/// @brief Base class for all layout mapping policies (CRTP)
 ///
-/// @see MIterator for iterating using MIndex objects
-/// @see MSpan for layout policy definitions
+/// MapBase provides common functionality for all Layout::Map classes:
+/// - Shape and stride storage
+/// - Multi → linear mapping
+/// - Linear → multi mapping (delegated to derived)
+/// - Common query methods
+///
+/// @tparam Derived The derived Map class (LayoutLeft::Map, LayoutRight::Map,
+/// etc.)
+/// @tparam Shape The shape type
+template <typename Shape, typename Derived>
+class MapBase {
+ public:
+  static constexpr int GetRank() { return Shape::GetRank(); }
+  static constexpr int GetNDims() { return Shape::GetNDims(); }
+
+  // ========== Shape Accessors ==========
+
+  /// @brief Get the shape object
+  constexpr const Shape& GetShape() const { return shape_; }
+
+  /// @brief Get extent in dimension dim
+  constexpr int GetExtent(int dim) const {
+    MDECPP_ASSERT(dim < GetRank(), "Dimension index out of bounds");
+    return shape_.GetExtent(dim);
+  }
+
+  /// @brief Get total size (product of all extents)
+  constexpr int GetSize() const { return shape_.GetSize(); }
+
+  // ========== Stride Accessors ==========
+
+  /// @brief Get stride in dimension dim
+  constexpr int GetStride(int dim) const {
+    MDECPP_ASSERT(dim < GetRank(), "Dimension index out of bounds");
+    return strides_[dim];
+  }
+
+  /// @brief Get all strides as array
+  constexpr const int* GetStrides() const { return strides_; }
+
+  // ========== Multi → Linear Mapping ==========
+
+  /// @brief Compute linear offset from multi-dimensional indices
+  template <typename... Indices>
+  constexpr int operator()(Indices... indices) const {
+    MDECPP_STATIC_ASSERT(sizeof...(indices) == GetRank(),
+                         "Index count mismatch");
+    return ComputeOffsetImpl(0, indices...);
+  }
+
+  /// @brief Compute linear offset from index array
+  constexpr int MultiToLinear(const int* indices) const {
+    return MultiToLinearImpl(std::make_index_sequence<GetRank()>{}, indices);
+  }
+
+  // ========== Linear → Multi Mapping (delegated to derived) ==========
+
+  /// @brief Convert linear index to multi-dimensional indices
+  /// @param linear Linear index in iteration order
+  /// @param multi_idx Output array for multi-dimensional indices
+  constexpr void LinearToMulti(int linear, int* multi_idx) const {
+    MDECPP_ASSERT(linear >= 0 && linear <= GetSize(),
+                  "Linear index out of bounds");
+    if (linear < GetSize()) {
+      static_cast<const Derived*>(this)->LinearToMultiImpl(linear, multi_idx);
+    }
+  }
+
+  // ========== Required Size (delegated to derived) ==========
+
+  /// @brief Get required memory size for this layout
+  constexpr int GetRequiredSize() const {
+    return static_cast<const Derived*>(this)->GetRequiredSizeImpl();
+  }
+
+  // ========== Layout Properties (delegated to derived) ==========
+
+  /// @brief Check if layout represents contiguous memory
+  constexpr bool IsContiguous() const {
+    return static_cast<const Derived*>(this)->IsContiguousImpl();
+  }
+
+ protected:
+  Shape shape_;              ///< Multi-dimensional shape
+  int strides_[GetNDims()];  ///< Stride for each dimension
+
+  // Allow derived classes to construct
+  constexpr MapBase() = default;
+  constexpr explicit MapBase(const Shape& shape) : shape_(shape) {}
+
+ private:
+  // Helper: Compute offset for single index
+  template <typename Idx>
+  constexpr int ComputeOffsetImpl(int dim, Idx idx) const {
+    MDECPP_ASSERT(
+        static_cast<int>(idx) >= 0 && static_cast<int>(idx) < GetExtent(dim),
+        "Index out of bounds");
+    return static_cast<int>(idx) * strides_[dim];
+  }
+
+  // Helper: Compute offset recursively for multiple indices
+  template <typename First, typename... Rest>
+  constexpr int ComputeOffsetImpl(int dim, First first, Rest... rest) const {
+    MDECPP_ASSERT(static_cast<int>(first) >= 0 &&
+                      static_cast<int>(first) < GetExtent(dim),
+                  "Index out of bounds");
+    return static_cast<int>(first) * strides_[dim] +
+           ComputeOffsetImpl(dim + 1, rest...);
+  }
+
+  // Helper: Compute offset from array using fold expression
+  template <std::size_t... Is>
+  constexpr int MultiToLinearImpl(std::index_sequence<Is...>,
+                                  const int* indices) const {
+    return ((indices[Is] * strides_[Is]) + ...);
+  }
+};
+
+/// @brief Column-major (Fortran-style) layout policy
+///
+/// LayoutLeft stores multi-dimensional arrays in column-major order where the
+/// first dimension varies fastest in memory.
+///
+/// @par Memory Layout:
+/// For a 2x3 array: (0,0), (1,0), (0,1), (1,1), (0,2), (1,2)
+///
+/// @par Stride Pattern:
+/// - stride[0] = 1
+/// - stride[i] = stride[i-1] * extent[i-1]
+struct LayoutLeft {
+  template <typename Shape>
+  class Map : public MapBase<Shape, Map<Shape>> {
+   private:
+    using Base = MapBase<Shape, Map<Shape>>;
+    friend Base;
+
+   public:
+    /// @brief Default constructor
+    constexpr Map() : Base() { ComputeStrides(); }
+
+    /// @brief Construct from shape
+    constexpr explicit Map(const Shape& shape) : Base(shape) {
+      ComputeStrides();
+    }
+
+    /// @brief Construct from shape and strides (ignores strides, computes own)
+    constexpr Map(const Shape& shape, const int* strides) : Base(shape) {
+      ComputeStrides();  // Ignore user strides for LayoutLeft
+    }
+
+   private:
+    using Base::shape_;
+    using Base::strides_;
+
+    /// @brief Compute column-major strides
+    constexpr void ComputeStrides() {
+      if constexpr (Base::GetRank() > 0) {
+        strides_[0] = 1;
+        for (int i = 1; i < Base::GetRank(); ++i) {
+          strides_[i] = strides_[i - 1] * shape_.GetExtent(i - 1);
+        }
+      }
+    }
+
+    /// @brief Convert linear index to multi-dimensional (column-major)
+    constexpr void LinearToMultiImpl(int linear, int* multi_idx) const {
+      int tmp = linear;
+      for (int i = 0; i < Base::GetRank(); ++i) {
+        multi_idx[i] = tmp % shape_.GetExtent(i);
+        tmp /= shape_.GetExtent(i);
+      }
+    }
+
+    /// @brief Get required memory size (contiguous)
+    constexpr int GetRequiredSizeImpl() const { return shape_.GetSize(); }
+
+    /// @brief Check if contiguous (always true for LayoutLeft)
+    constexpr bool IsContiguousImpl() const { return true; }
+  };
+};
+
+/// @brief Row-major (C-style) layout policy
+///
+/// LayoutRight stores multi-dimensional arrays in row-major order where the
+/// last dimension varies fastest in memory.
+///
+/// @par Memory Layout:
+/// For a 2x3 array: (0,0), (0,1), (0,2), (1,0), (1,1), (1,2)
+///
+/// @par Stride Pattern:
+/// - stride[rank-1] = 1
+/// - stride[i] = stride[i+1] * extent[i+1]
+struct LayoutRight {
+  template <typename Shape>
+  class Map : public MapBase<Shape, Map<Shape>> {
+   private:
+    using Base = MapBase<Shape, Map<Shape>>;
+    friend Base;
+
+   public:
+    constexpr Map() : Base() { ComputeStrides(); }
+
+    constexpr explicit Map(const Shape& shape) : Base(shape) {
+      ComputeStrides();
+    }
+
+    constexpr Map(const Shape& shape, const int* strides) : Base(shape) {
+      ComputeStrides();  // Ignore user strides for LayoutRight
+    }
+
+   private:
+    using Base::shape_;
+    using Base::strides_;
+
+    /// @brief Compute row-major strides
+    constexpr void ComputeStrides() {
+      if constexpr (Base::GetRank() > 0) {
+        const int rank = Base::GetRank();
+        strides_[rank - 1] = 1;
+        for (int i = rank - 2; i >= 0; --i) {
+          strides_[i] = strides_[i + 1] * shape_.GetExtent(i + 1);
+        }
+      }
+    }
+
+    /// @brief Convert linear index to multi-dimensional (row-major)
+    constexpr void LinearToMultiImpl(int linear, int* multi_idx) const {
+      int tmp = linear;
+      for (int i = Base::GetRank() - 1; i >= 0; --i) {
+        multi_idx[i] = tmp % shape_.GetExtent(i);
+        tmp /= shape_.GetExtent(i);
+      }
+    }
+
+    constexpr int GetRequiredSizeImpl() const { return shape_.GetSize(); }
+
+    constexpr bool IsContiguousImpl() const { return true; }
+  };
+};
+
+/// @brief Custom stride layout policy
+///
+/// LayoutStride allows arbitrary stride patterns for non-contiguous or
+/// specially-ordered memory layouts.
+///
+/// @par Usage:
+/// Requires explicit stride specification at construction.
+struct LayoutStride {
+  template <typename Shape>
+  class Map : public MapBase<Shape, Map<Shape>> {
+   private:
+    using Base = MapBase<Shape, Map<Shape>>;
+    friend Base;
+
+   public:
+    constexpr Map() : Base() {}
+
+    /// @brief Construct from shape and user-provided strides
+    constexpr Map(const Shape& shape, const int* strides) : Base(shape) {
+      for (int i = 0; i < Base::GetRank(); ++i) {
+        this->strides_[i] = strides[i];
+      }
+    }
+
+   private:
+    using Base::shape_;
+    using Base::strides_;
+
+    /// @brief Convert linear index to multi-dimensional (canonical
+    /// column-major)
+    constexpr void LinearToMultiImpl(int linear, int* multi_idx) const {
+      // Use canonical column-major iteration order
+      int tmp = linear;
+      for (int i = 0; i < Base::GetRank(); ++i) {
+        multi_idx[i] = tmp % shape_.GetExtent(i);
+        tmp /= shape_.GetExtent(i);
+      }
+    }
+
+    /// @brief Get required memory size (non-contiguous)
+    constexpr int GetRequiredSizeImpl() const {
+      int max_offset = 0;
+      for (int i = 0; i < Base::GetRank(); ++i) {
+        if (shape_.GetExtent(i) > 1) {
+          max_offset += (shape_.GetExtent(i) - 1) *
+                        (strides_[i] >= 0 ? strides_[i] : -strides_[i]);
+        }
+      }
+      return max_offset + 1;
+    }
+
+    /// @brief Check if contiguous
+    constexpr bool IsContiguousImpl() const {
+      // Check column-major contiguous
+      {
+        int expected_stride = 1;
+        bool is_col_major = true;
+        for (int i = 0; i < Base::GetRank(); ++i) {
+          if (strides_[i] != expected_stride) {
+            is_col_major = false;
+            break;
+          }
+          expected_stride *= shape_.GetExtent(i);
+        }
+        if (is_col_major) return true;
+      }
+
+      // Check row-major contiguous
+      {
+        int expected_stride = 1;
+        bool is_row_major = true;
+        for (int i = Base::GetRank() - 1; i >= 0; --i) {
+          if (strides_[i] != expected_stride) {
+            is_row_major = false;
+            break;
+          }
+          expected_stride *= shape_.GetExtent(i);
+        }
+        if (is_row_major) return true;
+      }
+
+      return false;
+    }
+  };
+};
+
+/// @brief Default layout policy based on configuration
+#ifdef MDECPP_USE_ROW_MAJOR
+using DefaultLayout = LayoutRight;
+#else
+using DefaultLayout = LayoutLeft;
+#endif
+
+// ============================================================================
+// Section 3: MIndex - Pure Data Class
+// ============================================================================
+
+/// @brief Multi-dimensional index data class with layout support
+///
+/// MIndex stores both linear and multi-dimensional index representations
+/// and keeps them synchronized using the Layout::Map for conversion.
+///
+/// @tparam Shape Multi-dimensional shape
+/// @tparam Layout Memory layout policy
+///
+/// @par Usage:
+/// @code
+/// MShape<3, 4> shape;
+/// LayoutLeft::Map<MShape<3, 4>> map(shape);
+/// MIndex<MShape<3, 4>> idx(map);
+///
+/// idx.SetMulti(1, 2);
+/// int linear = idx.GetLinear();  // 7
+///
+/// idx.SetLinear(5);
+/// int i = idx[0], j = idx[1];    // (2, 1)
+/// @endcode
 template <typename Shape, typename Layout = DefaultLayout>
 class MIndex {
  public:
-  using Map = typename Layout::template Map<Shape>;
+  using MapType = typename Layout::template Map<Shape>;
 
-  /// @brief Get the rank (number of dimensions)
-  /// @return Number of dimensions
   static constexpr int GetRank() { return Shape::GetRank(); }
+  static constexpr int GetNDims() { return Shape::GetNDims(); }
 
-  // ========== Constructors ==========
+  // ========== Construction ==========
 
-  /// @brief Default constructor - initializes to index (0, 0, ...)
-  /// @note For static shapes, this is the primary constructor
-  constexpr MIndex() : map_(Shape()), linear_idx_(0) {
-    MDECPP_STATIC_ASSERT(Shape::IsStatic(),
-                         "Default constructor only for static shapes");
-    for (int i = 0; i < GetRank(); ++i) {
+  /// @brief Default constructor - initializes to (0, 0, ...)
+  constexpr MIndex() : map_(), linear_idx_(0) {
+    for (int i = 0; i < GetNDims(); ++i) {
       multi_idx_[i] = 0;
     }
   }
 
-  /// @brief Construct from variadic extents - initializes to index (0, 0, ...)
-  /// @param extents Extent for each dimension
-  /// @note For dynamic shapes, this is the primary constructor
-  /// @note This constructor is only enabled when all template parameters are
-  /// arithmetic types and the count matches the rank
-  template <typename... Extents, typename = std::enable_if_t<
-                                     (std::is_arithmetic_v<Extents> && ...) &&
-                                     sizeof...(Extents) == GetRank()>>
+  /// @brief Construct from layout map (PRIMARY CONSTRUCTOR)
+  constexpr explicit MIndex(const MapType& map) : map_(map), linear_idx_(0) {
+    for (int i = 0; i < GetNDims(); ++i) {
+      multi_idx_[i] = 0;
+    }
+  }
+
+  /// @brief Construct from shape (convenience, LayoutLeft/LayoutRight only)
+  template <typename L = Layout,
+            typename = std::enable_if_t<!std::is_same_v<L, LayoutStride>>>
+  constexpr explicit MIndex(const Shape& shape) : MIndex(MapType(shape)) {}
+
+  /// @brief Construct from variadic extents (convenience, dynamic shapes only)
+  template <typename... Extents,
+            typename = std::enable_if_t<
+                std::conjunction_v<std::is_integral<Extents>...> &&
+                sizeof...(Extents) == GetRank() &&
+                !std::is_same_v<Layout, LayoutStride>>>
   constexpr explicit MIndex(Extents... extents)
-      : map_(Shape(extents...)), linear_idx_(0) {
-    MDECPP_STATIC_ASSERT(Shape::IsDynamic(),
-                         "Extent constructor only for dynamic shapes");
-    for (int i = 0; i < GetRank(); ++i) {
-      multi_idx_[i] = 0;
-    }
-  }
+      : MIndex(MapType(Shape(extents...))) {}
 
-  // ========== Shape and Stride Accessors ==========
-
-  /// @brief Get the shape object
-  /// @return Reference to the shape
-  constexpr const Shape& GetShape() const { return map_.GetShape(); }
+  // ========== Accessors ==========
 
   /// @brief Get the layout map
-  /// @return Reference to the layout map
-  constexpr const Map& GetMap() const { return map_; }
+  /// @return Layout map object
+  constexpr const MapType& GetMap() const { return map_; }
 
-  /// @brief Get extent in dimension i
-  /// @param i Dimension index
-  /// @return Extent in dimension i
-  constexpr int GetExtent(int i) const {
-    return map_.GetShape().GetExtent(i);
-  }
+  /// @brief Get the shape object
+  /// @return Shape object
+  constexpr const Shape& GetShape() const { return map_.GetShape(); }
 
-  /// @brief Get stride in dimension i
-  /// @param i Dimension index
-  /// @return Stride in dimension i
-  constexpr int GetStride(int i) const { return map_.GetStride(i); }
+  /// @brief Get extent in dimension dim
+  /// @param dim Dimension index (0 to GetRank()-1)
+  /// @return Extent in dimension dim
+  constexpr int GetExtent(int dim) const { return map_.GetExtent(dim); }
+
+  /// @brief Get stride in dimension dim
+  /// @param dim Dimension index (0 to GetRank()-1)
+  /// @return Stride in dimension dim
+  constexpr int GetStride(int dim) const { return map_.GetStride(dim); }
 
   /// @brief Get total size (product of all extents)
-  /// @return Total number of elements
-  constexpr int GetSize() const { return map_.GetShape().GetSize(); }
+  /// @return Total size
+  constexpr int GetSize() const { return map_.GetSize(); }
 
-  // ========== Index Accessors ==========
-
-  /// @brief Get current linear index
+  /// @brief Get linear index
   /// @return Linear index
   constexpr int GetLinear() const { return linear_idx_; }
 
-  /// @brief Get current multi-dimensional index as array
-  /// @return Array of multi-dimensional indices
+  /// @brief Get multi-dimensional indices as array
+  /// @return Multi-dimensional index array
   constexpr const int* GetMulti() const { return multi_idx_; }
 
-  /// @brief Get current index in dimension i
-  /// @param i Dimension index
-  /// @return Index value in dimension i
-  constexpr int operator[](int i) const {
-    MDECPP_ASSERT(i >= 0 && i < GetRank(), "Dimension index out of bounds");
-    return multi_idx_[i];
+  /// @brief Get multi-dimensional index at dimension dim
+  /// @param dim Dimension index (0 to GetRank()-1)
+  /// @return Multi-dimensional index at dimension dim
+  constexpr int operator[](int dim) const {
+    MDECPP_ASSERT(dim >= 0 && dim < GetNDims(),
+                  "Dimension index out of bounds");
+    return multi_idx_[dim];
   }
 
-  // ========== Index Setters ==========
+  // ========== Mutators ==========
 
   /// @brief Set from linear index
-  /// @param linear Linear index (can be GetSize() for past-the-end iterator)
+  /// @param linear Linear index
   constexpr void SetLinear(int linear) {
     MDECPP_ASSERT(linear >= 0 && linear <= GetSize(),
                   "Linear index out of bounds");
     linear_idx_ = linear;
-    // Only convert if within bounds; past-the-end state keeps multi_idx_ as-is
     if (linear < GetSize()) {
-      LinearToMultiImpl();
+      map_.LinearToMulti(linear, multi_idx_);
     }
   }
 
   /// @brief Set from multi-dimensional indices
-  /// @param indices Multi-dimensional indices (one per dimension)
+  /// @tparam Indices Variadic index types
+  /// @param indices Multi-dimensional indices
   template <typename... Indices>
   constexpr void SetMulti(Indices... indices) {
-    MDECPP_STATIC_ASSERT(sizeof...(indices) == GetRank(),
-                         "Number of indices must match rank");
+    MDECPP_STATIC_ASSERT(sizeof...(indices) == GetNDims(),
+                         "Index count mismatch");
     SetMultiImpl(0, indices...);
-    MultiToLinearImpl();
+    linear_idx_ = ComputeLinearFromMulti();
   }
 
   /// @brief Set from multi-dimensional index array
-  /// @param multi_idx Array of multi-dimensional indices
-  constexpr void SetMulti(const int* multi_idx) {
-    for (int i = 0; i < GetRank(); ++i) {
-      multi_idx_[i] = multi_idx[i];
+  /// @param indices Multi-dimensional index array
+  constexpr void SetMulti(const int* indices) {
+    for (int i = 0; i < GetNDims(); ++i) {
+      multi_idx_[i] = indices[i];
     }
-    MultiToLinearImpl();
-  }
-
-  // ========== Static Conversion Methods ==========
-
-  /// @brief Static conversion: multi-dimensional to linear
-  /// @param extents Shape extents for each dimension
-  /// @param indices Multi-dimensional indices
-  /// @return Linear index
-  template <typename... Args>
-  static constexpr int MultiToLinear(Args... args) {
-    constexpr int num_args = sizeof...(Args);
-    MDECPP_STATIC_ASSERT(num_args >= GetRank(),
-                         "Must provide at least rank arguments");
-
-    // For dynamic shapes: first GetRank() args are extents, rest are indices
-    // For static shapes: all args are indices
-    if constexpr (Shape::IsDynamic()) {
-      MDECPP_STATIC_ASSERT(num_args == 2 * GetRank(),
-                           "Dynamic shape requires extents + indices");
-      return MultiToLinearDynamic(std::make_index_sequence<GetRank()>{},
-                                  std::make_index_sequence<GetRank()>{},
-                                  args...);
-    } else {
-      MDECPP_STATIC_ASSERT(num_args == GetRank(),
-                           "Static shape requires only indices");
-      Map map;
-      return map(args...);
-    }
-  }
-
-  /// @brief Static conversion: linear to multi-dimensional
-  /// @param extents Shape extents for each dimension (dynamic only)
-  /// @param linear Linear index
-  /// @return Array of multi-dimensional indices
-  template <typename... Extents>
-  static constexpr int* LinearToMulti(Extents... extents_and_linear) {
-    constexpr int num_args = sizeof...(Extents);
-
-    if constexpr (Shape::IsDynamic()) {
-      MDECPP_STATIC_ASSERT(num_args == GetRank() + 1,
-                           "Dynamic shape requires extents + linear index");
-      return LinearToMultiDynamic(std::make_index_sequence<GetRank()>{},
-                                  extents_and_linear...);
-    } else {
-      MDECPP_STATIC_ASSERT(num_args == 1,
-                           "Static shape requires only linear index");
-      MIndex idx;
-      idx.SetLinear(extents_and_linear...);
-      return idx.GetMulti();
-    }
+    linear_idx_ = map_(multi_idx_);
   }
 
  private:
-  Map map_;
-  int linear_idx_;
-  int multi_idx_[GetRank()];
+  // Grant MIterator access to private members for efficient iteration
+  template <typename, typename>
+  friend class MIterator;
+  MapType map_;                ///< Layout map (shape + strides + logic)
+  int linear_idx_;             ///< Current linear index
+  int multi_idx_[GetNDims()];  ///< Current multi-dimensional indices
 
-  // ========== Private Static Helper Methods ==========
-
-  /// @brief Helper for dynamic MultiToLinear
-  template <std::size_t... Extents, std::size_t... Indices, typename... Args>
-  static constexpr int MultiToLinearDynamic(std::index_sequence<Extents...>,
-                                                std::index_sequence<Indices...>,
-                                                Args... args) {
-    int arr[sizeof...(Args)] = {static_cast<int>(args)...};
-    Map map(Shape(arr[Extents]...));
-    return map(arr[GetRank() + Indices]...);
-  }
-
-  /// @brief Helper for dynamic LinearToMulti
-  template <std::size_t... Is, typename... Args>
-  static constexpr int* LinearToMultiDynamic(std::index_sequence<Is...>,
-                                                 Args... args) {
-    int arr[sizeof...(Args)] = {static_cast<int>(args)...};
-    MIndex idx(arr[Is]...);
-    idx.SetLinear(arr[GetRank()]);
-    return idx.GetMulti();
-  }
-
-  // ========== Private Helper Methods ==========
-
-  /// @brief Helper: Set multi-dimensional index from variadic arguments
+  // Helper: Set single multi-dimensional index
   template <typename Idx>
   constexpr void SetMultiImpl(int dim, Idx idx) {
-    MDECPP_ASSERT(static_cast<int>(idx) >= 0 &&
-                      static_cast<int>(idx) < GetExtent(dim),
-                  "Multi-dimensional index out of bounds");
+    MDECPP_ASSERT(
+        static_cast<int>(idx) >= 0 && static_cast<int>(idx) < GetExtent(dim),
+        "Multi-dimensional index out of bounds");
     multi_idx_[dim] = static_cast<int>(idx);
   }
 
+  // Helper: Set multiple multi-dimensional indices
   template <typename First, typename... Rest>
   constexpr void SetMultiImpl(int dim, First first, Rest... rest) {
     MDECPP_ASSERT(static_cast<int>(first) >= 0 &&
@@ -340,267 +731,268 @@ class MIndex {
     SetMultiImpl(dim + 1, rest...);
   }
 
-  /// @brief Helper: Compute linear index from multi-dimensional index
-  constexpr void MultiToLinearImpl() {
-    linear_idx_ =
-        MultiToLinearImplHelper(std::make_index_sequence<GetRank()>{});
+  // Helper: Compute linear from multi_idx array
+  constexpr int ComputeLinearFromMulti() const {
+    return ComputeLinearHelper(std::make_index_sequence<GetNDims()>{});
   }
 
   template <std::size_t... Is>
-  constexpr int MultiToLinearImplHelper(std::index_sequence<Is...>) const {
+  constexpr int ComputeLinearHelper(std::index_sequence<Is...>) const {
     return map_(multi_idx_[Is]...);
-  }
-
-  /// @brief Helper: Compute multi-dimensional index from linear index
-  constexpr void LinearToMultiImpl() {
-    int tmp = linear_idx_;
-
-    if constexpr (std::is_same_v<Layout, LayoutLeft>) {
-      // Column-major: first dimension varies fastest
-      for (int i = 0; i < GetRank(); ++i) {
-        const int extent = GetExtent(i);
-        multi_idx_[i] = tmp % extent;
-        tmp /= extent;
-      }
-    } else if constexpr (std::is_same_v<Layout, LayoutRight>) {
-      // Row-major: last dimension varies fastest
-      for (int i = GetRank() - 1; i >= 0; --i) {
-        const int extent = GetExtent(i);
-        multi_idx_[i] = tmp % extent;
-        tmp /= extent;
-      }
-    } else {
-      // LayoutStride: use greedy algorithm with sorted strides
-      int sorted_dims[GetRank()] = {};
-      for (int i = 0; i < GetRank(); ++i) {
-        sorted_dims[i] = i;
-      }
-
-      // Sort dimensions by stride (descending)
-      for (int i = 0; i < GetRank() - 1; ++i) {
-        for (int j = i + 1; j < GetRank(); ++j) {
-          if (GetStride(sorted_dims[i]) < GetStride(sorted_dims[j])) {
-            int temp = sorted_dims[i];
-            sorted_dims[i] = sorted_dims[j];
-            sorted_dims[j] = temp;
-          }
-        }
-      }
-
-      // Extract indices starting from largest stride
-      for (int i = 0; i < GetRank(); ++i) {
-        const int dim = sorted_dims[i];
-        const int stride = GetStride(dim);
-        multi_idx_[dim] = tmp / stride;
-        tmp %= stride;
-      }
-    }
   }
 };
 
+// ============================================================================
+// Section 4: MIterator - Iterator with Layout::Map and MIndex
+// ============================================================================
+
 /// @brief Multi-dimensional index iterator with layout support
 ///
-/// MIterator<Shape, Layout> iterates over all indices in a multi-dimensional
-/// array following the specified layout order. It stores and provides access
-/// to MIndex objects representing each position in the iteration.
+/// MIterator iterates over all indices in canonical column-major order,
+/// regardless of the memory layout. It provides access to both linear
+/// and multi-dimensional indices at each position.
 ///
-/// @tparam Shape Multi-dimensional shape (e.g., MShape<2, 3> or
-/// MShape<kDynamic>)
-/// @tparam Layout Memory layout policy (LayoutLeft for column-major,
-/// LayoutRight for row-major, or LayoutStride for custom)
+/// @tparam Shape Multi-dimensional shape
+/// @tparam Layout Memory layout policy
 ///
 /// @par Iteration Order:
-/// The iterator advances through indices according to the layout:
-/// - LayoutLeft (column-major): First dimension varies fastest
-///   For 2x3: (0,0), (1,0), (0,1), (1,1), (0,2), (1,2)
-/// - LayoutRight (row-major): Last dimension varies fastest
-///   For 2x3: (0,0), (0,1), (0,2), (1,0), (1,1), (1,2)
+/// Always canonical column-major (first dimension varies fastest),
+/// independent of memory layout.
 ///
-/// @par Iterator Operations:
-/// - Pre-increment (++it) is supported and efficient
-/// - Post-increment is deleted for performance reasons
-/// - Supports range-based for loops
-/// - Provides access to MIndex object with both linear and multi-dimensional
-/// indices
-///
-/// @par Thread Safety:
-/// MIterator is NOT thread-safe. Use separate instances per thread.
-///
-/// @par Usage Examples:
+/// @par Usage:
 /// @code
-/// // Basic iteration over 2x3 array
-/// using Shape = mdecpp::MShape<2, 3>;
-/// mdecpp::MIterator<Shape, mdecpp::LayoutLeft> it(Shape{});
-/// while (!it.IsExhausted()) {
-///   const auto& idx = it.GetIndex();   // Get MIndex object
-///   int i = idx[0], j = idx[1];        // Multi-dimensional indices
-///   int linear = idx.GetLinear();      // Linear index
-///   ++it;
-/// }
+/// MShape<2, 3> shape;
+/// LayoutLeft::Map<MShape<2, 3>> map(shape);
+/// MIterator<MShape<2, 3>> iter(map);
 ///
-/// // Range-based for loop
-/// for (const auto& idx : it) {
+/// while (!iter.IsExhausted()) {
+///   const auto& idx = iter.GetIndex();
+///   int i = idx[0], j = idx[1];
 ///   int linear = idx.GetLinear();
-///   // Process index
-/// }
-///
-/// // 3D iteration
-/// using Shape3D = mdecpp::MShape<2, 3, 4>;
-/// mdecpp::MIterator<Shape3D> it3d(Shape3D{});
-/// while (!it3d.IsExhausted()) {
-///   const auto& idx = it3d.GetIndex();
-///   int i = idx[0], j = idx[1], k = idx[2];
-///   ++it3d;
+///   ++iter;
 /// }
 /// @endcode
-///
-/// @see MIndex for the index data class
-/// @see MSpan for layout policy definitions
 template <typename Shape, typename Layout = DefaultLayout>
 class MIterator {
  public:
-  using Index = MIndex<Shape, Layout>;
+  using MapType = typename Layout::template Map<Shape>;
+  using IndexType = MIndex<Shape, Layout>;
 
- public:
-  /// @brief Get the rank (number of dimensions)
-  /// @return Number of dimensions
   static constexpr int GetRank() { return Shape::GetRank(); }
 
-  // ========== Constructors ==========
+  // ========== Construction ==========
 
   /// @brief Default constructor
-  /// @note For static shapes, this is the primary constructor
-  constexpr MIterator() : index_(), limit_(index_.GetShape().GetSize()) {
-    MDECPP_STATIC_ASSERT(Shape::IsStatic(),
-                         "Default constructor only for static shapes");
-  }
+  constexpr MIterator()
+      : index_(), limit_(index_.GetMap().GetSize()), iter_count_(0) {}
 
-  /// @brief Construct from variadic extents
-  /// @param extents Extent for each dimension
-  /// @note For dynamic shapes, this is the primary constructor
-  /// @note This constructor is only enabled when all template parameters are
-  /// arithmetic types and the count matches the rank
-  template <typename... Extents, typename = std::enable_if_t<
-                                     (std::is_arithmetic_v<Extents> && ...) &&
-                                     sizeof...(Extents) == GetRank()>>
+  /// @brief Construct from layout map (PRIMARY CONSTRUCTOR)
+  constexpr explicit MIterator(const MapType& map)
+      : index_(map), limit_(map.GetSize()), iter_count_(0) {}
+
+  /// @brief Construct from index object
+  constexpr explicit MIterator(const IndexType& index)
+      : index_(index), limit_(index.GetMap().GetSize()), iter_count_(0) {}
+
+  /// @brief Construct from shape (convenience, LayoutLeft/LayoutRight only)
+  template <typename L = Layout,
+            typename = std::enable_if_t<!std::is_same_v<L, LayoutStride>>>
+  constexpr explicit MIterator(const Shape& shape)
+      : MIterator(MapType(shape)) {}
+
+  /// @brief Construct from variadic extents (convenience, dynamic shapes only)
+  template <typename... Extents,
+            typename = std::enable_if_t<
+                std::conjunction_v<std::is_integral<Extents>...> &&
+                sizeof...(Extents) == GetRank() &&
+                !std::is_same_v<Layout, LayoutStride>>>
   constexpr explicit MIterator(Extents... extents)
-      : index_(extents...), limit_(index_.GetShape().GetSize()) {
-    MDECPP_STATIC_ASSERT(Shape::IsDynamic(),
-                         "Extent constructor only for dynamic shapes");
+      : MIterator(MapType(Shape(extents...))) {}
+
+  // ========== Iterator State ==========
+
+  constexpr void Reset() {
+    index_.SetLinear(0);
+    iter_count_ = 0;
   }
-
-  // ========== Iterator State Management ==========
-
-  /// @brief Reset iterator to beginning
-  constexpr void Reset() { index_.SetLinear(0); }
-
-  /// @brief Get total number of indices to iterate
-  /// @return Total size (product of all extents)
   constexpr int GetLimit() const { return limit_; }
+  constexpr bool IsExhausted() const { return iter_count_ >= limit_; }
 
-  /// @brief Check if iteration is complete
-  /// @return True if all indices have been visited
-  constexpr bool IsExhausted() const { return index_.GetLinear() >= limit_; }
+  // ========== Index Access ==========
 
-  // ========== Index Accessors ==========
-
-  /// @brief Get current MIndex object
-  /// @return Reference to current MIndex
-  constexpr const Index& GetIndex() const { return index_; }
-
-  /// @brief Get current MIndex object (mutable)
-  /// @return Reference to current MIndex
-  constexpr Index& GetIndex() { return index_; }
-
-  /// @brief Get current index in dimension i (shorthand for GetIndex()[i])
-  /// @param i Dimension index
-  /// @return Index value in dimension i
-  constexpr int operator[](int i) const { return index_[i]; }
-
-  /// @brief Get current linear index (shorthand for GetIndex().GetLinear())
-  /// @return Linear index of current position
+  constexpr const IndexType& GetIndex() const { return index_; }
+  constexpr IndexType& GetIndex() { return index_; }
+  constexpr int operator[](int dim) const { return index_[dim]; }
   constexpr int GetLinear() const { return index_.GetLinear(); }
 
-  // ========== Shape Accessors ==========
+  // ========== Shape Access ==========
 
-  /// @brief Get the shape object
-  /// @return Reference to the shape
   constexpr const Shape& GetShape() const { return index_.GetShape(); }
-
-  /// @brief Get extent in dimension i
-  /// @param i Dimension index
-  /// @return Extent in dimension i
-  constexpr int GetExtent(int i) const { return index_.GetExtent(i); }
+  constexpr int GetExtent(int dim) const { return index_.GetExtent(dim); }
 
   // ========== Iterator Operations ==========
 
-  /// @brief Pre-increment: advance to next index
-  /// @return Reference to this iterator
   constexpr MIterator& operator++() {
     if (!IsExhausted()) {
-      index_.SetLinear(index_.GetLinear() + 1);
+      Increment();
     }
     return *this;
   }
 
-  /// @brief Post-increment deleted (use pre-increment for efficiency)
-  MIterator operator++(int) = delete;
+  MIterator operator++(int) = delete;  // No post-increment for performance
 
-  /// @brief Dereference operator (returns index for range-based iteration)
-  /// @return Reference to current MIndex
-  constexpr const Index& operator*() const { return index_; }
-  constexpr Index& operator*() { return index_; }
+  constexpr const IndexType& operator*() const { return index_; }
+  constexpr IndexType& operator*() { return index_; }
+  constexpr const IndexType* operator->() const { return &index_; }
+  constexpr IndexType* operator->() { return &index_; }
 
-  /// @brief Arrow operator
-  /// @return Pointer to current MIndex
-  constexpr const Index* operator->() const { return &index_; }
-  constexpr Index* operator->() { return &index_; }
+  // ========== Comparison ==========
 
-  // ========== Iterator Comparison ==========
-
-  /// @brief Inequality comparison (for range-based loops)
-  /// @param other Iterator to compare with
-  /// @return True if iterators are at different positions
-  constexpr bool operator!=(const MIterator& other) const {
-    return index_.GetLinear() != other.index_.GetLinear();
+  constexpr bool operator==(const MIterator& other) const {
+    return iter_count_ == other.iter_count_;
   }
 
-  /// @brief Equality comparison
-  /// @param other Iterator to compare with
-  /// @return True if iterators are at the same position
-  constexpr bool operator==(const MIterator& other) const {
-    return index_.GetLinear() == other.index_.GetLinear();
+  constexpr bool operator!=(const MIterator& other) const {
+    return iter_count_ != other.iter_count_;
   }
 
   // ========== Range-based For Loop Support ==========
 
-  /// @brief Begin iterator (for range-based loops)
-  /// @return Iterator at the beginning
   constexpr MIterator begin() const {
     MIterator it(*this);
     it.Reset();
     return it;
   }
 
-  /// @brief End iterator (for range-based loops)
-  /// @return Iterator at the end
   constexpr MIterator end() const {
     MIterator it(*this);
-    it.index_.SetLinear(it.limit_);
+    it.iter_count_ = it.limit_;
     return it;
   }
 
  private:
-  MIndex<Shape, Layout> index_;
-  int limit_;
+  /// @brief Increment multi-indices in canonical column-major order
+  /// Updates both multi-indices and linear index according to layout
+  constexpr void Increment() {
+    int* multi_idx = index_.multi_idx_;
+    const Shape& shape = index_.map_.GetShape();
+
+    // Increment iteration counter
+    iter_count_++;
+
+    // Increment in column-major order (dimension 0 varies fastest)
+    for (int dim = 0; dim < Shape::GetRank(); ++dim) {
+      if (multi_idx[dim] + 1 < shape.GetExtent(dim)) {
+        multi_idx[dim]++;
+        index_.linear_idx_ = index_.map_.MultiToLinear(multi_idx);
+        return;
+      } else {
+        multi_idx[dim] = 0;  // Wrap this dimension
+      }
+    }
+
+    // All dimensions wrapped - reached the end (keep iter_count_ at limit_)
+  }
+
+  IndexType index_;  ///< Current index (contains Map)
+  int limit_;        ///< Total size to iterate
+  int iter_count_;   ///< Current iteration position (0 to limit_-1)
 };
 
 // ============================================================================
-// Type Aliases
+// Section 5: Compile-time Shape Manipulation
 // ============================================================================
 
-// Helper template to generate MShape with N dynamic extents
 namespace details {
+
+/// @brief Extract Nth element from parameter pack
+template <int N, int First, int... Rest>
+struct NthExtent {
+  static constexpr int kValue = NthExtent<N - 1, Rest...>::kValue;
+};
+
+template <int First, int... Rest>
+struct NthExtent<0, First, Rest...> {
+  static constexpr int kValue = First;
+};
+
+/// @brief Reverse shape extents at compile time
+template <typename S, typename Indices>
+struct ReverseShapeImpl;
+
+template <int... Extents, size_t... Is>
+struct ReverseShapeImpl<MShape<Extents...>, std::index_sequence<Is...>> {
+  using Type =
+      MShape<NthExtent<sizeof...(Extents) - 1 - Is, Extents...>::kValue...>;
+};
+
+/// @brief Permute shape extents at compile time
+template <typename S, typename Indices>
+struct PermuteShapeWithIndices;
+
+template <int... Extents, size_t... Is>
+struct PermuteShapeWithIndices<MShape<Extents...>, std::index_sequence<Is...>> {
+  using Type = MShape<NthExtent<Is, Extents...>::kValue...>;
+};
+
+}  // namespace details
+
+/// @brief Reverse shape dimensions at compile time
+template <typename Shape>
+using ReverseShape = typename details::ReverseShapeImpl<
+    Shape, std::make_index_sequence<Shape::GetRank()>>::Type;
+
+/// @brief Permute shape dimensions at compile time
+template <typename Shape, size_t... Is>
+using PermuteShape =
+    typename details::PermuteShapeWithIndices<Shape,
+                                              std::index_sequence<Is...>>::Type;
+
+/// @brief Create a reversed shape object
+template <typename Shape>
+inline ReverseShape<Shape> CreateReverseShape(const Shape& shape) {
+  if constexpr (Shape::IsStatic()) {
+    return ReverseShape<Shape>{};
+  } else {
+    constexpr int kRank = Shape::GetRank();
+    ReverseShape<Shape> rev_shape;
+    for (int i = 0; i < kRank; ++i) {
+      rev_shape.GetExtents()[i] = shape.GetExtent(kRank - 1 - i);
+    }
+    return rev_shape;
+  }
+}
+
+/// @brief Create a permuted shape object
+template <typename Shape, size_t... Is>
+inline PermuteShape<Shape, Is...> CreatePermuteShape(const Shape& shape) {
+  if constexpr (Shape::IsStatic()) {
+    return PermuteShape<Shape, Is...>{};
+  } else {
+    PermuteShape<Shape, Is...> perm_shape;
+    constexpr int kRank = Shape::GetRank();
+    constexpr size_t perm_indices[] = {Is...};
+    for (int i = 0; i < kRank; ++i) {
+      perm_shape.GetExtents()[i] = shape.GetExtent(perm_indices[i]);
+    }
+    return perm_shape;
+  }
+}
+
+// ============================================================================
+// Section 6: Type Aliases
+// ============================================================================
+
+namespace details {
+
+template <class Seq>
+struct DShapeAlias;
+
+template <int... Extents>
+struct DShapeAlias<std::integer_sequence<int, Extents...>> {
+  using Type = MShape<Extents...>;
+};
+
 template <class Seq>
 struct DIndexAlias;
 
@@ -616,65 +1008,26 @@ template <int... Extents>
 struct DIteratorAlias<std::integer_sequence<int, Extents...>> {
   using Type = MIterator<MShape<Extents...>>;
 };
+
 }  // namespace details
 
-/// @brief Generic dynamic-size index with arbitrary rank
-/// @tparam Rank Number of dimensions (rank of the index)
-///
-/// @par Usage:
-/// @code
-/// DIndex<1> idx1(10);                      // 1D index (10 elements)
-/// DIndex<2> idx2(3, 4);                    // 2D index (3x4 array)
-/// DIndex<3> idx3(2, 3, 4);                 // 3D index (2x3x4 array)
-/// idx2.SetMulti(1, 2);
-/// int linear = idx2.GetLinear();
-/// @endcode
+/// @brief Generic dynamic-size shape with arbitrary rank
 template <int Rank>
-using DIndex = typename details::DIndexAlias<RepeatDynamic<Rank>>::Type;
+using DShape = typename details::DShapeAlias<DynamicExtents<Rank>>::Type;
+
+/// @brief Generic dynamic-size index with arbitrary rank
+template <int Rank>
+using DIndex = typename details::DIndexAlias<DynamicExtents<Rank>>::Type;
+
+/// @brief Generic dynamic-size iterator with arbitrary rank
+template <int Rank>
+using DIterator = typename details::DIteratorAlias<DynamicExtents<Rank>>::Type;
 
 /// @brief Generic static-size index with arbitrary extents
-/// @tparam Extents Extents of each dimension
-///
-/// @par Usage:
-/// @code
-/// SIndex<10> idx1(MShape<10>{});           // 1D index (10 elements)
-/// SIndex<3, 4> idx2(MShape<3, 4>{});       // 2D index (3x4 array)
-/// SIndex<2, 3, 4> idx3(MShape<2, 3, 4>{}); // 3D index (2x3x4 array)
-/// idx2.SetMulti(1, 2);
-/// int linear = idx2.GetLinear();
-/// @endcode
 template <int... Extents>
 using SIndex = MIndex<MShape<Extents...>, LayoutLeft>;
 
-/// @brief Generic dynamic-size iterator with arbitrary rank
-/// @tparam Rank Number of dimensions (rank of the iterator)
-///
-/// @par Usage:
-/// @code
-/// DIterator<1> it1(10);                    // Iterate over 10 elements
-/// DIterator<2> it2(3, 4);                  // Iterate over 3x4 array
-/// DIterator<3> it3(2, 3, 4);               // Iterate over 2x3x4 array
-/// while (!it2.IsExhausted()) {
-///   int i = it2[0], j = it2[1];
-///   ++it2;
-/// }
-/// @endcode
-template <int Rank>
-using DIterator = typename details::DIteratorAlias<RepeatDynamic<Rank>>::Type;
-
 /// @brief Generic static-size iterator with arbitrary extents
-/// @tparam Extents Extents of each dimension
-///
-/// @par Usage:
-/// @code
-/// SIterator<10> it1(MShape<10>{});         // Iterate over 10 elements
-/// SIterator<3, 4> it2(MShape<3, 4>{});     // Iterate over 3x4 array
-/// SIterator<2, 3, 4> it3(MShape<2, 3, 4>{}); // Iterate over 2x3x4 array
-/// while (!it2.IsExhausted()) {
-///   int i = it2[0], j = it2[1];
-///   ++it2;
-/// }
-/// @endcode
 template <int... Extents>
 using SIterator = MIterator<MShape<Extents...>, LayoutLeft>;
 

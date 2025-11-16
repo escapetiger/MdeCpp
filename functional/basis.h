@@ -175,6 +175,7 @@ class OrthogonalPolynomialBasis : public OrthogonalBasis<T, Derived> {
     const T* X_data = X.Read();
     T* Y_data = Y.Write();
 
+    // TODO(generic/marray.h): subview support to avoid raw pointer arithmetic
     // First term: Y[0][:] = First(X[0][:])
     for (int i = 0; i < batch_size; ++i) {
       Y_data[i * this->n_codims_] = First(X_data[i * this->n_dims_]);

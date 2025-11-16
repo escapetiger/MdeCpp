@@ -9,7 +9,8 @@
 
 #include <gtest/gtest.h>
 #include <cmath>
-#include "common.h"
+#include "common/common.h"
+#include "algebra/lup.h"
 
 namespace mdecpp {
 
@@ -19,7 +20,7 @@ namespace mdecpp {
 
 /// @brief Check if matrix is lower triangular with unit diagonal
 template <typename T>
-bool IsLowerTriangularUnitDiag(const MArray<T, MShape<kDynamic, kDynamic>>& L) {
+bool IsLowerTriangularUnitDiag(const DMatrix<T>& L) {
   const int N = L.GetExtent(0);
   const T eps = static_cast<T>(1e-10);
   const T* data = L.Read(false);
@@ -42,7 +43,7 @@ bool IsLowerTriangularUnitDiag(const MArray<T, MShape<kDynamic, kDynamic>>& L) {
 
 /// @brief Check if matrix is upper triangular
 template <typename T>
-bool IsUpperTriangular(const MArray<T, MShape<kDynamic, kDynamic>>& U) {
+bool IsUpperTriangular(const DMatrix<T>& U) {
   const int N = U.GetExtent(0);
   const T eps = static_cast<T>(1e-10);
   const T* data = U.Read(false);
@@ -61,9 +62,8 @@ bool IsUpperTriangular(const MArray<T, MShape<kDynamic, kDynamic>>& U) {
 
 /// @brief Apply permutation to matrix rows: PA
 template <typename T>
-void ApplyPermutation(const MArray<T, MShape<kDynamic, kDynamic>>& A,
-                      const MArray<int, MShape<kDynamic>>& P,
-                      MArray<T, MShape<kDynamic, kDynamic>>& PA) {
+void ApplyPermutation(const DMatrix<T>& A, const DVector<int>& P,
+                      DMatrix<T>& PA) {
   const int N = A.GetExtent(0);
   const T* A_data = A.Read(false);
   const int* P_data = P.Read(false);
@@ -79,9 +79,7 @@ void ApplyPermutation(const MArray<T, MShape<kDynamic, kDynamic>>& A,
 
 /// @brief Matrix multiplication: C = A * B
 template <typename T>
-void MatMul(const MArray<T, MShape<kDynamic, kDynamic>>& A,
-            const MArray<T, MShape<kDynamic, kDynamic>>& B,
-            MArray<T, MShape<kDynamic, kDynamic>>& C) {
+void MatMul(const DMatrix<T>& A, const DMatrix<T>& B, DMatrix<T>& C) {
   const int N = A.GetExtent(0);
   const T* A_data = A.Read(false);
   const T* B_data = B.Read(false);
@@ -101,8 +99,7 @@ void MatMul(const MArray<T, MShape<kDynamic, kDynamic>>& A,
 
 /// @brief Check if two matrices are approximately equal
 template <typename T>
-bool MatrixEquals(const MArray<T, MShape<kDynamic, kDynamic>>& A,
-                  const MArray<T, MShape<kDynamic, kDynamic>>& B,
+bool MatrixEquals(const DMatrix<T>& A, const DMatrix<T>& B,
                   T tol = static_cast<T>(1e-8)) {
   if (A.GetExtent(0) != B.GetExtent(0) || A.GetExtent(1) != B.GetExtent(1)) {
     return false;
@@ -144,8 +141,8 @@ TYPED_TEST(LUPTest, OutOfPlaceDecomposition3x3Double) {
 
   // Initialize using column-major array
   A << 2.0, 4.0, 8.0,  // Column 0
-       1.0, 3.0, 7.0,  // Column 1
-       1.0, 3.0, 9.0;  // Column 2
+      1.0, 3.0, 7.0,   // Column 1
+      1.0, 3.0, 9.0;   // Column 2
 
   DMatrix<double> A_copy = A;
 
@@ -177,8 +174,8 @@ TYPED_TEST(LUPTest, OutOfPlaceDecomposition3x3Float) {
 
   // Initialize test matrix
   A << 3.0f, 6.0f, 9.0f,  // Column 0
-       2.0f, 5.0f, 8.0f,  // Column 1
-       1.0f, 4.0f, 7.0f;  // Column 2
+      2.0f, 5.0f, 8.0f,   // Column 1
+      1.0f, 4.0f, 7.0f;   // Column 2
 
   DMatrix<float> A_copy = A;
 
@@ -210,10 +207,10 @@ TYPED_TEST(LUPTest, OutOfPlaceDecomposition5x5) {
 
   // Initialize random-like test matrix (column-major)
   A << 5.0, 1.0, 3.0, 4.0, 2.0,  // Column 0
-       2.0, 6.0, 1.0, 3.0, 4.0,  // Column 1
-       1.0, 2.0, 7.0, 2.0, 3.0,  // Column 2
-       3.0, 4.0, 5.0, 8.0, 1.0,  // Column 3
-       4.0, 5.0, 6.0, 7.0, 9.0;  // Column 4
+      2.0, 6.0, 1.0, 3.0, 4.0,   // Column 1
+      1.0, 2.0, 7.0, 2.0, 3.0,   // Column 2
+      3.0, 4.0, 5.0, 8.0, 1.0,   // Column 3
+      4.0, 5.0, 6.0, 7.0, 9.0;   // Column 4
 
   DMatrix<double> A_copy = A;
 
@@ -247,8 +244,8 @@ TYPED_TEST(LUPTest, InPlaceDecomposition3x3) {
 
   // Initialize test matrix
   A << 2.0, 4.0, 8.0,  // Column 0
-       1.0, 3.0, 7.0,  // Column 1
-       1.0, 3.0, 9.0;  // Column 2
+      1.0, 3.0, 7.0,   // Column 1
+      1.0, 3.0, 9.0;   // Column 2
 
   DMatrix<double> A_copy = A;
 
@@ -299,8 +296,8 @@ TYPED_TEST(LUPTest, InPlaceDecompositionSingularMatrix) {
 
   // Initialize singular matrix (row 2 = 2 * row 1)
   A << 1.0, 2.0, 4.0,  // Column 0
-       2.0, 4.0, 5.0,  // Column 1
-       3.0, 6.0, 6.0;  // Column 2
+      2.0, 4.0, 5.0,   // Column 1
+      3.0, 6.0, 6.0;   // Column 2
 
   // Should return false for singular matrix
   bool success = LUP(A, P);
@@ -323,8 +320,8 @@ TYPED_TEST(LUPTest, SolveWithSeparateLU3x3) {
 
   // Initialize test system
   A << 2.0, 4.0, 8.0,  // Column 0
-       1.0, 3.0, 7.0,  // Column 1
-       1.0, 3.0, 9.0;  // Column 2
+      1.0, 3.0, 7.0,   // Column 1
+      1.0, 3.0, 9.0;   // Column 2
 
   b << 4.0, 10.0, 24.0;
 
@@ -370,8 +367,8 @@ TYPED_TEST(LUPTest, SolveInPlace3x3) {
 
   // Initialize test system
   A << 2.0, 4.0, 8.0,  // Column 0
-       1.0, 3.0, 7.0,  // Column 1
-       1.0, 3.0, 9.0;  // Column 2
+      1.0, 3.0, 7.0,   // Column 1
+      1.0, 3.0, 9.0;   // Column 2
 
   b << 4.0, 10.0, 24.0;
 
@@ -418,9 +415,9 @@ TYPED_TEST(LUPTest, IdentityMatrix) {
 
   // Initialize identity matrix (column-major)
   A << 1.0, 0.0, 0.0, 0.0,  // Column 0
-       0.0, 1.0, 0.0, 0.0,  // Column 1
-       0.0, 0.0, 1.0, 0.0,  // Column 2
-       0.0, 0.0, 0.0, 1.0;  // Column 3
+      0.0, 1.0, 0.0, 0.0,   // Column 1
+      0.0, 0.0, 1.0, 0.0,   // Column 2
+      0.0, 0.0, 0.0, 1.0;   // Column 3
 
   // Perform LUP decomposition
   LUP(A, L, U, P);
@@ -445,9 +442,9 @@ TYPED_TEST(LUPTest, DiagonalMatrix) {
 
   // Initialize diagonal matrix (column-major)
   A << 2.0, 0.0, 0.0, 0.0,  // Column 0
-       0.0, 3.0, 0.0, 0.0,  // Column 1
-       0.0, 0.0, 4.0, 0.0,  // Column 2
-       0.0, 0.0, 0.0, 5.0;  // Column 3
+      0.0, 3.0, 0.0, 0.0,   // Column 1
+      0.0, 0.0, 4.0, 0.0,   // Column 2
+      0.0, 0.0, 0.0, 5.0;   // Column 3
 
   DMatrix<double> A_copy = A;
 
