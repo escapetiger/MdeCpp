@@ -172,8 +172,8 @@ class OrthogonalPolynomialBasis : public OrthogonalBasis<T, Derived> {
   template <TensorLike Input, TensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     const int batch_size = X.GetSize() / this->n_dims_;
-    const T* X_data = X.Read();
-    T* Y_data = Y.Write();
+    const T* X_data = X.Read(X.UseDevice());
+    T* Y_data = Y.Write(Y.UseDevice());
 
     // TODO(generic/marray.h): subview support to avoid raw pointer arithmetic
     // First term: Y[0][:] = First(X[0][:])
@@ -217,8 +217,8 @@ class OrthogonalPolynomialBasis : public OrthogonalBasis<T, Derived> {
   template <TensorLike Input, TensorLike Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     const int batch_size = X.GetSize() / this->n_dims_;
-    const T* X_data = X.Read();
-    T* dY_data = dY.Write();
+    const T* X_data = X.Read(X.UseDevice());
+    T* dY_data = dY.Write(dY.UseDevice());
 
     if (dim != 0) {
       // For 1D basis, derivatives with respect to other dimensions are zero
@@ -238,7 +238,7 @@ class OrthogonalPolynomialBasis : public OrthogonalBasis<T, Derived> {
     // For higher order derivatives, we need the basis values
     // Allocate temporary storage for basis values
     DMatrix<T> Y_temp(this->n_codims_, batch_size);
-    T* Y_data = Y_temp.Write();
+    T* Y_data = Y_temp.Write(Y_temp.UseDevice());
     EvalImpl(X, Y_temp);
 
     // Use derivative recurrence relation
@@ -354,7 +354,7 @@ class LegendreBasis : public OrthogonalPolynomialBasis<T, LegendreBasis<T>> {
     MDECPP_VERIFY(k >= 0, "Derivative order must be non-negative");
 
     const int batch_size = X.GetSize() / this->n_dims_;
-    T* dY_data = dY.Write();
+    T* dY_data = dY.Write(dY.UseDevice());
 
     if (k == 0) {
       // Zero-th derivative is just evaluation
@@ -373,7 +373,7 @@ class LegendreBasis : public OrthogonalPolynomialBasis<T, LegendreBasis<T>> {
       return;
     }
 
-    const T* X_data = X.Read();
+    const T* X_data = X.Read(X.UseDevice());
     const T deriv_scale = std::pow(scale_, k);  // Scale factor for derivatives
 
     // P^{(k)}_k(x) = (2k-1)!! * scale^k for standard polynomials
@@ -440,7 +440,7 @@ class LegendreBasis : public OrthogonalPolynomialBasis<T, LegendreBasis<T>> {
 
   /// @brief Update mass matrix when normalization changes
   void UpdateMassMatrix() {
-    T* mass_data = this->mass_.Write();
+    T* mass_data = this->mass_.Write(this->mass_.UseDevice());
     const T interval_scale = (high_ - low_) / T(2);
     for (int n = 0; n <= this->max_degree_; ++n) {
       if (this->is_normalized_) {
@@ -759,8 +759,8 @@ class FourierBasis : public OrthogonalBasis<T, FourierBasis<T>> {
   template <TensorLike Input, TensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     const int batch_size = X.GetSize() / this->n_dims_;
-    const T* X_data = X.Read();
-    T* Y_data = Y.Write();
+    const T* X_data = X.Read(X.UseDevice());
+    T* Y_data = Y.Write(Y.UseDevice());
 
     // Constant term
     for (int i = 0; i < batch_size; ++i) {
@@ -793,8 +793,8 @@ class FourierBasis : public OrthogonalBasis<T, FourierBasis<T>> {
   template <TensorLike Input, TensorLike Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     const int batch_size = X.GetSize() / this->n_dims_;
-    const T* X_data = X.Read();
-    T* dY_data = dY.Write();
+    const T* X_data = X.Read(X.UseDevice());
+    T* dY_data = dY.Write(Y.UseDevice());
 
     if (dim != 0) {
       // For 1D basis, derivatives with respect to other dimensions are zero
@@ -892,8 +892,8 @@ class SphericalHarmonicBasis
   template <TensorLike Input, TensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     const int batch_size = X.GetSize() / this->n_dims_;
-    const T* X_data = X.Read();
-    T* Y_data = Y.Write();
+    const T* X_data = X.Read(X.UseDevice());
+    T* Y_data = Y.Write(Y.UseDevice());
 
     for (int i = 0; i < batch_size; ++i) {
       T theta = X_data[0 + i * this->n_dims_];
@@ -940,7 +940,7 @@ class SphericalHarmonicBasis
   template <TensorLike Input, TensorLike Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     const int batch_size = X.GetSize() / this->n_dims_;
-    T* dY_data = dY.Write();
+    T* dY_data = dY.Write(Y.UseDevice());
 
     // Stub: set derivatives to zero (should be implemented properly)
     for (int i = 0; i < this->n_codims_ * batch_size; ++i) {
@@ -1120,8 +1120,8 @@ class RadialBasis : public InterpolateBasis<T, RadialBasis<T>> {
   template <TensorLike Input, TensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     const int batch_size = X.GetSize() / this->n_dims_;
-    const T* X_data = X.Read();
-    T* Y_data = Y.Write();
+    const T* X_data = X.Read(X.UseDevice());
+    T* Y_data = Y.Write(Y.UseDevice());
     const T* nodes_data = this->nodes_.Read();
 
     for (int i = 0; i < batch_size; ++i) {
@@ -1155,7 +1155,7 @@ class RadialBasis : public InterpolateBasis<T, RadialBasis<T>> {
   //   (void)X;
   //   (void)dim;
   //   const int batch_size = X.GetSize() / this->n_dims_;
-  //   T* dY_data = dY.Write();
+  //   T* dY_data = dY.Write(Y.UseDevice());
 
   //   // Stub: set derivatives to zero (should be implemented properly)
   //   for (int i = 0; i < this->n_codims_ * batch_size; ++i) {
@@ -1238,18 +1238,12 @@ class CardinalBasis : public InterpolateBasis<T, CardinalBasis<T>> {
   /// @brief Set new nodes and update weights
   ///
   /// @param nodes New node locations (n_dims × n_codims)
-  template <typename Matrix>
+  template <MatrixLike Matrix>
   void SetNodes(const Matrix& nodes) {
     MDECPP_VERIFY(nodes.GetSize() == this->n_dims_ * this->n_codims_,
                   "Node array size must match n_dims * n_codims");
 
-    T* nodes_data = this->nodes_.Write();
-    const T* input_nodes = nodes.Read();
-    const int total_size = this->n_dims_ * this->n_codims_;
-    for (int i = 0; i < total_size; ++i) {
-      nodes_data[i] = input_nodes[i];
-    }
-
+    this->nodes_.CopyFrom(nodes);
     UpdateWeights();
   }
 
@@ -1267,10 +1261,10 @@ class CardinalBasis : public InterpolateBasis<T, CardinalBasis<T>> {
   template <TensorLike Input, TensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     const int batch_size = X.GetSize() / this->n_dims_;
-    const T* X_data = X.Read();
-    T* Y_data = Y.Write();
-    const T* nodes_data = this->nodes_.Read();
-    const T* weights_data = weights_.Read();
+    const T* X_data = X.Read(X.UseDevice());
+    T* Y_data = Y.Write(Y.UseDevice());
+    const T* nodes_data = this->nodes_.Read(this->nodes_.UseDevice());
+    const T* weights_data = weights_.Read(weights_.UseDevice());
 
     // For each evaluation point
     for (int i = 0; i < batch_size; ++i) {
@@ -1329,7 +1323,7 @@ class CardinalBasis : public InterpolateBasis<T, CardinalBasis<T>> {
   //   (void)X;
   //   (void)dim;
   //   const int batch_size = X.GetSize() / this->n_dims_;
-  //   T* dY_data = dY.Write();
+  //   T* dY_data = dY.Write(Y.UseDevice());
 
   //   // Stub: set derivatives to zero (should be implemented properly)
   //   for (int i = 0; i < this->n_codims_ * batch_size; ++i) {
@@ -1347,8 +1341,8 @@ class CardinalBasis : public InterpolateBasis<T, CardinalBasis<T>> {
   ///
   /// This computation is O(n²) in the number of nodes.
   void UpdateWeights() {
-    const T* nodes_data = this->nodes_.Read();
-    T* weights_data = weights_.Write();
+    const T* nodes_data = this->nodes_.Read(this->nodes_.UseDevice());
+    T* weights_data = weights_.Write(this->weights_.UseDevice());
 
     for (int i = 0; i < this->n_codims_; ++i) {
       T weight_product = T(1);
