@@ -14,9 +14,9 @@ set(MDECPP_USE_EIGEN ON)  # Force enable Eigen
 # set(MDECPP_USE_EIGEN OFF) # Force disable Eigen
 # set(MDECPP_USE_MKL ON)    # Force enable MKL
 # set(MDECPP_USE_MKL OFF)   # Force disable MKL
-set(MDECPP_USE_CUDA ON)   # Force enable CUDA
+# set(MDECPP_USE_CUDA ON)   # Force enable CUDA
 # set(MDECPP_USE_CUDA OFF)  # Force disable CUDA
-set(CUDA_ARCH "sm_86" CACHE STRING "CUDA architecture")
+# set(CUDA_ARCH "sm_86" CACHE STRING "CUDA architecture")
 
 set(MDECPP_USE_TESTING ON)
 set(MDECPP_USE_EXAMPLES OFF)

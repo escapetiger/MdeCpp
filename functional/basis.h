@@ -523,7 +523,7 @@ class HermiteBasis : public OrthogonalPolynomialBasis<T, HermiteBasis<T>> {
 
   /// @brief Update mass matrix when normalization changes
   void UpdateMassMatrix() {
-    T* mass_data = this->mass_.Write();
+    T* mass_data = this->mass_.Write(this->mass_.UseDevice());
     for (int n = 0; n <= this->max_degree_; ++n) {
       if (this->is_normalized_) {
         mass_data[n] = T(1);
@@ -605,7 +605,7 @@ class ChebyshevBasis : public OrthogonalPolynomialBasis<T, ChebyshevBasis<T>> {
 
   /// @brief Update mass matrix when normalization changes
   void UpdateMassMatrix() {
-    T* mass_data = this->mass_.Write();
+    T* mass_data = this->mass_.Write(this->mass_.UseDevice());
     const T interval_scale = (high_ - low_) / T(2);
     for (int n = 0; n <= this->max_degree_; ++n) {
       if (this->is_normalized_) {
@@ -725,7 +725,7 @@ class FourierBasis : public OrthogonalBasis<T, FourierBasis<T>> {
 
   /// @brief Update mass matrix when normalization changes
   void UpdateMassMatrix() {
-    T* mass_data = this->mass_.Write();
+    T* mass_data = this->mass_.Write(this->mass_.UseDevice());
     const T interval_length = high_ - low_;
     for (int n = 0; n <= max_freq_; ++n) {
       if (this->is_normalized_) {
@@ -770,8 +770,7 @@ class FourierBasis : public OrthogonalBasis<T, FourierBasis<T>> {
     // Sine and cosine terms
     for (int k = 1; k <= max_freq_; ++k) {
       for (int i = 0; i < batch_size; ++i) {
-        T arg = static_cast<T>(k) * T(omega_) *
-                (X_data[i * this->n_dims_] - T(shift_));
+        T arg = T(k) * T(omega_) * (X_data[i * this->n_dims_] - T(shift_));
         Y_data[(2 * k - 1) + i * this->n_codims_] =
             std::cos(arg);  // cos(kω(x-shift))
         Y_data[(2 * k) + i * this->n_codims_] =
@@ -794,7 +793,7 @@ class FourierBasis : public OrthogonalBasis<T, FourierBasis<T>> {
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     const int batch_size = X.GetSize() / this->n_dims_;
     const T* X_data = X.Read(X.UseDevice());
-    T* dY_data = dY.Write(Y.UseDevice());
+    T* dY_data = dY.Write(dY.UseDevice());
 
     if (dim != 0) {
       // For 1D basis, derivatives with respect to other dimensions are zero
@@ -928,25 +927,25 @@ class SphericalHarmonicBasis
     }
   }
 
-  /// @brief Derivative implementation via static dispatch (CRTP)
-  ///
-  /// @tparam Input Input array type
-  /// @tparam Output Output array type
-  /// @param X Input data (n_dims × batch_size)
-  /// @param dY Output derivative data (n_codims × batch_size)
-  /// @param dim Dimension index for partial derivative (0 for θ, 1 for φ)
-  ///
-  /// Stub implementation - uses numerical differentiation
-  template <TensorLike Input, TensorLike Output>
-  void DiffImpl(const Input& X, Output& dY, int dim) const {
-    const int batch_size = X.GetSize() / this->n_dims_;
-    T* dY_data = dY.Write(Y.UseDevice());
+  // /// @brief Derivative implementation via static dispatch (CRTP)
+  // ///
+  // /// @tparam Input Input array type
+  // /// @tparam Output Output array type
+  // /// @param X Input data (n_dims × batch_size)
+  // /// @param dY Output derivative data (n_codims × batch_size)
+  // /// @param dim Dimension index for partial derivative (0 for θ, 1 for φ)
+  // ///
+  // /// Stub implementation - uses numerical differentiation
+  // template <TensorLike Input, TensorLike Output>
+  // void DiffImpl(const Input& X, Output& dY, int dim) const {
+  //   const int batch_size = X.GetSize() / this->n_dims_;
+  //   T* dY_data = dY.Write(dY.UseDevice());
 
-    // Stub: set derivatives to zero (should be implemented properly)
-    for (int i = 0; i < this->n_codims_ * batch_size; ++i) {
-      dY_data[i] = T(0);
-    }
-  }
+  //   // Stub: set derivatives to zero (should be implemented properly)
+  //   for (int i = 0; i < this->n_codims_ * batch_size; ++i) {
+  //     dY_data[i] = T(0);
+  //   }
+  // }
 
  private:
   int max_degree_;  ///< Maximum degree
