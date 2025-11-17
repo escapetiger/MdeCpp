@@ -193,15 +193,15 @@ TYPED_TEST(MArrayTest, ElementAccessMIndex) {
   MIndex<DShape<2>> idx(3, 4);
   for (int j = 0; j < 4; ++j) {
     for (int i = 0; i < 3; ++i) {
-      idx.SetMulti(i, j);
-      mat_ptr[idx.GetLinear()] = i + j * 10;
+      idx.SetMultiIndex(i, j);
+      mat_ptr[idx.GetOffset()] = i + j * 10;
     }
   }
 
   // Access using MIndex
   for (int j = 0; j < 4; ++j) {
     for (int i = 0; i < 3; ++i) {
-      idx.SetMulti(i, j);
+      idx.SetMultiIndex(i, j);
       EXPECT_EQ(mat(idx), i + j * 10);
     }
   }
@@ -469,7 +469,7 @@ TYPED_TEST(MArrayTest, Iterator1D) {
   MIterator<MShape<5>> it;
   int count = 0;
   for (; !it.IsExhausted(); ++it) {
-    EXPECT_EQ(vec[it.GetLinear()], count * 2);
+    EXPECT_EQ(vec[it.GetOffset()], count * 2);
     count++;
   }
   EXPECT_EQ(count, 5);
@@ -482,7 +482,7 @@ TYPED_TEST(MArrayTest, Iterator2D) {
   MIterator<MShape<3, 4>> it;
   int idx = 0;
   for (; !it.IsExhausted(); ++it) {
-    data[it.GetLinear()] = idx++;
+    data[it.GetOffset()] = idx++;
   }
 
   // Verify all elements were set
@@ -519,7 +519,7 @@ TYPED_TEST(MArrayTest, Print2D) {
 }
 
 // ============================================================================
-// ViewAs Tests - Cross-Rank Views
+// View Tests - Cross-Rank Views
 // ============================================================================
 
 TYPED_TEST(MArrayTest, Vector1DTo2D) {
@@ -527,7 +527,7 @@ TYPED_TEST(MArrayTest, Vector1DTo2D) {
   vec << 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11;
 
   // Create 2D view (3x4) of 1D vector - zero copy
-  DMatrix<int> mat = vec.ViewAs<DShape<2>>(3, 4);
+  DMatrix<int> mat = vec.View<DShape<2>>(3, 4);
 
   EXPECT_EQ(mat.GetRank(), 2);
   EXPECT_EQ(mat.GetExtent(0), 3);
@@ -541,9 +541,9 @@ TYPED_TEST(MArrayTest, Vector1DTo2D) {
   // Verify all elements
   for (int j = 0; j < 4; ++j) {
     for (int i = 0; i < 3; ++i) {
-      int linear_idx = i + j * 3;
-      if (linear_idx != 7) {
-        EXPECT_EQ(mat(i, j), linear_idx);
+      int offset = i + j * 3;
+      if (offset != 7) {
+        EXPECT_EQ(mat(i, j), offset);
       }
     }
   }
@@ -556,7 +556,7 @@ TYPED_TEST(MArrayTest, Vector1DTo3D) {
   }
 
   // Create 3D view (2x3x4) of 1D vector
-  auto tensor = vec.ViewAs<DShape<3>>(2, 3, 4);
+  auto tensor = vec.View<DShape<3>>(2, 3, 4);
 
   EXPECT_EQ(tensor.GetRank(), 3);
   EXPECT_EQ(tensor.GetExtent(0), 2);
@@ -578,7 +578,7 @@ TYPED_TEST(MArrayTest, Matrix2DTo1D) {
   }
 
   // Create 1D view of 2D matrix
-  auto vec = mat.ViewAs<DShape<1>>(12);
+  auto vec = mat.View<DShape<1>>(12);
 
   EXPECT_EQ(vec.GetRank(), 1);
   EXPECT_EQ(vec.GetSize(), 12);
@@ -602,7 +602,7 @@ TYPED_TEST(MArrayTest, Matrix2DTo3D) {
   }
 
   // Reshape 2D (6x2) to 3D (2x2x3)
-  auto tensor = mat.ViewAs<DShape<3>>(2, 2, 3);
+  auto tensor = mat.View<DShape<3>>(2, 2, 3);
 
   EXPECT_EQ(tensor.GetRank(), 3);
   EXPECT_EQ(tensor.GetSize(), 12);
@@ -621,7 +621,7 @@ TYPED_TEST(MArrayTest, ViewAsWithShapeObject) {
 
   // Use shape object instead of variadic extents
   DShape<2> mat_shape(4, 5);
-  auto mat = vec.ViewAs(mat_shape);
+  auto mat = vec.View(mat_shape);
 
   EXPECT_EQ(mat.GetExtent(0), 4);
   EXPECT_EQ(mat.GetExtent(1), 5);
@@ -636,7 +636,7 @@ TYPED_TEST(MArrayTest, StaticToStatic) {
   vec << 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11;
 
   // View static 1D as static 2D
-  auto mat = vec.ViewAs<MShape<3, 4>>(3, 4);
+  auto mat = vec.View<MShape<3, 4>>(3, 4);
 
   EXPECT_EQ(mat.GetRank(), 2);
   EXPECT_EQ(mat.GetSize(), 12);
@@ -653,8 +653,8 @@ TYPED_TEST(MArrayTest, MultipleViews) {
   }
 
   // Create multiple views - all share same data
-  auto mat = vec.ViewAs<DShape<2>>(3, 4);
-  auto tensor = vec.ViewAs<DShape<3>>(2, 2, 3);
+  auto mat = vec.View<DShape<2>>(3, 4);
+  auto tensor = vec.View<DShape<3>>(2, 2, 3);
 
   // Modify through matrix view
   mat(1, 1) = 111;
@@ -678,7 +678,7 @@ TYPED_TEST(MArrayTest, ConstView) {
   const auto& const_vec = vec;
 
   // Create const view
-  auto mat = const_vec.ViewAs<DShape<2>>(2, 3);
+  auto mat = const_vec.View<DShape<2>>(2, 3);
 
   EXPECT_EQ(mat(0, 1), 2);  // Column-major: (0,1) -> index 2
   EXPECT_EQ(mat(1, 2), 5);  // Column-major: (1,2) -> index 5
@@ -1005,6 +1005,159 @@ TYPED_TEST(MArrayTest, Slice3DTensor) {
   }
 }
 
+TYPED_TEST(MArrayTest, SliceZeroCopyBidirectional) {
+  // Test that modifications propagate both ways between slice and original
+  DMatrix<int> mat(this->kMemType, 4, 5);
+  mat = 0;
+
+  // Extract column 2
+  auto col = mat.Slice(1, 2);
+
+  // Modify original, check slice reflects it
+  mat(1, 2) = 100;
+  EXPECT_EQ(col(1), 100);
+
+  // Modify slice, check original reflects it
+  col(3) = 200;
+  EXPECT_EQ(mat(3, 2), 200);
+
+  // Multiple modifications
+  for (int i = 0; i < 4; ++i) {
+    col(i) = i * 10;
+  }
+  for (int i = 0; i < 4; ++i) {
+    EXPECT_EQ(mat(i, 2), i * 10);
+  }
+}
+
+TYPED_TEST(MArrayTest, TransposeZeroCopyModification) {
+  // Test that transpose creates a zero-copy view
+  SMatrix<int, 3, 4> mat(this->kMemType);
+  mat = 0;
+  mat(1, 2) = 42;
+
+  // Create transpose view
+  auto mat_T = mat.Transpose();
+
+  // Verify zero-copy: mat_T(2, 1) should be mat(1, 2)
+  EXPECT_EQ(mat_T(2, 1), 42);
+
+  // Modify through transpose
+  mat_T(3, 0) = 99;
+  EXPECT_EQ(mat(0, 3), 99);
+
+  // Modify original, check transpose reflects it
+  mat(2, 1) = 77;
+  EXPECT_EQ(mat_T(1, 2), 77);
+}
+
+TYPED_TEST(MArrayTest, PermuteZeroCopyModification) {
+  // Test that permute creates a zero-copy view
+  DTensor<int, 3> tensor(this->kMemType, 2, 3, 4);
+  tensor = 0;
+  tensor(1, 2, 3) = 123;
+
+  // Create permuted view: (0, 1, 2) -> (2, 0, 1)
+  auto tensor_perm = tensor.template Permute<2, 0, 1>();
+
+  // Verify shape is permuted
+  EXPECT_EQ(tensor_perm.GetExtent(0), 4);
+  EXPECT_EQ(tensor_perm.GetExtent(1), 2);
+  EXPECT_EQ(tensor_perm.GetExtent(2), 3);
+
+  // Verify zero-copy: tensor_perm(3, 1, 2) should be tensor(1, 2, 3)
+  EXPECT_EQ(tensor_perm(3, 1, 2), 123);
+
+  // Modify through permuted view
+  tensor_perm(2, 0, 1) = 456;
+  EXPECT_EQ(tensor(0, 1, 2), 456);
+
+  // Modify original, check permuted view reflects it
+  tensor(1, 0, 3) = 789;
+  EXPECT_EQ(tensor_perm(3, 1, 0), 789);
+}
+
+TYPED_TEST(MArrayTest, ViewZeroCopyModification) {
+  // Test that View creates a zero-copy view
+  DVector<int> vec(this->kMemType, 12);
+  for (int i = 0; i < 12; ++i) {
+    vec[i] = i;
+  }
+
+  // Reshape to 3x4 matrix using View
+  auto mat = vec.template View<DShape<2>>(3, 4);
+
+  // Verify zero-copy: mat(1, 2) should be vec[7] (column-major)
+  EXPECT_EQ(mat(1, 2), 7);
+
+  // Modify through view
+  mat(2, 1) = 999;
+  EXPECT_EQ(vec[5], 999);  // Column-major: (2, 1) -> 2 + 1*3 = 5
+
+  // Modify original, check view reflects it
+  vec[0] = 888;
+  EXPECT_EQ(mat(0, 0), 888);
+}
+
+TYPED_TEST(MArrayTest, MultipleViewsShareMemory) {
+  // Test that multiple views of the same array all share memory
+  DMatrix<int> mat(this->kMemType, 3, 4);
+  mat = 0;
+
+  // Create multiple views
+  auto col1 = mat.Slice(1, 1);
+  auto col2 = mat.Slice(1, 2);
+  auto transpose = mat.Transpose();
+
+  // Modify through first view
+  col1(1) = 111;
+  EXPECT_EQ(mat(1, 1), 111);
+  EXPECT_EQ(transpose(1, 1), 111);
+
+  // Modify through second view
+  col2(2) = 222;
+  EXPECT_EQ(mat(2, 2), 222);
+  EXPECT_EQ(transpose(2, 2), 222);
+
+  // Modify through transpose
+  transpose(3, 0) = 333;
+  EXPECT_EQ(mat(0, 3), 333);
+
+  // All views should reflect all changes
+  mat(1, 2) = 444;
+  EXPECT_EQ(col2(1), 444);
+  EXPECT_EQ(transpose(2, 1), 444);
+}
+
+TYPED_TEST(MArrayTest, NestedViewsZeroCopy) {
+  // Test that views of views still maintain zero-copy semantics
+  DTensor<int, 3> tensor(this->kMemType, 3, 4, 5);
+  tensor = 0;
+
+  // Create a slice to get a 2D matrix
+  auto mat = tensor.Slice(2, 2);  // Fix dimension 2 at index 2
+  EXPECT_EQ(mat.GetRank(), 2);
+  EXPECT_EQ(mat.GetExtent(0), 3);
+  EXPECT_EQ(mat.GetExtent(1), 4);
+
+  // Create a slice of the slice to get a 1D vector
+  auto col = mat.Slice(1, 1);  // Fix dimension 1 at index 1
+  EXPECT_EQ(col.GetRank(), 1);
+  EXPECT_EQ(col.GetExtent(0), 3);
+
+  // Modify through nested view
+  col(1) = 777;
+
+  // Should propagate all the way back to original
+  EXPECT_EQ(mat(1, 1), 777);
+  EXPECT_EQ(tensor(1, 1, 2), 777);
+
+  // Modify original, check nested views reflect it
+  tensor(2, 1, 2) = 888;
+  EXPECT_EQ(mat(2, 1), 888);
+  EXPECT_EQ(col(2), 888);
+}
+
 // ============================================================================
 // MArray Broadcasting Tests
 // ============================================================================
@@ -1025,6 +1178,169 @@ TYPED_TEST(MArrayTest, BroadcastAddSameSize) {
   EXPECT_EQ(result[4], 55);
 }
 
+TYPED_TEST(MArrayTest, ViewBroadcastOperations) {
+  // Test that views can participate in broadcast operations
+  DMatrix<int> mat(this->kMemType, 3, 4);
+  mat << 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12;
+
+  // Extract a column
+  auto col = mat.Slice(1, 1);  // Column 1: [4, 5, 6]
+  EXPECT_EQ(col.GetSize(), 3);
+
+  // Create another vector for operation
+  DVector<int> vec(this->kMemType, 3);
+  vec << 100, 200, 300;
+
+  // Perform operation on the view
+  col += vec;
+
+  // Verify the column was modified
+  EXPECT_EQ(col(0), 104);  // 4 + 100
+  EXPECT_EQ(col(1), 205);  // 5 + 200
+  EXPECT_EQ(col(2), 306);  // 6 + 300
+
+  // Verify the original matrix was also modified (zero-copy)
+  EXPECT_EQ(mat(0, 1), 104);
+  EXPECT_EQ(mat(1, 1), 205);
+  EXPECT_EQ(mat(2, 1), 306);
+
+  // Verify other columns are unchanged
+  EXPECT_EQ(mat(0, 0), 1);
+  EXPECT_EQ(mat(1, 0), 2);
+  EXPECT_EQ(mat(2, 0), 3);
+}
+
+TYPED_TEST(MArrayTest, MultipleViewsBroadcast) {
+  // Test broadcasting between two views of the same matrix
+  DMatrix<int> mat(this->kMemType, 3, 4);
+  mat = 1;  // Initialize all to 1
+
+  // Extract two different columns
+  auto col0 = mat.Slice(1, 0);
+  auto col1 = mat.Slice(1, 1);
+
+  // Set values in first column
+  col0 << 10, 20, 30;
+
+  // Add first column to second column
+  col1 += col0;
+
+  // Verify second column was updated
+  EXPECT_EQ(col1(0), 11);  // 1 + 10
+  EXPECT_EQ(col1(1), 21);  // 1 + 20
+  EXPECT_EQ(col1(2), 31);  // 1 + 30
+
+  // Verify both columns in original matrix
+  EXPECT_EQ(mat(0, 0), 10);
+  EXPECT_EQ(mat(1, 0), 20);
+  EXPECT_EQ(mat(2, 0), 30);
+  EXPECT_EQ(mat(0, 1), 11);
+  EXPECT_EQ(mat(1, 1), 21);
+  EXPECT_EQ(mat(2, 1), 31);
+}
+
+TYPED_TEST(MArrayTest, ViewScalarBroadcast) {
+  // Test scalar broadcasting on views
+  DMatrix<int> mat(this->kMemType, 4, 5);
+  mat = 0;
+
+  // Extract a column
+  auto col = mat.Slice(1, 2);
+  col << 1, 2, 3, 4;
+
+  // Scalar multiplication
+  col *= 10;
+
+  // Verify the view
+  EXPECT_EQ(col(0), 10);
+  EXPECT_EQ(col(1), 20);
+  EXPECT_EQ(col(2), 30);
+  EXPECT_EQ(col(3), 40);
+
+  // Verify original matrix reflects changes
+  EXPECT_EQ(mat(0, 2), 10);
+  EXPECT_EQ(mat(1, 2), 20);
+  EXPECT_EQ(mat(2, 2), 30);
+  EXPECT_EQ(mat(3, 2), 40);
+
+  // Verify other columns are still zero
+  for (int j = 0; j < 5; ++j) {
+    if (j != 2) {
+      for (int i = 0; i < 4; ++i) {
+        EXPECT_EQ(mat(i, j), 0);
+      }
+    }
+  }
+}
+
+TYPED_TEST(MArrayTest, TransposedViewBroadcast) {
+  // Test that transposed views work with broadcast operations
+  SMatrix<int, 3, 4> mat(this->kMemType);
+  mat << 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12;
+
+  auto mat_T = mat.Transpose();
+  // mat_T is now 4x3 (transposed from 3x4)
+  EXPECT_EQ(mat_T.GetExtent(0), 4);
+  EXPECT_EQ(mat_T.GetExtent(1), 3);
+
+  // Extract first row from the transposed matrix (which is first column in original)
+  auto row = mat_T.Slice(0, 0);  // Fix dimension 0 (rows) at index 0
+  EXPECT_EQ(row.GetSize(), 3);
+
+  // Multiply by scalar
+  row *= 2;
+
+  // Verify through transpose (first row of transpose: mat_T(0,:))
+  EXPECT_EQ(mat_T(0, 0), 2);   // Was 1
+  EXPECT_EQ(mat_T(0, 1), 4);   // Was 2
+  EXPECT_EQ(mat_T(0, 2), 6);   // Was 3
+
+  // Verify in original matrix (first column should be real_td)
+  EXPECT_EQ(mat(0, 0), 2);
+  EXPECT_EQ(mat(1, 0), 4);
+  EXPECT_EQ(mat(2, 0), 6);
+
+  // Verify other elements unchanged
+  EXPECT_EQ(mat(0, 1), 4);
+  EXPECT_EQ(mat(1, 1), 5);
+  EXPECT_EQ(mat(2, 1), 6);
+}
+
+TYPED_TEST(MArrayTest, NestedViewBroadcast) {
+  // Test broadcasting on nested views
+  DTensor<int, 3> tensor(this->kMemType, 2, 3, 4);
+  tensor = 1;
+
+  // Create a 2D slice
+  auto mat = tensor.Slice(2, 1);  // Fix 3rd dimension at index 1
+  EXPECT_EQ(mat.GetRank(), 2);
+
+  // Create a 1D slice from the 2D slice
+  auto col = mat.Slice(1, 1);  // Fix 2nd dimension at index 1
+  EXPECT_EQ(col.GetRank(), 1);
+  EXPECT_EQ(col.GetSize(), 2);
+
+  // Modify through scalar broadcast
+  col += 99;
+
+  // Verify through nested view
+  EXPECT_EQ(col(0), 100);
+  EXPECT_EQ(col(1), 100);
+
+  // Verify through intermediate view
+  EXPECT_EQ(mat(0, 1), 100);
+  EXPECT_EQ(mat(1, 1), 100);
+
+  // Verify in original tensor
+  EXPECT_EQ(tensor(0, 1, 1), 100);
+  EXPECT_EQ(tensor(1, 1, 1), 100);
+
+  // Verify other elements unchanged
+  EXPECT_EQ(tensor(0, 0, 0), 1);
+  EXPECT_EQ(tensor(0, 0, 1), 1);
+  EXPECT_EQ(tensor(1, 0, 1), 1);
+}
+
 // Note: Broadcasting between different template types (e.g., DVector to DMatrix)
 // is not currently supported because compound operators require exact type match.
 // The BroadcastBinaryOp method supports broadcasting logic internally, but the
@@ -1035,99 +1351,233 @@ TYPED_TEST(MArrayTest, BroadcastAddSameSize) {
 // ============================================================================
 
 TYPED_TEST(MArrayTest, NormL0) {
-  DVector<double> x(this->kMemType, 5);
+  DVector<real_t> x(this->kMemType, 5);
   x << 1.0, -2.0, 3.0, -4.0, 5.0;
 
   // L0 "norm": total number of elements
-  double l0 = x.Norm(0);
-  EXPECT_DOUBLE_EQ(l0, 5.0);
+  real_t l0 = x.Norm(0);
+  EXPECT_REAL_EQ(l0, 5.0);
 }
 
 TYPED_TEST(MArrayTest, NormL1) {
-  DVector<double> x(this->kMemType, 5);
+  DVector<real_t> x(this->kMemType, 5);
   x << 1.0, -2.0, 3.0, -4.0, 5.0;
 
   // Test member function
-  double l1 = x.Norm(1);
-  EXPECT_DOUBLE_EQ(l1, 15.0);
+  real_t l1 = x.Norm(1);
+  EXPECT_REAL_EQ(l1, 15.0);
 }
 
 TYPED_TEST(MArrayTest, NormL2) {
-  DVector<double> x(this->kMemType, 3);
+  DVector<real_t> x(this->kMemType, 3);
   x << 3.0, 4.0, 0.0;
 
   // Test member function with explicit p=2
-  double l2 = x.Norm(2);
-  EXPECT_DOUBLE_EQ(l2, 5.0);
+  real_t l2 = x.Norm(2);
+  EXPECT_REAL_EQ(l2, 5.0);
 
   // Test member function with default parameter
-  double l2_default = x.Norm();
-  EXPECT_DOUBLE_EQ(l2_default, 5.0);
+  real_t l2_default = x.Norm();
+  EXPECT_REAL_EQ(l2_default, 5.0);
 }
 
 TYPED_TEST(MArrayTest, NormLinf) {
-  DVector<double> x(this->kMemType, 5);
+  DVector<real_t> x(this->kMemType, 5);
   x << 1.0, -7.0, 3.0, -4.0, 5.0;
 
   // L-infinity norm: maximum absolute value
-  double linf = x.Norm(-1);
-  EXPECT_DOUBLE_EQ(linf, 7.0);
+  real_t linf = x.Norm(-1);
+  EXPECT_REAL_EQ(linf, 7.0);
 }
 
 TYPED_TEST(MArrayTest, NormLp) {
-  DVector<double> x(this->kMemType, 3);
+  DVector<real_t> x(this->kMemType, 3);
   x << 1.0, 2.0, 2.0;
 
   // L3 norm: (|x1|^3 + |x2|^3 + |x3|^3)^(1/3)
-  double l3 = x.Norm(3);
+  real_t l3 = x.Norm(3);
   EXPECT_NEAR(l3, std::pow(1.0 + 8.0 + 8.0, 1.0 / 3.0), 1e-10);
 }
 
 TYPED_TEST(MArrayTest, NormMatrix) {
-  DMatrix<double> mat(this->kMemType, 2, 3);
+  DMatrix<real_t> mat(this->kMemType, 2, 3);
   mat << 1.0, 2.0, 3.0, 4.0, 5.0, 6.0;
 
   // L2 norm of all elements (Frobenius norm)
-  double l2 = mat.Norm(2);
-  double expected = std::sqrt(1.0 + 4.0 + 9.0 + 16.0 + 25.0 + 36.0);
+  real_t l2 = mat.Norm(2);
+  real_t expected = std::sqrt(1.0 + 4.0 + 9.0 + 16.0 + 25.0 + 36.0);
   EXPECT_NEAR(l2, expected, 1e-10);
 
   // L1 norm of all elements
-  double l1 = mat.Norm(1);
-  EXPECT_DOUBLE_EQ(l1, 21.0);
+  real_t l1 = mat.Norm(1);
+  EXPECT_REAL_EQ(l1, 21.0);
 }
 
 TYPED_TEST(MArrayTest, NormLayoutAware) {
   // Test that Norm works correctly with sliced views
-  DMatrix<double> mat(this->kMemType, 3, 2);
+  DMatrix<real_t> mat(this->kMemType, 3, 2);
   // Column-major initialization: (0,0)=1, (1,0)=2, (2,0)=3, (0,1)=4, (1,1)=5, (2,1)=6
   mat << 1.0, 2.0, 3.0, 4.0, 5.0, 6.0;
 
   // Full matrix norm as reference
-  double full_norm = mat.Norm(2);
-  double expected_full = std::sqrt(1.0 + 4.0 + 9.0 + 16.0 + 25.0 + 36.0);
+  real_t full_norm = mat.Norm(2);
+  real_t expected_full = std::sqrt(1.0 + 4.0 + 9.0 + 16.0 + 25.0 + 36.0);
   EXPECT_NEAR(full_norm, expected_full, 1e-10);
 
   // Test column slice (contiguous in column-major layout)
   auto col0 = mat.Slice(1, 0);
-  double col0_norm = col0.Norm(2);
+  real_t col0_norm = col0.Norm(2);
   // Column 0 contains: mat(0, 0)=1, mat(1, 0)=2, mat(2, 0)=3
-  double expected_col0 = std::sqrt(1.0 + 4.0 + 9.0);
+  real_t expected_col0 = std::sqrt(1.0 + 4.0 + 9.0);
   EXPECT_NEAR(col0_norm, expected_col0, 1e-10);
 }
 
 TYPED_TEST(MArrayTest, NormLayoutRowAware) {
   // Test that Norm works correctly with sliced views
-  DMatrix<double> mat(this->kMemType, 3, 2);
+  DMatrix<real_t> mat(this->kMemType, 3, 2);
   // Column-major initialization: (0,0)=1, (1,0)=2, (2,0)=3, (0,1)=4, (1,1)=5, (2,1)=6
   mat << 1.0, 2.0, 3.0, 4.0, 5.0, 6.0;
 
   // Test column slice (contiguous in column-major layout)
   auto col0 = mat.Slice(0, 0);
-  double col0_norm = col0.Norm(2);
+  real_t col0_norm = col0.Norm(2);
   // Column 0 contains: mat(0, 0)=1, mat(0, 1)=4
-  double expected_col0 = std::sqrt(1.0 + 16.0);
+  real_t expected_col0 = std::sqrt(1.0 + 16.0);
   EXPECT_NEAR(col0_norm, expected_col0, 1e-10);
+}
+
+// ============================================================================
+// Scalar Type Tests - Rank-0 Tensor (MArray<T, DShape<0>>)
+// ============================================================================
+
+TYPED_TEST(MArrayTest, ScalarTypeConstruction) {
+  // Scalar is an alias for MArray<T, DShape<0>> - a rank-0 tensor
+  Scalar<real_t> s(this->kMemType);
+
+  EXPECT_EQ(s.GetRank(), 0);
+  EXPECT_EQ(s.GetSize(), 1);
+  EXPECT_FALSE(s.IsEmpty());
+}
+
+TYPED_TEST(MArrayTest, ScalarTypeValueAssignment) {
+  Scalar<real_t> s(this->kMemType);
+
+  // Assign value using scalar assignment operator
+  s = 3.14;
+
+  // Read value back
+  EXPECT_NEAR(s.HostRead()[0], 3.14, 1e-10);
+}
+
+TYPED_TEST(MArrayTest, ScalarTypeElementAccess) {
+  Scalar<int> s(this->kMemType);
+
+  // Set value via linear indexing
+  s[0] = 42;
+
+  // Read value back
+  EXPECT_EQ(s[0], 42);
+  EXPECT_EQ(s.HostRead()[0], 42);
+}
+
+TYPED_TEST(MArrayTest, ScalarTypeInPlaceOps) {
+  Scalar<real_t> s(this->kMemType);
+  s = 8.0;
+
+  // In-place addition with scalar value
+  s += 2.0;
+  EXPECT_NEAR(s.HostRead()[0], 10.0, 1e-10);
+
+  // In-place subtraction
+  s -= 3.0;
+  EXPECT_NEAR(s.HostRead()[0], 7.0, 1e-10);
+
+  // In-place multiplication
+  s *= 2.0;
+  EXPECT_NEAR(s.HostRead()[0], 14.0, 1e-10);
+
+  // In-place division
+  s /= 2.0;
+  EXPECT_NEAR(s.HostRead()[0], 7.0, 1e-10);
+}
+
+TYPED_TEST(MArrayTest, ScalarTypeCopyAndMove) {
+  Scalar<int> s1(this->kMemType);
+  s1 = 99;
+
+  // Copy construction
+  Scalar<int> s2(s1);
+  EXPECT_EQ(s2[0], 99);
+
+  // Move construction
+  Scalar<int> s3(std::move(s1));
+  EXPECT_EQ(s3[0], 99);
+
+  // Copy assignment
+  Scalar<int> s4(this->kMemType);
+  s4 = s2;
+  EXPECT_EQ(s4[0], 99);
+
+  // Move assignment
+  Scalar<int> s5(this->kMemType);
+  s5 = std::move(s3);
+  EXPECT_EQ(s5[0], 99);
+}
+
+TYPED_TEST(MArrayTest, ScalarTypeNorm) {
+  Scalar<real_t> s(this->kMemType);
+  s = 3.0;
+
+  // L2 norm of a scalar is its absolute value
+  real_t norm = s.Norm(2);
+  EXPECT_NEAR(norm, 3.0, 1e-10);
+
+  s = -4.0;
+  norm = s.Norm(2);
+  EXPECT_NEAR(norm, 4.0, 1e-10);
+}
+
+TYPED_TEST(MArrayTest, ScalarTypeWithDifferentTypes) {
+  // Test Scalar with different element types
+  Scalar<int> si(this->kMemType);
+  Scalar<float> sf(this->kMemType);
+  Scalar<real_t> sd(this->kMemType);
+
+  si = 10;
+  sf = 3.14f;
+  sd = 2.718;
+
+  EXPECT_EQ(si[0], 10);
+  EXPECT_NEAR(sf[0], 3.14f, 1e-6f);
+  EXPECT_NEAR(sd[0], 2.718, 1e-10);
+}
+
+TYPED_TEST(MArrayTest, ScalarTypeSerialization) {
+  Scalar<real_t> s1(this->kMemType);
+  s1 = 123.456;
+
+  // Save to stream
+  std::ostringstream oss;
+  s1.Save(oss);
+
+  // Load from stream
+  Scalar<real_t> s2(this->kMemType);
+  std::istringstream iss(oss.str());
+  s2.Load(iss);
+
+  EXPECT_NEAR(s2[0], 123.456, 1e-10);
+}
+
+TYPED_TEST(MArrayTest, ScalarTypeMemoryOperations) {
+  Scalar<real_t> s(this->kMemType);
+
+  // Test Write access
+  s.HostWrite()[0] = 7.89;
+  EXPECT_NEAR(s.HostRead()[0], 7.89, 1e-10);
+
+  // Test ReadWrite access
+  s.HostReadWrite()[0] += 1.0;
+  EXPECT_NEAR(s.HostRead()[0], 8.89, 1e-10);
 }
 
 }  // namespace mdecpp

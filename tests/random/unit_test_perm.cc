@@ -9,7 +9,7 @@
 
 #include <gtest/gtest.h>
 #include "common/common.h"
-#include "random/perm.h"
+#include "random/permutation.h"
 
 namespace mdecpp {
 

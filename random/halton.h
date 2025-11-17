@@ -1,0 +1,130 @@
+// ============================================================================
+// Copyright (C) 2025, MdeCpp team.
+// All rights reserved. See files LICENSE for details.
+//
+// File: random/halton.h
+// Author: Yi Cai
+// E-mail: yicaim@stu.xmu.edu.cn
+// ============================================================================
+
+#ifndef MDECPP_HALTON_H_
+#define MDECPP_HALTON_H_
+
+#include <type_traits>
+#include <vector>
+
+#include "generic/concepts.h"
+#include "generic/mlayout.h"
+#include "generic/numeric.h"
+#include "random/generator.h"
+#include "random/permutation.h"
+
+namespace mdecpp {
+
+// Forward declaration
+template <FloatingPoint T, typename Generator>
+class RandomSampler;
+
+template <FloatingPoint T>
+T Variate(T x);
+
+/// @brief Halton quasi-random sequence sampler
+///
+/// Halton sequences are low-discrepancy sequences used in quasi-Monte Carlo
+/// methods. They provide better uniform coverage of the sample space compared
+/// to pseudo-random sampling.
+///
+/// @tparam T The floating-point type for samples
+/// @tparam Generator The random number generator type
+template <FloatingPoint T, typename Generator = UniformGenerator<T>>
+class HaltonSampler : public RandomSampler<T, Generator> {
+ protected:
+  using Base = RandomSampler<T, Generator>;
+  std::vector<int> base_;                ///< Prime bases for each dimension
+  std::vector<const int*> permutation_;  ///< Permutations for scrambling
+  int base_dim_;                         ///< Base dimension offset
+
+ public:
+  /// @brief Constructor
+  /// @param max_dim Maximum number of dimensions
+  /// @param base_dim Base dimension offset (default: 0)
+  explicit HaltonSampler(int max_dim = 10, int base_dim = 0)
+      : Base(), base_(max_dim), permutation_(max_dim), base_dim_(base_dim) {
+    Init(max_dim);
+  }
+
+  /// @brief Constructor with external generator
+  /// @param generator Pointer to external generator
+  /// @param max_dim Maximum number of dimensions
+  /// @param base_dim Base dimension offset
+  explicit HaltonSampler(Generator* generator, int max_dim = 10,
+                         int base_dim = 0)
+      : Base(generator),
+        base_(max_dim),
+        permutation_(max_dim),
+        base_dim_(base_dim) {
+    Init(max_dim);
+  }
+
+  /// @brief Sample into a 1D buffer (vector)
+  /// @tparam Buffer TensorLike type (must be 1D)
+  /// @param buffer Output buffer for samples (length m)
+  template <TensorLike Buffer>
+    requires(Buffer::GetRank() == 1)
+  void Sample(Buffer& buffer) {
+    const int m = buffer.GetSize();
+    for (int j = 0; j < m; ++j) {
+      buffer[j] = SampleHalton(0, j);
+    }
+  }
+
+  /// @brief Sample into a 2D buffer (matrix)
+  /// @tparam Buffer TensorLike type (must be 2D)
+  /// @param buffer Output buffer for samples (matrix)
+  template <TensorLike Buffer>
+    requires(Buffer::GetRank() == 2)
+  void Sample(Buffer& buffer) {
+    if constexpr (std::is_same_v<DefaultLayout, LayoutLeft>) {
+      const int m = buffer.GetExtent(0);
+      const int n = buffer.GetExtent(1);
+      // Column-major: iterate columns (j), then rows (i)
+      for (int j = 0; j < n; ++j) {
+        for (int i = 0; i < m; ++i) {
+          buffer(i, j) = SampleHalton(j, i);
+        }
+      }
+    } else {
+      const int m = buffer.GetExtent(0);
+      const int n = buffer.GetExtent(1);
+      // Row-major: iterate rows (i), then columns (j)
+      for (int i = 0; i < m; ++i) {
+        for (int j = 0; j < n; ++j) {
+          buffer(i, j) = SampleHalton(j, i);
+        }
+      }
+    }
+  }
+
+ private:
+  void Init(int max_dim) {
+    Prime::Get().Find(base_dim_ + max_dim, true);
+    const int* primes = Prime::Get().GetData();
+    const int* prime_sums = Prime::Get().GetCumsum();
+    const int* permutation = LowDiscrepancyPermutation::Get().GetData();
+    for (int i = 0; i < max_dim; ++i) {
+      base_[i] = primes[base_dim_ + i];
+      permutation_[i] =
+          (const int*)(&permutation[prime_sums[base_dim_ + i - 1]]);
+    }
+  }
+
+  T SampleHalton(int dim, int offset) {
+    T radical_inverse = RadicalInverse<T>(base_dim_ + dim, base_[dim],
+                                          permutation_[dim], offset);
+    return Variate<T>(radical_inverse);
+  }
+};
+
+}  // namespace mdecpp
+
+#endif  // MDECPP_HALTON_H_

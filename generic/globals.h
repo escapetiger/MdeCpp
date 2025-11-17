@@ -157,37 +157,6 @@ void PPrint(std::ostream& os, const T& x) {
   os << x;
 }
 
-// ============================================================================
-// Type traits and utilities
-// ============================================================================
-
-namespace details {
-// Build an integer_sequence<int, I, I, ..., I> (length N)
-template <int I, class Seq>
-struct RepeatIntImpl;
-
-template <int I, std::size_t... Is>
-struct RepeatIntImpl<I, std::index_sequence<Is...>> {
-  // (void)Is silences "unused" and expands N times; each element is I
-  using Type = std::integer_sequence<int, (static_cast<void>(Is), I)...>;
-};
-}  // namespace details
-
-/// @brief Generate an integer_sequence with repeated values
-/// @tparam I Value to repeat
-/// @tparam N Number of repetitions
-template <int I, std::size_t N>
-using RepeatInt =
-    typename details::RepeatIntImpl<I, std::make_index_sequence<N>>::Type;
-
-/// @brief Sentinel value for dynamic extent
-inline constexpr int kDynamicExtent = -1;
-
-/// @brief Repeat kDynamic N times
-/// @tparam N Number of repetitions
-template <std::size_t N>
-using DynamicExtents = RepeatInt<kDynamicExtent, N>;
-
 }  // namespace mdecpp
 
 #endif  // MDECPP_GLOBALS_H_

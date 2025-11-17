@@ -28,9 +28,9 @@ TEST(CArrayTest, CPointerType) {
   static_assert(std::is_same<CPointer<int, 2>, int**>::value,
                 "CPointer<int, 2> should be int**");
 
-  // Test that CPointer<double, 3> is double***
-  static_assert(std::is_same<CPointer<double, 3>, double***>::value,
-                "CPointer<double, 3> should be double***");
+  // Test that CPointer<real_t, 3> is real_t***
+  static_assert(std::is_same<CPointer<real_t, 3>, real_t***>::value,
+                "CPointer<real_t, 3> should be real_t***");
 }
 
 // ============================================================================
@@ -66,16 +66,16 @@ TEST(CArrayTest, CPointer1D) {
 
 // Test 2D CPointer allocation and deallocation
 TEST(CArrayTest, CPointer2D) {
-  double** ptr2d = nullptr;
+  real_t** ptr2d = nullptr;
 
   // Allocate 2D array (3x4)
-  New<double>(ptr2d, 0, 2, 0, 3);
+  New<real_t>(ptr2d, 0, 2, 0, 3);
   ASSERT_NE(ptr2d, nullptr);
 
   // Test initialization
   for (int i = 0; i <= 2; ++i) {
     for (int j = 0; j <= 3; ++j) {
-      EXPECT_DOUBLE_EQ(ptr2d[i][j], 0.0);
+      EXPECT_REAL_EQ(ptr2d[i][j], 0.0);
     }
   }
 
@@ -89,12 +89,12 @@ TEST(CArrayTest, CPointer2D) {
   // Verify modifications
   for (int i = 0; i <= 2; ++i) {
     for (int j = 0; j <= 3; ++j) {
-      EXPECT_DOUBLE_EQ(ptr2d[i][j], i * 10.0 + j);
+      EXPECT_REAL_EQ(ptr2d[i][j], i * 10.0 + j);
     }
   }
 
   // Clean up
-  Delete<double>(ptr2d, 0, 2, 0, 3);
+  Delete<real_t>(ptr2d, 0, 2, 0, 3);
 }
 
 // Test 3D CPointer allocation and deallocation
@@ -144,8 +144,8 @@ TEST(CArrayTest, CPointer3D) {
 
 // Test 1D array with negative indices
 TEST(CArrayTest, ArbitraryIndex1D) {
-  double* vec1d = nullptr;
-  New<double>(vec1d, -1, 3);
+  real_t* vec1d = nullptr;
+  New<real_t>(vec1d, -1, 3);
 
   // Fill with values
   for (int i = -1; i <= 3; ++i) {
@@ -153,17 +153,17 @@ TEST(CArrayTest, ArbitraryIndex1D) {
   }
 
   // Verify
-  EXPECT_DOUBLE_EQ(vec1d[-1], -10.0);
-  EXPECT_DOUBLE_EQ(vec1d[0], 0.0);
-  EXPECT_DOUBLE_EQ(vec1d[3], 30.0);
+  EXPECT_REAL_EQ(vec1d[-1], -10.0);
+  EXPECT_REAL_EQ(vec1d[0], 0.0);
+  EXPECT_REAL_EQ(vec1d[3], 30.0);
 
-  Delete<double>(vec1d, -1, 3);
+  Delete<real_t>(vec1d, -1, 3);
 }
 
 // Test 2D matrix with arbitrary indices
 TEST(CArrayTest, ArbitraryIndex2D) {
-  double** mat2d = nullptr;
-  New<double>(mat2d, 0, 2, -1, 1);
+  real_t** mat2d = nullptr;
+  New<real_t>(mat2d, 0, 2, -1, 1);
 
   // Fill with values
   for (int i = 0; i <= 2; ++i) {
@@ -173,17 +173,17 @@ TEST(CArrayTest, ArbitraryIndex2D) {
   }
 
   // Verify
-  EXPECT_DOUBLE_EQ(mat2d[0][-1], -1.0);
-  EXPECT_DOUBLE_EQ(mat2d[1][0], 10.0);
-  EXPECT_DOUBLE_EQ(mat2d[2][1], 21.0);
+  EXPECT_REAL_EQ(mat2d[0][-1], -1.0);
+  EXPECT_REAL_EQ(mat2d[1][0], 10.0);
+  EXPECT_REAL_EQ(mat2d[2][1], 21.0);
 
-  Delete<double>(mat2d, 0, 2, -1, 1);
+  Delete<real_t>(mat2d, 0, 2, -1, 1);
 }
 
 // Test 3D tensor with arbitrary indices
 TEST(CArrayTest, ArbitraryIndex3D) {
-  double*** ten3d = nullptr;
-  New<double>(ten3d, -1, 1, 0, 1, -2, 0);
+  real_t*** ten3d = nullptr;
+  New<real_t>(ten3d, -1, 1, 0, 1, -2, 0);
 
   // Fill with values
   for (int i = -1; i <= 1; ++i) {
@@ -195,11 +195,11 @@ TEST(CArrayTest, ArbitraryIndex3D) {
   }
 
   // Verify
-  EXPECT_DOUBLE_EQ(ten3d[-1][0][-2], -102.0);
-  EXPECT_DOUBLE_EQ(ten3d[0][1][-1], 9.0);
-  EXPECT_DOUBLE_EQ(ten3d[1][1][0], 110.0);
+  EXPECT_REAL_EQ(ten3d[-1][0][-2], -102.0);
+  EXPECT_REAL_EQ(ten3d[0][1][-1], 9.0);
+  EXPECT_REAL_EQ(ten3d[1][1][0], 110.0);
 
-  Delete<double>(ten3d, -1, 1, 0, 1, -2, 0);
+  Delete<real_t>(ten3d, -1, 1, 0, 1, -2, 0);
 }
 
 // Test integer array with negative indices
@@ -276,9 +276,9 @@ TEST(CArrayTest, CArrayType) {
   static_assert(std::is_same<CArray<int, 5>, int[5]>::value,
                 "CArray<int, 5> should be int[5]");
 
-  // Test that CArray<double, 3, 4> is double[3][4]
-  static_assert(std::is_same<CArray<double, 3, 4>, double[3][4]>::value,
-                "CArray<double, 3, 4> should be double[3][4]");
+  // Test that CArray<real_t, 3, 4> is real_t[3][4]
+  static_assert(std::is_same<CArray<real_t, 3, 4>, real_t[3][4]>::value,
+                "CArray<real_t, 3, 4> should be real_t[3][4]");
 }
 
 // Test 1D CArray usage
@@ -298,7 +298,7 @@ TEST(CArrayTest, CArray1D) {
 
 // Test 2D CArray usage
 TEST(CArrayTest, CArray2D) {
-  CArray<double, 3, 4> arr;
+  CArray<real_t, 3, 4> arr;
 
   // Initialize values
   for (int i = 0; i < 3; ++i) {
@@ -310,7 +310,7 @@ TEST(CArrayTest, CArray2D) {
   // Verify values
   for (int i = 0; i < 3; ++i) {
     for (int j = 0; j < 4; ++j) {
-      EXPECT_DOUBLE_EQ(arr[i][j], i * 1.5 + j * 0.5);
+      EXPECT_REAL_EQ(arr[i][j], i * 1.5 + j * 0.5);
     }
   }
 }
@@ -386,22 +386,11 @@ TEST(CArrayTest, CArrayPrint3D) {
 
 // Test different data types
 TEST(CArrayTest, DifferentTypes) {
-  // Test with float
-  float* fptr = nullptr;
-  New<float>(fptr, 0, 2);
-  fptr[0] = 1.5f;
-  fptr[1] = 2.5f;
-  fptr[2] = 3.5f;
-  EXPECT_FLOAT_EQ(fptr[0], 1.5f);
-  EXPECT_FLOAT_EQ(fptr[1], 2.5f);
-  EXPECT_FLOAT_EQ(fptr[2], 3.5f);
-  Delete<float>(fptr, 0, 2);
-
-  // Test with double
-  CArray<double, 3> darr = {1.1, 2.2, 3.3};
-  EXPECT_DOUBLE_EQ(darr[0], 1.1);
-  EXPECT_DOUBLE_EQ(darr[1], 2.2);
-  EXPECT_DOUBLE_EQ(darr[2], 3.3);
+  // Test with real_t
+  CArray<real_t, 3> darr = {1.1, 2.2, 3.3};
+  EXPECT_REAL_EQ(darr[0], 1.1);
+  EXPECT_REAL_EQ(darr[1], 2.2);
+  EXPECT_REAL_EQ(darr[2], 3.3);
 
   // Test with long
   int64_t* lptr = nullptr;

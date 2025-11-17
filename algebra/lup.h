@@ -88,9 +88,7 @@ namespace mdecpp {
 /// VectorXi P(N);     // Permutation vector
 /// mdecpp::LUP(A, L, U, P);
 /// @endcode
-template <
-    typename Matrix, typename Vector,
-    typename Enabled = std::enable_if_t<kIsMatrix<Matrix> && kIsVector<Vector>>>
+template <MatrixLike Matrix, VectorLike Vector>
 void LUP(Matrix& A, Matrix& L, Matrix& U, Vector& P);
 
 /// @brief Solve linear system using LUP decomposition
@@ -119,9 +117,7 @@ void LUP(Matrix& A, Matrix& L, Matrix& U, Vector& P);
 /// VectorXr X(N);     // Solution
 /// mdecpp::LUPSolve(L, U, P, b, X);
 /// @endcode
-template <typename Matrix, typename Vector, typename Pivot,
-          typename Enabled = std::enable_if_t<
-              kIsMatrix<Matrix> && kIsVector<Vector> && kIsVector<Pivot>>>
+template <MatrixLike Matrix, VectorLike Vector, VectorLike Pivot>
 void LUPSolve(const Matrix& L, const Matrix& U, const Pivot& P, const Vector& b,
               Vector& X);
 
@@ -149,9 +145,7 @@ void LUPSolve(const Matrix& L, const Matrix& U, const Pivot& P, const Vector& b,
 ///   // Decomposition successful
 /// }
 /// @endcode
-template <
-    typename Matrix, typename Vector,
-    typename Enabled = std::enable_if_t<kIsMatrix<Matrix> && kIsVector<Vector>>>
+template <MatrixLike Matrix, VectorLike Vector>
 bool LUP(Matrix& A, Vector& P);
 
 /// @brief Solve linear system using in-place LUP decomposition
@@ -176,18 +170,16 @@ bool LUP(Matrix& A, Vector& P);
 /// VectorXr X(N);     // Solution
 /// mdecpp::LUPSolve(A, P, b, X);
 /// @endcode
-template <typename Matrix, typename Vector, typename Pivot,
-          typename Enabled = std::enable_if_t<
-              kIsMatrix<Matrix> && kIsVector<Vector> && kIsVector<Pivot>>>
+template <MatrixLike Matrix, VectorLike Vector, VectorLike Pivot>
 void LUPSolve(const Matrix& A, const Pivot& P, const Vector& b, Vector& X);
 
 // ============================================================================
 // Template implementations
 // ============================================================================
 
-template <typename Matrix, typename Vector, typename>
+template <MatrixLike Matrix, VectorLike Vector>
 void LUP(Matrix& A, Matrix& L, Matrix& U, Vector& P) {
-  using T = typename Matrix::DType;
+  using T = typename Matrix::ElementType;
 
   // Get matrix dimension
   MDECPP_ASSERT(A.GetRank() == 2, "A must be a 2D matrix");
@@ -273,10 +265,10 @@ void LUP(Matrix& A, Matrix& L, Matrix& U, Vector& P) {
   }
 }
 
-template <typename Matrix, typename Vector, typename Pivot, typename>
+template <MatrixLike Matrix, VectorLike Vector, VectorLike Pivot>
 void LUPSolve(const Matrix& L, const Matrix& U, const Pivot& P, const Vector& b,
               Vector& X) {
-  using T = typename Vector::DType;
+  using T = typename Vector::ElementType;
 
   // Get system dimension
   const int N = L.GetExtent(0);
@@ -321,9 +313,9 @@ void LUPSolve(const Matrix& L, const Matrix& U, const Pivot& P, const Vector& b,
   }
 }
 
-template <typename Matrix, typename Vector, typename>
+template <MatrixLike Matrix, VectorLike Vector>
 bool LUP(Matrix& A, Vector& P) {
-  using T = typename Matrix::DType;
+  using T = typename Matrix::ElementType;
 
   // Get matrix dimension
   MDECPP_ASSERT(A.GetRank() == 2, "A must be a 2D matrix");
@@ -398,9 +390,9 @@ bool LUP(Matrix& A, Vector& P) {
   return true;
 }
 
-template <typename Matrix, typename Vector, typename Pivot, typename>
+template <MatrixLike Matrix, VectorLike Vector, VectorLike Pivot>
 void LUPSolve(const Matrix& A, const Pivot& P, const Vector& b, Vector& X) {
-  using T = typename Vector::DType;
+  using T = typename Vector::ElementType;
 
   // Get system dimension
   const int N = A.GetExtent(0);

@@ -64,6 +64,12 @@ class BaseTest : public ::testing::Test {
   static constexpr MemoryType kMemType = MemType::value;
 };
 
+#ifdef MDECPP_USE_DOUBLE
+#define EXPECT_REAL_EQ(val1, val2) EXPECT_DOUBLE_EQ(val1, val2)
+#else
+#define EXPECT_REAL_EQ(val1, val2) EXPECT_FLOAT_EQ(val1, val2)
+#endif
+
 }  // namespace mdecpp
 
 #endif  // MDECPP_TESTS_COMMON_COMMON_H_

@@ -85,9 +85,8 @@ class Operator {
   /// @tparam Output Output tensor type
   /// @param X Input tensor with shape (n_dims, ...)
   /// @param Y Output tensor with shape (n_codims, ...) [output]
-  template <typename Input, typename Output>
-  std::enable_if_t<kIsMArray<Input> && kIsMArray<Output>> Eval(
-      const Input& X, Output& Y) const {
+  template <TensorLike Input, TensorLike Output>
+  void Eval(const Input& X, Output& Y) const {
     MDECPP_VERIFY(IsWellDefined(), "Operator is not well-defined (n_dims="
                                        << n_dims_ << ", n_codims=" << n_codims_
                                        << ")");
@@ -111,9 +110,8 @@ class Operator {
   /// @param X Input tensor with shape (n_dims, ...)
   /// @param dY Output tensor with shape (n_codims, ...) [output]
   /// @param dim Dimension index for partial derivative (default: 0)
-  template <typename Input, typename Output>
-  std::enable_if_t<kIsMArray<Input> && kIsMArray<Output>> Diff(
-      const Input& X, Output& dY, int dim = 0) const {
+  template <TensorLike Input, TensorLike Output>
+  void Diff(const Input& X, Output& dY, int dim = 0) const {
     MDECPP_VERIFY(IsWellDefined(), "Operator is not well-defined");
     MDECPP_VERIFY(dim >= 0 && dim < n_dims_,
                   "Dimension index out of range: dim="
@@ -132,9 +130,8 @@ class Operator {
   /// @tparam Output Jacobian tensor type (must be rank-3)
   /// @param X Input tensor with shape (n_dims, ...)
   /// @param J Jacobian tensor with shape (n_codims, n_dims, ...) [output]
-  template <typename Input, typename Output>
-  std::enable_if_t<kIsMArray<Input> && kIsMArray<Output>> Jacobian(
-      const Input& X, Output& J) const {
+  template <TensorLike Input, TensorLike Output>
+  void Jacobian(const Input& X, Output& J) const {
     MDECPP_VERIFY(IsWellDefined(), "Operator is not well-defined");
     MDECPP_VERIFY(X.GetExtent(0) == n_dims_, "Input dimension mismatch");
 
@@ -162,25 +159,23 @@ class Operator {
   /// @param v Tangent direction with shape (n_dims, batch_size)
   /// @param Jv Jacobian-vector product with shape (n_codims, batch_size)
   /// [output]
-  template <typename Input, typename Tangent, typename Output>
-  std::enable_if_t<kIsMArray<Input> && kIsMArray<Tangent> && kIsMArray<Output>>
-  Forward(const Input& X, const Tangent& v, Output& Jv) const {
+  template <TensorLike Input, TensorLike Tangent, TensorLike Output>
+  void Forward(const Input& X, const Tangent& v, Output& Jv) const {
     MDECPP_VERIFY(IsWellDefined(), "Operator is not well-defined");
     MDECPP_VERIFY(X.GetExtent(0) == n_dims_ && v.GetExtent(0) == n_dims_,
                   "Input dimension mismatch");
-
     static_cast<const Derived*>(this)->ForwardImpl(X, v, Jv);
 
     MDECPP_VERIFY(Jv.GetExtent(0) == n_codims_,
                   "Output dimension mismatch in Forward");
   }
 
-  /// @brief Backward mode automatic differentiation: vector-Jacobian transpose
-  /// product
+  /// @brief Backward mode automatic differentiation: vector-Jacobian
+  /// transpose product
   ///
   /// Computes J^T z = J(x)^T * z where J(x) is the Jacobian at x and z is an
-  /// adjoint (cotangent) vector. This is the fundamental operation in backward
-  /// mode automatic differentiation (backpropagation).
+  /// adjoint (cotangent) vector. This is the fundamental operation in
+  /// backward mode automatic differentiation (backpropagation).
   ///
   /// For f: R^n → R^m, given x ∈ R^n and z ∈ R^m, computes:
   /// J^T z = Df(x)^T · z ∈ R^n
@@ -192,9 +187,8 @@ class Operator {
   /// @param z Adjoint vector with shape (n_codims, batch_size)
   /// @param JTz Vector-Jacobian transpose product with shape (n_dims,
   /// batch_size) [output]
-  template <typename Input, typename Adjoint, typename Output>
-  std::enable_if_t<kIsMArray<Input> && kIsMArray<Adjoint> && kIsMArray<Output>>
-  Backward(const Input& X, const Adjoint& z, Output& JTz) const {
+  template <TensorLike Input, TensorLike Adjoint, TensorLike Output>
+  void Backward(const Input& X, const Adjoint& z, Output& JTz) const {
     MDECPP_VERIFY(IsWellDefined(), "Operator is not well-defined");
     MDECPP_VERIFY(X.GetExtent(0) == n_dims_ && z.GetExtent(0) == n_codims_,
                   "Dimension mismatch in Backward");
@@ -233,14 +227,15 @@ class Operator {
   /// @tparam Output Output tensor type
   /// @param X Input tensor with shape (n_dims, ...)
   /// @param Y Output tensor with shape (n_codims, ...) [output]
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     (void)X;
     (void)Y;
     MDECPP_ABORT("EvalImpl not implemented for class " << typeid(*this).name());
   }
 
-  /// @brief Implementation of first-order partial derivative (to be overridden)
+  /// @brief Implementation of first-order partial derivative (to be
+  /// overridden)
   ///
   /// Derived classes with analytical derivatives should override this method.
   ///
@@ -249,7 +244,7 @@ class Operator {
   /// @param X Input tensor with shape (n_dims, ...)
   /// @param dY Output tensor with shape (n_codims, ...) [output]
   /// @param dim Dimension index for partial derivative
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     (void)X;
     (void)dY;
@@ -267,11 +262,11 @@ class Operator {
   /// @tparam Output Jacobian tensor type
   /// @param X Input tensor with shape (n_dims, ...)
   /// @param J Jacobian tensor with shape (n_codims, n_dims, ...) [output]
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void JacobianImpl(const Input& X, Output& J) const {
     // Default implementation: compute Jacobian by calling DiffImpl for each
     // partial derivative
-    using T = typename Output::DType;
+    using T = Output::ElementType;
     const int batch_size = X.GetSize() / n_dims_;
 
     // Allocate temporary storage for derivatives
@@ -289,7 +284,8 @@ class Operator {
         for (int k = 0; k < batch_size; ++k) {
           // J is (n_codims, n_dims, batch_size) in column-major
           // J(i, j, k) at index: i + j * n_codims_ + k * n_codims_ * n_dims_
-          // dY is (n_codims, batch_size), dY(i, k) at index: i + k * n_codims_
+          // dY is (n_codims, batch_size), dY(i, k) at index: i + k *
+          // n_codims_
           J_data[i + n_codims_ * (j + k * n_dims_)] =
               dY_data[i + k * n_codims_];
         }
@@ -308,9 +304,9 @@ class Operator {
   /// @param X Input tensor with shape (n_dims, batch_size)
   /// @param v Tangent direction with shape (n_dims, batch_size)
   /// @param Jv Output Jv with shape (n_codims, batch_size) [output]
-  template <typename Input, typename Tangent, typename Output>
+  template <TensorLike Input, TensorLike Tangent, TensorLike Output>
   void ForwardImpl(const Input& X, const Tangent& v, Output& Jv) const {
-    using T = typename Output::DType;
+    using T = Output::ElementType;
     const int batch_size = X.GetSize() / n_dims_;
 
     // Compute Jv = Σ_j (∂f/∂x_j) * v_j
@@ -344,8 +340,8 @@ class Operator {
 
   /// @brief Implementation of Backward mode (to be overridden)
   ///
-  /// Default implementation computes J^T z using the Jacobian. Derived classes
-  /// can override this for more efficient implementation.
+  /// Default implementation computes J^T z using the Jacobian. Derived
+  /// classes can override this for more efficient implementation.
   ///
   /// @tparam Input Input tensor type
   /// @tparam Adjoint Adjoint vector type
@@ -353,9 +349,9 @@ class Operator {
   /// @param X Input tensor with shape (n_dims, batch_size)
   /// @param z Adjoint vector with shape (n_codims, batch_size)
   /// @param JTz Output J^T z with shape (n_dims, batch_size) [output]
-  template <typename Input, typename Adjoint, typename Output>
+  template <TensorLike Input, typename Adjoint, TensorLike Output>
   void BackwardImpl(const Input& X, const Adjoint& z, Output& JTz) const {
-    using T = typename Output::DType;
+    using T = Output::ElementType;
     const int batch_size = X.GetSize() / n_dims_;
 
     T* JTz_data = JTz.Write();
@@ -446,9 +442,9 @@ class Composition : public Operator<Composition<Lhs, Rhs>> {
 
  protected:
   /// @brief Evaluate composition: f(g(X))
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
-    using T = typename Output::DType;
+    using T = Output::ElementType;
     const int batch_size = X.GetSize() / this->n_dims_;
 
     // Allocate temporary storage for g(X)
@@ -462,9 +458,9 @@ class Composition : public Operator<Composition<Lhs, Rhs>> {
   }
 
   /// @brief Compute derivative using chain rule
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
-    using T = typename Output::DType;
+    using T = Output::ElementType;
     const int batch_size = X.GetSize() / this->n_dims_;
     const int n_inner = rhs_->GetNCodims();
 
@@ -480,31 +476,18 @@ class Composition : public Operator<Composition<Lhs, Rhs>> {
     rhs_->Diff(X, dG, dim);
 
     // Step 3: Chain rule: dY = Σ_k (∂f/∂g_k)(g(X)) · (∂g_k/∂x_dim)
-    T* dY_data = dY.Write();
-    const T* dG_data = dG.Read();
-
-    // Initialize dY to zero
-    for (int i = 0; i < this->n_codims_ * batch_size; ++i) {
-      dY_data[i] = T(0);
-    }
-
+    dY.SetZeros();
     for (int k = 0; k < n_inner; ++k) {
       lhs_->Diff(G, tmp, k);
-      const T* temp_data = tmp.Read();
-
-      for (int i = 0; i < this->n_codims_; ++i) {
-        for (int p = 0; p < batch_size; ++p) {
-          dY_data[i + p * this->n_codims_] +=
-              temp_data[i + p * this->n_codims_] * dG_data[k + p * n_inner];
-        }
-      }
+      tmp *= dG.Slice(0, k);
+      dY += tmp;
     }
   }
 
   /// @brief Forward mode for composition using chain rule
-  template <typename Input, typename Tangent, typename Output>
+  template <TensorLike Input, TensorLike Tangent, TensorLike Output>
   void ForwardImpl(const Input& X, const Tangent& v, Output& Jv) const {
-    using T = typename Output::DType;
+    using T = Output::ElementType;
     const int batch_size = X.GetSize() / this->n_dims_;
     const int n_inner = rhs_->GetNCodims();
 
@@ -520,9 +503,9 @@ class Composition : public Operator<Composition<Lhs, Rhs>> {
   }
 
   /// @brief Backward mode for composition using chain rule
-  template <typename Input, typename Adjoint, typename Output>
+  template <TensorLike Input, TensorLike Adjoint, TensorLike Output>
   void BackwardImpl(const Input& X, const Adjoint& z, Output& JTz) const {
-    using T = typename Output::DType;
+    using T = Output::ElementType;
     const int batch_size = X.GetSize() / this->n_dims_;
     const int n_inner = rhs_->GetNCodims();
 
@@ -582,50 +565,30 @@ class Multiply : public Operator<Multiply<Lhs, Rhs>> {
   }
 
  protected:
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
-    using T = typename Output::DType;
+    using T = Output::ElementType;
     const int batch_size = X.GetSize() / this->n_dims_;
     DMatrix<T> F(this->n_codims_, batch_size);
     DMatrix<T> G(this->n_codims_, batch_size);
-
     lhs_->Eval(X, F);
     rhs_->Eval(X, G);
-
-    T* Y_data = Y.Write();
-    const T* F_data = F.Read();
-    const T* G_data = G.Read();
-
-    const int total_size = this->n_codims_ * batch_size;
-    for (int i = 0; i < total_size; ++i) {
-      Y_data[i] = F_data[i] * G_data[i];
-    }
+    Y = F * G;
   }
 
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
-    using T = typename Output::DType;
+    using T = Output::ElementType;
     const int batch_size = X.GetSize() / this->n_dims_;
     DMatrix<T> F(this->n_codims_, batch_size);
     DMatrix<T> G(this->n_codims_, batch_size);
     DMatrix<T> dF(this->n_codims_, batch_size);
     DMatrix<T> dG(this->n_codims_, batch_size);
-
     lhs_->Eval(X, F);
     rhs_->Eval(X, G);
     lhs_->Diff(X, dF, dim);
     rhs_->Diff(X, dG, dim);
-
-    T* dY_data = dY.Write();
-    const T* F_data = F.Read();
-    const T* G_data = G.Read();
-    const T* dF_data = dF.Read();
-    const T* dG_data = dG.Read();
-
-    const int total_size = this->n_codims_ * batch_size;
-    for (int i = 0; i < total_size; ++i) {
-      dY_data[i] = dF_data[i] * G_data[i] + F_data[i] * dG_data[i];
-    }
+    dY = (dF * G) + (F * dG);
   }
 
  private:
@@ -672,44 +635,26 @@ class Add : public Operator<Add<Lhs, Rhs>> {
   }
 
  protected:
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
-    using T = typename Output::DType;
+    using T = Output::ElementType;
     const int batch_size = X.GetSize() / this->n_dims_;
     DMatrix<T> F(this->n_codims_, batch_size);
     DMatrix<T> G(this->n_codims_, batch_size);
-
     lhs_->Eval(X, F);
     rhs_->Eval(X, G);
-
-    T* Y_data = Y.Write();
-    const T* F_data = F.Read();
-    const T* G_data = G.Read();
-
-    const int total_size = this->n_codims_ * batch_size;
-    for (int i = 0; i < total_size; ++i) {
-      Y_data[i] = F_data[i] + G_data[i];
-    }
+    Y = F + G;
   }
 
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
-    using T = typename Output::DType;
+    using T = Output::ElementType;
     const int batch_size = X.GetSize() / this->n_dims_;
     DMatrix<T> dF(this->n_codims_, batch_size);
     DMatrix<T> dG(this->n_codims_, batch_size);
-
     lhs_->Diff(X, dF, dim);
     rhs_->Diff(X, dG, dim);
-
-    T* dY_data = dY.Write();
-    const T* dF_data = dF.Read();
-    const T* dG_data = dG.Read();
-
-    const int total_size = this->n_codims_ * batch_size;
-    for (int i = 0; i < total_size; ++i) {
-      dY_data[i] = dF_data[i] + dG_data[i];
-    }
+    dY = dF + dG;
   }
 
  private:

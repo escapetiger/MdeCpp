@@ -12,6 +12,7 @@
 #include <gtest/gtest.h>
 #include "common/common.h"
 #include "generic/mindex.h"
+#include "generic/miterator.h"
 
 namespace mdecpp {
 
@@ -41,7 +42,7 @@ TEST(MShape, DynamicShape) {
   EXPECT_EQ(shape.GetSize(), 12);
 }
 
-TEST(MShape, MixedShape) {
+TEST(MShape, UnalignedShape) {
   MShape<3, kDynamicExtent> shape(4);  // Pass single dynamic extent
   EXPECT_EQ(shape.GetRank(), 2);
   EXPECT_EQ(shape.GetDynamicRank(), 1);
@@ -50,6 +51,44 @@ TEST(MShape, MixedShape) {
   EXPECT_EQ(shape.GetExtent(0), 3);
   EXPECT_EQ(shape.GetExtent(1), 4);
   EXPECT_EQ(shape.GetSize(), 12);
+}
+
+TEST(MShape, UnalignedShapeMultipleDynamic) {
+  // Mixed: static, dynamic, static, dynamic
+  MShape<2, kDynamicExtent, 3, kDynamicExtent> shape(4, 5);
+  EXPECT_EQ(shape.GetRank(), 4);
+  EXPECT_EQ(shape.GetDynamicRank(), 2);
+  EXPECT_FALSE(shape.IsStatic());
+  EXPECT_FALSE(shape.IsDynamic());
+
+  // Verify each extent
+  EXPECT_EQ(shape.GetExtent(0), 2);   // Static
+  EXPECT_EQ(shape.GetExtent(1), 4);   // Dynamic (first)
+  EXPECT_EQ(shape.GetExtent(2), 3);   // Static
+  EXPECT_EQ(shape.GetExtent(3), 5);   // Dynamic (second)
+  EXPECT_EQ(shape.GetSize(), 2 * 4 * 3 * 5);
+}
+
+TEST(MShape, UnalignedShapeDynamicFirst) {
+  // Dynamic extent at the beginning
+  MShape<kDynamicExtent, 3, 4> shape(2);
+  EXPECT_EQ(shape.GetRank(), 3);
+  EXPECT_EQ(shape.GetDynamicRank(), 1);
+  EXPECT_EQ(shape.GetExtent(0), 2);   // Dynamic
+  EXPECT_EQ(shape.GetExtent(1), 3);   // Static
+  EXPECT_EQ(shape.GetExtent(2), 4);   // Static
+  EXPECT_EQ(shape.GetSize(), 24);
+}
+
+TEST(MShape, UnalignedShapeDynamicLast) {
+  // Dynamic extent at the end
+  MShape<2, 3, kDynamicExtent> shape(5);
+  EXPECT_EQ(shape.GetRank(), 3);
+  EXPECT_EQ(shape.GetDynamicRank(), 1);
+  EXPECT_EQ(shape.GetExtent(0), 2);   // Static
+  EXPECT_EQ(shape.GetExtent(1), 3);   // Static
+  EXPECT_EQ(shape.GetExtent(2), 5);   // Dynamic
+  EXPECT_EQ(shape.GetSize(), 30);
 }
 
 TEST(MShape, ArrayAccess) {
@@ -81,7 +120,7 @@ TEST(LayoutLeft, Strides) {
   EXPECT_EQ(map.GetStride(1), 3);
 }
 
-TEST(LayoutLeft, MultiToLinear) {
+TEST(LayoutLeft, Fold) {
   MShape<3, 4> shape;
   LayoutLeft::Map<MShape<3, 4>> map(shape);
 
@@ -93,34 +132,34 @@ TEST(LayoutLeft, MultiToLinear) {
   EXPECT_EQ(map(2, 3), 11);  // 2 + 3*3 = 11
 }
 
-TEST(LayoutLeft, LinearToMulti) {
+TEST(LayoutLeft, Unfold) {
   MShape<3, 4> shape;
   LayoutLeft::Map<MShape<3, 4>> map(shape);
 
   int multi_idx[2];
 
-  // Linear 0 → (0, 0)
-  map.LinearToMulti(0, multi_idx);
+  // Offset 0 → (0, 0)
+  map.Unfold(0, multi_idx);
   EXPECT_EQ(multi_idx[0], 0);
   EXPECT_EQ(multi_idx[1], 0);
 
-  // Linear 1 → (1, 0)
-  map.LinearToMulti(1, multi_idx);
+  // Offset 1 → (1, 0)
+  map.Unfold(1, multi_idx);
   EXPECT_EQ(multi_idx[0], 1);
   EXPECT_EQ(multi_idx[1], 0);
 
-  // Linear 3 → (0, 1)
-  map.LinearToMulti(3, multi_idx);
+  // Offset 3 → (0, 1)
+  map.Unfold(3, multi_idx);
   EXPECT_EQ(multi_idx[0], 0);
   EXPECT_EQ(multi_idx[1], 1);
 
-  // Linear 7 → (1, 2)
-  map.LinearToMulti(7, multi_idx);
+  // Offset 7 → (1, 2)
+  map.Unfold(7, multi_idx);
   EXPECT_EQ(multi_idx[0], 1);
   EXPECT_EQ(multi_idx[1], 2);
 
-  // Linear 11 → (2, 3)
-  map.LinearToMulti(11, multi_idx);
+  // Offset 11 → (2, 3)
+  map.Unfold(11, multi_idx);
   EXPECT_EQ(multi_idx[0], 2);
   EXPECT_EQ(multi_idx[1], 3);
 }
@@ -129,12 +168,12 @@ TEST(LayoutLeft, BidirectionalConsistency) {
   MShape<3, 4> shape;
   LayoutLeft::Map<MShape<3, 4>> map(shape);
 
-  // For all multi-indices, check multi → linear → multi consistency
+  // For all multi-indices, check multi → offset → multi consistency
   for (int i = 0; i < 3; ++i) {
     for (int j = 0; j < 4; ++j) {
-      int linear = map(i, j);
+      int offset = map(i, j);
       int multi_idx[2];
-      map.LinearToMulti(linear, multi_idx);
+      map.Unfold(offset, multi_idx);
       EXPECT_EQ(multi_idx[0], i);
       EXPECT_EQ(multi_idx[1], j);
     }
@@ -166,7 +205,7 @@ TEST(LayoutRight, Strides) {
   EXPECT_EQ(map.GetStride(1), 1);
 }
 
-TEST(LayoutRight, MultiToLinear) {
+TEST(LayoutRight, Fold) {
   MShape<3, 4> shape;
   LayoutRight::Map<MShape<3, 4>> map(shape);
 
@@ -178,25 +217,25 @@ TEST(LayoutRight, MultiToLinear) {
   EXPECT_EQ(map(2, 3), 11);  // 2*4 + 3 = 11
 }
 
-TEST(LayoutRight, LinearToMulti) {
+TEST(LayoutRight, Unfold) {
   MShape<3, 4> shape;
   LayoutRight::Map<MShape<3, 4>> map(shape);
 
   int multi_idx[2];
 
   // Row-major memory layout (last dimension varies fastest in memory)
-  // Linear 0 → (0, 0)
-  map.LinearToMulti(0, multi_idx);
+  // Offset 0 → (0, 0)
+  map.Unfold(0, multi_idx);
   EXPECT_EQ(multi_idx[0], 0);
   EXPECT_EQ(multi_idx[1], 0);
 
-  // Linear 1 → (0, 1) in row-major memory order
-  map.LinearToMulti(1, multi_idx);
+  // Offset 1 → (0, 1) in row-major memory order
+  map.Unfold(1, multi_idx);
   EXPECT_EQ(multi_idx[0], 0);
   EXPECT_EQ(multi_idx[1], 1);
 
-  // Linear 3 → (0, 3)
-  map.LinearToMulti(3, multi_idx);
+  // Offset 3 → (0, 3)
+  map.Unfold(3, multi_idx);
   EXPECT_EQ(multi_idx[0], 0);
   EXPECT_EQ(multi_idx[1], 3);
 }
@@ -205,13 +244,13 @@ TEST(LayoutRight, BidirectionalConsistency) {
   MShape<3, 4> shape;
   LayoutRight::Map<MShape<3, 4>> map(shape);
 
-  // For all linear indices, check linear → multi → linear consistency
-  for (int linear = 0; linear < 12; ++linear) {
+  // For all iteration offsets, check offset → multi → offset consistency
+  for (int offset = 0; offset < 12; ++offset) {
     int multi_idx[2];
-    map.LinearToMulti(linear, multi_idx);
+    map.Unfold(offset, multi_idx);
     int reconstructed = map(multi_idx[0], multi_idx[1]);
-    // Note: For LayoutRight, linear iteration order != memory offset
-    // So we check linear → multi is consistent with iteration order
+    // Note: For LayoutRight, iteration order != memory offset
+    // So we check offset → multi is consistent with iteration order
     EXPECT_GE(multi_idx[0], 0);
     EXPECT_LT(multi_idx[0], 3);
     EXPECT_GE(multi_idx[1], 0);
@@ -238,7 +277,7 @@ TEST(LayoutStride, CustomStrides) {
   EXPECT_EQ(map.GetStride(1), 1);
 }
 
-TEST(LayoutStride, MultiToLinear) {
+TEST(LayoutStride, Fold) {
   MShape<3, 4> shape;
   int strides[] = {4, 1};
   LayoutStride::Map<MShape<3, 4>> map(shape, strides);
@@ -309,18 +348,18 @@ TEST(MIndex, ConstructionFromMap) {
   LayoutLeft::Map<MShape<3, 4>> map(shape);
   MIndex<MShape<3, 4>> idx(map);
 
-  EXPECT_EQ(idx.GetLinear(), 0);
+  EXPECT_EQ(idx.GetOffset(), 0);
   EXPECT_EQ(idx[0], 0);
   EXPECT_EQ(idx[1], 0);
 }
 
-TEST(MIndex, SetLinear) {
+TEST(MIndex, SetOffset) {
   MShape<3, 4> shape;
   LayoutLeft::Map<MShape<3, 4>> map(shape);
   MIndex<MShape<3, 4>> idx(map);
 
-  idx.SetLinear(7);
-  EXPECT_EQ(idx.GetLinear(), 7);
+  idx.SetOffset(7);
+  EXPECT_EQ(idx.GetOffset(), 7);
   EXPECT_EQ(idx[0], 1);  // 7 % 3 = 1
   EXPECT_EQ(idx[1], 2);  // 7 / 3 = 2
 }
@@ -330,10 +369,10 @@ TEST(MIndex, SetMulti) {
   LayoutLeft::Map<MShape<3, 4>> map(shape);
   MIndex<MShape<3, 4>> idx(map);
 
-  idx.SetMulti(1, 2);
+  idx.SetMultiIndex(1, 2);
   EXPECT_EQ(idx[0], 1);
   EXPECT_EQ(idx[1], 2);
-  EXPECT_EQ(idx.GetLinear(), 7);  // 1 + 2*3 = 7
+  EXPECT_EQ(idx.GetOffset(), 7);  // 1 + 2*3 = 7
 }
 
 TEST(MIndex, SetMultiArray) {
@@ -341,10 +380,10 @@ TEST(MIndex, SetMultiArray) {
   LayoutLeft::Map<MShape<3, 4>> map(shape);
   MIndex<MShape<3, 4>> idx(map);
 
-  idx.SetMulti(2, 3);  // Pass indices directly, not as array
+  idx.SetMultiIndex(2, 3);  // Pass indices directly, not as array
   EXPECT_EQ(idx[0], 2);
   EXPECT_EQ(idx[1], 3);
-  EXPECT_EQ(idx.GetLinear(), 11);  // 2 + 3*3 = 11
+  EXPECT_EQ(idx.GetOffset(), 11);  // 2 + 3*3 = 11
 }
 
 TEST(MIndex, GetAccessors) {
@@ -352,7 +391,7 @@ TEST(MIndex, GetAccessors) {
   LayoutLeft::Map<MShape<3, 4>> map(shape);
   MIndex<MShape<3, 4>> idx(map);
 
-  idx.SetMulti(1, 2);
+  idx.SetMultiIndex(1, 2);
   EXPECT_EQ(idx.GetExtent(0), 3);
   EXPECT_EQ(idx.GetExtent(1), 4);
   EXPECT_EQ(idx.GetStride(0), 1);
@@ -365,8 +404,8 @@ TEST(MIndex, DynamicShape) {
   LayoutLeft::Map<MShape<kDynamicExtent, kDynamicExtent>> map(shape);
   MIndex<MShape<kDynamicExtent, kDynamicExtent>> idx(map);
 
-  idx.SetMulti(1, 2);
-  EXPECT_EQ(idx.GetLinear(), 7);
+  idx.SetMultiIndex(1, 2);
+  EXPECT_EQ(idx.GetOffset(), 7);
   EXPECT_EQ(idx[0], 1);
   EXPECT_EQ(idx[1], 2);
 }
@@ -381,7 +420,7 @@ TEST(MIterator, Construction) {
   MIterator<MShape<2, 3>> iter(map);
 
   EXPECT_FALSE(iter.IsExhausted());
-  EXPECT_EQ(iter.GetLinear(), 0);
+  EXPECT_EQ(iter.GetOffset(), 0);
   EXPECT_EQ(iter[0], 0);
   EXPECT_EQ(iter[1], 0);
 }
@@ -439,10 +478,10 @@ TEST(MIterator, Reset) {
 
   ++iter;
   ++iter;
-  EXPECT_EQ(iter.GetLinear(), 2);
+  EXPECT_EQ(iter.GetOffset(), 2);
 
   iter.Reset();
-  EXPECT_EQ(iter.GetLinear(), 0);
+  EXPECT_EQ(iter.GetOffset(), 0);
   EXPECT_EQ(iter[0], 0);
   EXPECT_EQ(iter[1], 0);
 }
@@ -454,7 +493,7 @@ TEST(MIterator, GetIndex) {
 
   ++iter;
   const auto& idx = iter.GetIndex();
-  EXPECT_EQ(idx.GetLinear(), 1);
+  EXPECT_EQ(idx.GetOffset(), 1);
   EXPECT_EQ(idx[0], 1);
   EXPECT_EQ(idx[1], 0);
 }
@@ -506,8 +545,8 @@ TEST(TypeAliases, DShape) {
 
 TEST(TypeAliases, DIndex) {
   DIndex<2> idx(3, 4);
-  idx.SetMulti(1, 2);
-  EXPECT_EQ(idx.GetLinear(), 7);
+  idx.SetMultiIndex(1, 2);
+  EXPECT_EQ(idx.GetOffset(), 7);
 }
 
 TEST(TypeAliases, DIterator) {
@@ -517,8 +556,8 @@ TEST(TypeAliases, DIterator) {
 
 TEST(TypeAliases, SIndex) {
   SIndex<3, 4> idx;
-  idx.SetMulti(1, 2);
-  EXPECT_EQ(idx.GetLinear(), 7);
+  idx.SetMultiIndex(1, 2);
+  EXPECT_EQ(idx.GetOffset(), 7);
 }
 
 TEST(TypeAliases, SIterator) {
@@ -530,9 +569,9 @@ TEST(TypeAliases, SIterator) {
 // Test 8: Compile-time Shape Manipulation
 // ============================================================================
 
-TEST(ShapeManipulation, ReverseShape) {
+TEST(ShapeManipulation, TransposedShape) {
   using OriginalShape = MShape<2, 3, 4>;
-  using ReversedShape = ReverseShape<OriginalShape>;
+  using ReversedShape = TransposedShape<OriginalShape>;
 
   ReversedShape shape;
   EXPECT_EQ(shape.GetExtent(0), 4);
@@ -540,9 +579,9 @@ TEST(ShapeManipulation, ReverseShape) {
   EXPECT_EQ(shape.GetExtent(2), 2);
 }
 
-TEST(ShapeManipulation, PermuteShape) {
+TEST(ShapeManipulation, PermutedShape) {
   using OriginalShape = MShape<2, 3, 4>;
-  using PermutedShape = PermuteShape<OriginalShape, 2, 0, 1>;
+  using PermutedShape = PermutedShape<OriginalShape, 2, 0, 1>;
 
   PermutedShape shape;
   EXPECT_EQ(shape.GetExtent(0), 4);
@@ -569,7 +608,126 @@ TEST(ShapeManipulation, CreatePermuteShape) {
 }
 
 // ============================================================================
-// Test 9: Edge Cases
+// Test 9: Mixed Shape Integration Tests
+// ============================================================================
+
+TEST(UnalignedShape, LayoutLeftWithUnalignedShape) {
+  // Test that Layout works correctly with mixed shapes
+  MShape<2, kDynamicExtent, 3> shape(4);  // Shape: 2 x 4 x 3
+  LayoutLeft::Map<MShape<2, kDynamicExtent, 3>> map(shape);
+
+  EXPECT_EQ(map.GetSize(), 24);
+  EXPECT_EQ(map.GetExtent(0), 2);
+  EXPECT_EQ(map.GetExtent(1), 4);
+  EXPECT_EQ(map.GetExtent(2), 3);
+
+  // Verify strides (column-major)
+  EXPECT_EQ(map.GetStride(0), 1);
+  EXPECT_EQ(map.GetStride(1), 2);      // 2 * 1
+  EXPECT_EQ(map.GetStride(2), 8);      // 2 * 4
+
+  // Verify mapping
+  EXPECT_EQ(map(0, 0, 0), 0);
+  EXPECT_EQ(map(1, 0, 0), 1);
+  EXPECT_EQ(map(0, 1, 0), 2);
+  EXPECT_EQ(map(0, 0, 1), 8);
+  EXPECT_EQ(map(1, 3, 2), 1 + 3*2 + 2*8);  // 1 + 6 + 16 = 23
+}
+
+TEST(UnalignedShape, LayoutRightWithUnalignedShape) {
+  // Test row-major layout with mixed shapes
+  MShape<kDynamicExtent, 3, kDynamicExtent> shape(2, 5);  // Shape: 2 x 3 x 5
+  LayoutRight::Map<MShape<kDynamicExtent, 3, kDynamicExtent>> map(shape);
+
+  EXPECT_EQ(map.GetSize(), 30);
+  EXPECT_EQ(map.GetExtent(0), 2);
+  EXPECT_EQ(map.GetExtent(1), 3);
+  EXPECT_EQ(map.GetExtent(2), 5);
+
+  // Verify strides (row-major)
+  EXPECT_EQ(map.GetStride(0), 15);     // 3 * 5
+  EXPECT_EQ(map.GetStride(1), 5);      // 5
+  EXPECT_EQ(map.GetStride(2), 1);      // 1
+
+  // Verify mapping
+  EXPECT_EQ(map(0, 0, 0), 0);
+  EXPECT_EQ(map(0, 0, 1), 1);
+  EXPECT_EQ(map(0, 1, 0), 5);
+  EXPECT_EQ(map(1, 0, 0), 15);
+  EXPECT_EQ(map(1, 2, 4), 1*15 + 2*5 + 4*1);  // 15 + 10 + 4 = 29
+}
+
+TEST(UnalignedShape, MIndexWithUnalignedShape) {
+  // Test MIndex with mixed shapes
+  MShape<kDynamicExtent, 2, kDynamicExtent> shape(3, 4);  // Shape: 3 x 2 x 4
+  LayoutLeft::Map<MShape<kDynamicExtent, 2, kDynamicExtent>> map(shape);
+  MIndex<MShape<kDynamicExtent, 2, kDynamicExtent>> idx(map);
+
+  idx.SetMultiIndex(1, 1, 2);
+  EXPECT_EQ(idx[0], 1);
+  EXPECT_EQ(idx[1], 1);
+  EXPECT_EQ(idx[2], 2);
+  // Offset: 1 + 1*3 + 2*6 = 1 + 3 + 12 = 16
+  EXPECT_EQ(idx.GetOffset(), 16);
+
+  // Test SetOffset with mixed shape
+  idx.SetOffset(10);
+  // 10 = i + j*3 + k*6
+  // i = 10 % 3 = 1, temp = 10/3 = 3
+  // j = 3 % 2 = 1, k = 3/2 = 1
+  // So: (1, 1, 1)
+  EXPECT_EQ(idx[0], 1);
+  EXPECT_EQ(idx[1], 1);
+  EXPECT_EQ(idx[2], 1);
+}
+
+TEST(UnalignedShape, MIteratorWithUnalignedShape) {
+  // Test MIterator with mixed shapes
+  MShape<2, kDynamicExtent> shape(3);  // Shape: 2 x 3
+  LayoutLeft::Map<MShape<2, kDynamicExtent>> map(shape);
+  MIterator<MShape<2, kDynamicExtent>> iter(map);
+
+  EXPECT_EQ(iter.GetLimit(), 6);
+  EXPECT_FALSE(iter.IsExhausted());
+
+  // Iterate through all elements
+  int count = 0;
+  while (!iter.IsExhausted()) {
+    EXPECT_GE(iter[0], 0);
+    EXPECT_LT(iter[0], 2);
+    EXPECT_GE(iter[1], 0);
+    EXPECT_LT(iter[1], 3);
+    ++count;
+    ++iter;
+  }
+  EXPECT_EQ(count, 6);
+}
+
+TEST(UnalignedShape, ComplexUnalignedShape) {
+  // Test a complex mixed shape with multiple dynamic extents
+  MShape<kDynamicExtent, 2, kDynamicExtent, 3, kDynamicExtent> shape(4, 5, 6);
+  // Shape: 4 x 2 x 5 x 3 x 6
+
+  EXPECT_EQ(shape.GetRank(), 5);
+  EXPECT_EQ(shape.GetDynamicRank(), 3);
+  EXPECT_EQ(shape.GetExtent(0), 4);   // Dynamic
+  EXPECT_EQ(shape.GetExtent(1), 2);   // Static
+  EXPECT_EQ(shape.GetExtent(2), 5);   // Dynamic
+  EXPECT_EQ(shape.GetExtent(3), 3);   // Static
+  EXPECT_EQ(shape.GetExtent(4), 6);   // Dynamic
+  EXPECT_EQ(shape.GetSize(), 4 * 2 * 5 * 3 * 6);
+
+  // Test with LayoutLeft
+  LayoutLeft::Map<MShape<kDynamicExtent, 2, kDynamicExtent, 3, kDynamicExtent>> map(shape);
+  EXPECT_EQ(map.GetStride(0), 1);
+  EXPECT_EQ(map.GetStride(1), 4);      // 4
+  EXPECT_EQ(map.GetStride(2), 8);      // 4 * 2
+  EXPECT_EQ(map.GetStride(3), 40);     // 4 * 2 * 5
+  EXPECT_EQ(map.GetStride(4), 120);    // 4 * 2 * 5 * 3
+}
+
+// ============================================================================
+// Test 10: Edge Cases
 // ============================================================================
 
 TEST(EdgeCases, Rank0) {
@@ -599,8 +757,8 @@ TEST(EdgeCases, PastTheEndIterator) {
   MIndex<MShape<2, 3>> idx(map);
 
   // Set to past-the-end
-  idx.SetLinear(6);
-  EXPECT_EQ(idx.GetLinear(), 6);
+  idx.SetOffset(6);
+  EXPECT_EQ(idx.GetOffset(), 6);
   // Multi-indices not updated for past-the-end
 }
 

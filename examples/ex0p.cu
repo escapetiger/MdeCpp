@@ -7,7 +7,7 @@ int main(int argc, char const* argv[]) {
 
   // 2. Create an mdecpp::Array of doubles
   const int N = 10;
-  mdecpp::UArray<double> data(N);
+  mdecpp::VectorXr data(N);
 
   // 3. Initialize the array on the host
   for (int i = 0; i < N; i++) {
@@ -17,12 +17,13 @@ int main(int argc, char const* argv[]) {
   data.Print();
 
   // Access device memory for writing
-  double* d_ptr = data.ReadWrite(true);
+  mdecpp::real_t* d_ptr = data.ReadWrite(true);
   mdecpp::Forall(N, [=] MDECPP_HOST_DEVICE(int i) { d_ptr[i] *= 2.0; });
   data.GetMemory().PrintFlags();
 
   // Access host data (implicitly synchronizes)
-  const double* h_ptr = data.Read(false);  // host pointer, now synchronized
+  const mdecpp::real_t* h_ptr =
+      data.Read(false);  // host pointer, now synchronized
   data.GetMemory().PrintFlags();
   data.Print();
   return 0;

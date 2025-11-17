@@ -7,13 +7,14 @@
 // E-mail: yicaim@stu.xmu.edu.cn
 // ============================================================================
 
-#ifndef MDECPP_PERM_H_
-#define MDECPP_PERM_H_
+#ifndef MDECPP_PERMUTATION_H_
+#define MDECPP_PERMUTATION_H_
 
 #include <algorithm>
 #include <cmath>
 
 #include "generic/error.h"
+#include "generic/concepts.h"
 
 namespace mdecpp {
 
@@ -260,10 +261,10 @@ class Prime {
 /// @code
 /// double r = RadicalInverse<double>(2, 5);  // Returns 0.625
 /// @endcode
-template <typename T>
+template <FloatingPoint T>
 T RadicalInverse(int base, int value) {
   MDECPP_VERIFY(base >= 2, "base must be >= 2");
-  const T inv_base = 1 / static_cast<T>(base);
+  const T inv_base = 1 / T(base);
   T inv_base_n = 1;
   int inverse = 0;
   for (int n; value > 0; value = n) {
@@ -272,7 +273,7 @@ T RadicalInverse(int base, int value) {
     inverse = inverse * base + d;
     inv_base_n *= inv_base;
   }
-  return static_cast<T>(inverse) * inv_base_n;
+  return T(inverse) * inv_base_n;
 }
 
 /// @brief Compute scrambled radical inverse with permutation
@@ -292,10 +293,10 @@ T RadicalInverse(int base, int value) {
 /// int perm[3] = {0, 2, 1};  // Permutation for base 3
 /// double r = RadicalInverseScrambled<double>(3, perm, 4);
 /// @endcode
-template <typename T>
+template <FloatingPoint T>
 T RadicalInverseScrambled(int base, const int* perm, int value) {
   MDECPP_VERIFY(base >= 2, "base must be >= 2");
-  const T inv_base = 1. / static_cast<T>(base);
+  const T inv_base = 1. / T(base);
   T inv_base_n = 1.;
   int inverse = 0;
   for (int n, d; value > 0; value = n) {
@@ -304,7 +305,7 @@ T RadicalInverseScrambled(int base, const int* perm, int value) {
     inverse = inverse * base + perm[d];
     inv_base_n *= inv_base;
   }
-  return static_cast<T>(inverse) * inv_base_n;
+  return T(inverse) * inv_base_n;
 }
 
 /// @brief Compute radical inverse for multi-dimensional sequences
@@ -327,7 +328,7 @@ T RadicalInverseScrambled(int base, const int* perm, int value) {
 /// double x = RadicalInverse<double>(0, 2, nullptr, i);  // Base 2
 /// double y = RadicalInverse<double>(1, 3, nullptr, i);  // Base 3
 /// @endcode
-template <typename T>
+template <FloatingPoint T>
 T RadicalInverse(int dim, int base, const int* perm, int value) {
   // Halton & Hammersley sequences for bases 2 and 3 exhibit reasonably good
   // distribution and don't need to be scrambled.

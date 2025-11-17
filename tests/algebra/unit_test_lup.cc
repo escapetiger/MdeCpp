@@ -132,11 +132,11 @@ TYPED_TEST_SUITE(LUPTest, AllMemoryTypes);
 // Test Cases - Out-of-place LUP Decomposition
 // ============================================================================
 
-TYPED_TEST(LUPTest, OutOfPlaceDecomposition3x3Double) {
+TYPED_TEST(LUPTest, OutOfPlaceDecomposition3x3real_t) {
   const int N = 3;
-  DMatrix<double> A(this->kMemType, N, N);
-  DMatrix<double> L(this->kMemType, N, N);
-  DMatrix<double> U(this->kMemType, N, N);
+  DMatrix<real_t> A(this->kMemType, N, N);
+  DMatrix<real_t> L(this->kMemType, N, N);
+  DMatrix<real_t> U(this->kMemType, N, N);
   DVector<int> P(this->kMemType, N);
 
   // Initialize using column-major array
@@ -144,7 +144,7 @@ TYPED_TEST(LUPTest, OutOfPlaceDecomposition3x3Double) {
       1.0, 3.0, 7.0,   // Column 1
       1.0, 3.0, 9.0;   // Column 2
 
-  DMatrix<double> A_copy = A;
+  DMatrix<real_t> A_copy = A;
 
   // Perform LUP decomposition
   LUP(A, L, U, P);
@@ -156,10 +156,10 @@ TYPED_TEST(LUPTest, OutOfPlaceDecomposition3x3Double) {
   EXPECT_TRUE(IsUpperTriangular(U));
 
   // Verify PA = LU
-  DMatrix<double> PA(this->kMemType, N, N);
+  DMatrix<real_t> PA(this->kMemType, N, N);
   ApplyPermutation(A_copy, P, PA);
 
-  DMatrix<double> LU(this->kMemType, N, N);
+  DMatrix<real_t> LU(this->kMemType, N, N);
   MatMul(L, U, LU);
 
   EXPECT_TRUE(MatrixEquals(PA, LU, 1e-10));
@@ -200,9 +200,9 @@ TYPED_TEST(LUPTest, OutOfPlaceDecomposition3x3Float) {
 
 TYPED_TEST(LUPTest, OutOfPlaceDecomposition5x5) {
   const int N = 5;
-  DMatrix<double> A(this->kMemType, N, N);
-  DMatrix<double> L(this->kMemType, N, N);
-  DMatrix<double> U(this->kMemType, N, N);
+  DMatrix<real_t> A(this->kMemType, N, N);
+  DMatrix<real_t> L(this->kMemType, N, N);
+  DMatrix<real_t> U(this->kMemType, N, N);
   DVector<int> P(this->kMemType, N);
 
   // Initialize random-like test matrix (column-major)
@@ -212,7 +212,7 @@ TYPED_TEST(LUPTest, OutOfPlaceDecomposition5x5) {
       3.0, 4.0, 5.0, 8.0, 1.0,   // Column 3
       4.0, 5.0, 6.0, 7.0, 9.0;   // Column 4
 
-  DMatrix<double> A_copy = A;
+  DMatrix<real_t> A_copy = A;
 
   // Perform LUP decomposition
   LUP(A, L, U, P);
@@ -224,10 +224,10 @@ TYPED_TEST(LUPTest, OutOfPlaceDecomposition5x5) {
   EXPECT_TRUE(IsUpperTriangular(U));
 
   // Verify PA = LU
-  DMatrix<double> PA(this->kMemType, N, N);
+  DMatrix<real_t> PA(this->kMemType, N, N);
   ApplyPermutation(A_copy, P, PA);
 
-  DMatrix<double> LU(this->kMemType, N, N);
+  DMatrix<real_t> LU(this->kMemType, N, N);
   MatMul(L, U, LU);
 
   EXPECT_TRUE(MatrixEquals(PA, LU, 1e-10));
@@ -239,7 +239,7 @@ TYPED_TEST(LUPTest, OutOfPlaceDecomposition5x5) {
 
 TYPED_TEST(LUPTest, InPlaceDecomposition3x3) {
   const int N = 3;
-  DMatrix<double> A(this->kMemType, N, N);
+  DMatrix<real_t> A(this->kMemType, N, N);
   DVector<int> P(this->kMemType, N);
 
   // Initialize test matrix
@@ -247,7 +247,7 @@ TYPED_TEST(LUPTest, InPlaceDecomposition3x3) {
       1.0, 3.0, 7.0,   // Column 1
       1.0, 3.0, 9.0;   // Column 2
 
-  DMatrix<double> A_copy = A;
+  DMatrix<real_t> A_copy = A;
 
   // Perform in-place LUP decomposition
   bool success = LUP(A, P);
@@ -255,12 +255,12 @@ TYPED_TEST(LUPTest, InPlaceDecomposition3x3) {
   EXPECT_TRUE(success);
 
   // Extract L and U from A
-  DMatrix<double> L(this->kMemType, N, N);
-  DMatrix<double> U(this->kMemType, N, N);
+  DMatrix<real_t> L(this->kMemType, N, N);
+  DMatrix<real_t> U(this->kMemType, N, N);
 
-  double* L_data = L.HostWrite();
-  double* U_data = U.HostWrite();
-  const double* A_data = A.Read(false);
+  real_t* L_data = L.HostWrite();
+  real_t* U_data = U.HostWrite();
+  const real_t* A_data = A.Read(false);
 
   // Column-major extraction
   for (int j = 0; j < N; j++) {
@@ -280,10 +280,10 @@ TYPED_TEST(LUPTest, InPlaceDecomposition3x3) {
   }
 
   // Verify PA = LU
-  DMatrix<double> PA(this->kMemType, N, N);
+  DMatrix<real_t> PA(this->kMemType, N, N);
   ApplyPermutation(A_copy, P, PA);
 
-  DMatrix<double> LU(this->kMemType, N, N);
+  DMatrix<real_t> LU(this->kMemType, N, N);
   MatMul(L, U, LU);
 
   EXPECT_TRUE(MatrixEquals(PA, LU, 1e-10));
@@ -291,7 +291,7 @@ TYPED_TEST(LUPTest, InPlaceDecomposition3x3) {
 
 TYPED_TEST(LUPTest, InPlaceDecompositionSingularMatrix) {
   const int N = 3;
-  DMatrix<double> A(this->kMemType, N, N);
+  DMatrix<real_t> A(this->kMemType, N, N);
   DVector<int> P(this->kMemType, N);
 
   // Initialize singular matrix (row 2 = 2 * row 1)
@@ -311,12 +311,12 @@ TYPED_TEST(LUPTest, InPlaceDecompositionSingularMatrix) {
 
 TYPED_TEST(LUPTest, SolveWithSeparateLU3x3) {
   const int N = 3;
-  DMatrix<double> A(this->kMemType, N, N);
-  DMatrix<double> L(this->kMemType, N, N);
-  DMatrix<double> U(this->kMemType, N, N);
+  DMatrix<real_t> A(this->kMemType, N, N);
+  DMatrix<real_t> L(this->kMemType, N, N);
+  DMatrix<real_t> U(this->kMemType, N, N);
   DVector<int> P(this->kMemType, N);
-  DVector<double> b(this->kMemType, N);
-  DVector<double> x(this->kMemType, N);
+  DVector<real_t> b(this->kMemType, N);
+  DVector<real_t> x(this->kMemType, N);
 
   // Initialize test system
   A << 2.0, 4.0, 8.0,  // Column 0
@@ -325,7 +325,7 @@ TYPED_TEST(LUPTest, SolveWithSeparateLU3x3) {
 
   b << 4.0, 10.0, 24.0;
 
-  DMatrix<double> A_copy = A;
+  DMatrix<real_t> A_copy = A;
 
   // Decompose
   LUP(A, L, U, P);
@@ -334,10 +334,10 @@ TYPED_TEST(LUPTest, SolveWithSeparateLU3x3) {
   LUPSolve(L, U, P, b, x);
 
   // Verify Ax = b
-  DVector<double> Ax(this->kMemType, N);
-  const double* A_data = A_copy.Read(false);
-  const double* x_data = x.Read(false);
-  double* Ax_data = Ax.HostWrite();
+  DVector<real_t> Ax(this->kMemType, N);
+  const real_t* A_data = A_copy.Read(false);
+  const real_t* x_data = x.Read(false);
+  real_t* Ax_data = Ax.HostWrite();
 
   // Matrix-vector multiply (column-major)
   for (int i = 0; i < N; i++) {
@@ -347,8 +347,8 @@ TYPED_TEST(LUPTest, SolveWithSeparateLU3x3) {
     }
   }
 
-  const double* b_data = b.Read(false);
-  const double* Ax_read = Ax.Read(false);
+  const real_t* b_data = b.Read(false);
+  const real_t* Ax_read = Ax.Read(false);
   for (int i = 0; i < N; i++) {
     EXPECT_NEAR(Ax_read[i], b_data[i], 1e-10);
   }
@@ -360,10 +360,10 @@ TYPED_TEST(LUPTest, SolveWithSeparateLU3x3) {
 
 TYPED_TEST(LUPTest, SolveInPlace3x3) {
   const int N = 3;
-  DMatrix<double> A(this->kMemType, N, N);
+  DMatrix<real_t> A(this->kMemType, N, N);
   DVector<int> P(this->kMemType, N);
-  DVector<double> b(this->kMemType, N);
-  DVector<double> x(this->kMemType, N);
+  DVector<real_t> b(this->kMemType, N);
+  DVector<real_t> x(this->kMemType, N);
 
   // Initialize test system
   A << 2.0, 4.0, 8.0,  // Column 0
@@ -372,7 +372,7 @@ TYPED_TEST(LUPTest, SolveInPlace3x3) {
 
   b << 4.0, 10.0, 24.0;
 
-  DMatrix<double> A_copy = A;
+  DMatrix<real_t> A_copy = A;
 
   // Decompose in-place
   bool success = LUP(A, P);
@@ -382,10 +382,10 @@ TYPED_TEST(LUPTest, SolveInPlace3x3) {
   LUPSolve(A, P, b, x);
 
   // Verify Ax = b
-  DVector<double> Ax(this->kMemType, N);
-  const double* A_data = A_copy.Read(false);
-  const double* x_data = x.Read(false);
-  double* Ax_data = Ax.HostWrite();
+  DVector<real_t> Ax(this->kMemType, N);
+  const real_t* A_data = A_copy.Read(false);
+  const real_t* x_data = x.Read(false);
+  real_t* Ax_data = Ax.HostWrite();
 
   // Matrix-vector multiply (column-major)
   for (int i = 0; i < N; i++) {
@@ -395,8 +395,8 @@ TYPED_TEST(LUPTest, SolveInPlace3x3) {
     }
   }
 
-  const double* b_data = b.Read(false);
-  const double* Ax_read = Ax.Read(false);
+  const real_t* b_data = b.Read(false);
+  const real_t* Ax_read = Ax.Read(false);
   for (int i = 0; i < N; i++) {
     EXPECT_NEAR(Ax_read[i], b_data[i], 1e-10);
   }
@@ -408,9 +408,9 @@ TYPED_TEST(LUPTest, SolveInPlace3x3) {
 
 TYPED_TEST(LUPTest, IdentityMatrix) {
   const int N = 4;
-  DMatrix<double> A(this->kMemType, N, N);
-  DMatrix<double> L(this->kMemType, N, N);
-  DMatrix<double> U(this->kMemType, N, N);
+  DMatrix<real_t> A(this->kMemType, N, N);
+  DMatrix<real_t> L(this->kMemType, N, N);
+  DMatrix<real_t> U(this->kMemType, N, N);
   DVector<int> P(this->kMemType, N);
 
   // Initialize identity matrix (column-major)
@@ -427,7 +427,7 @@ TYPED_TEST(LUPTest, IdentityMatrix) {
   EXPECT_TRUE(IsUpperTriangular(U));
 
   // U should be identity (diagonal elements = 1)
-  const double* U_data = U.Read(false);
+  const real_t* U_data = U.Read(false);
   for (int i = 0; i < N; i++) {
     EXPECT_NEAR(U_data[i * N + i], 1.0, 1e-10);
   }
@@ -435,9 +435,9 @@ TYPED_TEST(LUPTest, IdentityMatrix) {
 
 TYPED_TEST(LUPTest, DiagonalMatrix) {
   const int N = 4;
-  DMatrix<double> A(this->kMemType, N, N);
-  DMatrix<double> L(this->kMemType, N, N);
-  DMatrix<double> U(this->kMemType, N, N);
+  DMatrix<real_t> A(this->kMemType, N, N);
+  DMatrix<real_t> L(this->kMemType, N, N);
+  DMatrix<real_t> U(this->kMemType, N, N);
   DVector<int> P(this->kMemType, N);
 
   // Initialize diagonal matrix (column-major)
@@ -446,7 +446,7 @@ TYPED_TEST(LUPTest, DiagonalMatrix) {
       0.0, 0.0, 4.0, 0.0,   // Column 2
       0.0, 0.0, 0.0, 5.0;   // Column 3
 
-  DMatrix<double> A_copy = A;
+  DMatrix<real_t> A_copy = A;
 
   // Perform LUP decomposition
   LUP(A, L, U, P);
@@ -456,10 +456,10 @@ TYPED_TEST(LUPTest, DiagonalMatrix) {
   EXPECT_TRUE(IsUpperTriangular(U));
 
   // Verify PA = LU
-  DMatrix<double> PA(this->kMemType, N, N);
+  DMatrix<real_t> PA(this->kMemType, N, N);
   ApplyPermutation(A_copy, P, PA);
 
-  DMatrix<double> LU(this->kMemType, N, N);
+  DMatrix<real_t> LU(this->kMemType, N, N);
   MatMul(L, U, LU);
 
   EXPECT_TRUE(MatrixEquals(PA, LU, 1e-10));

@@ -12,7 +12,7 @@
 
 #include <cmath>
 #include <functional>
-#include "./operator.h"
+#include "functional/operator.h"
 
 namespace mdecpp {
 
@@ -23,9 +23,9 @@ namespace mdecpp {
 /// functions using pure CRTP for zero-overhead static polymorphism.
 ///
 /// Derived classes should override EvalImpl and DiffImpl:
-/// - template<typename Input, typename Output>
+/// - template<TensorLike Input, TensorLike Output>
 ///   void EvalImpl(const Input& X, Output& Y) const
-/// - template<typename Input, typename Output>
+/// - template<TensorLike Input, TensorLike Output>
 ///   void DiffImpl(const Input& X, Output& dY, int dim) const
 ///
 /// This design is layout-agnostic: Input/Output can have LayoutLeft or
@@ -52,13 +52,13 @@ class Basis : public Operator<Basis<Derived>> {
 
  protected:
   /// @brief Forward EvalImpl to derived class via CRTP
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     static_cast<const Derived*>(this)->EvalImpl(X, Y);
   }
 
   /// @brief Forward DiffImpl to derived class via CRTP
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     static_cast<const Derived*>(this)->DiffImpl(X, dY, dim);
   }
@@ -71,7 +71,7 @@ class Basis : public Operator<Basis<Derived>> {
 /// configuration of normalization.
 ///
 /// @tparam Derived The derived class type (CRTP pattern)
-template <typename T, typename Derived>
+template <FloatingPoint T, typename Derived>
 class OrthogonalBasis : public Basis<Derived> {
  public:
   using Self = OrthogonalBasis<T, Derived>;
@@ -130,13 +130,13 @@ class OrthogonalBasis : public Basis<Derived> {
 /// P_{n+1}(x) = (a_n * x + b_n) * P_n(x) + c_n * P_{n-1}(x)
 ///
 /// The Derived class must implement:
-/// - template<typename T> T FirstImpl(T x) const
-/// - template<typename T> void CalcCoefsImpl(int n, T& a, T& b,
+/// - template<FloatingPoint T> T FirstImpl(T x) const
+/// - template<FloatingPoint T> void CalcCoefsImpl(int n, T& a, T& b,
 /// T& c) const
 /// - void UpdateMassMatrix() - to recompute mass when normalization changes
 ///
 /// @tparam Derived The derived class type (CRTP pattern)
-template <typename T, typename Derived>
+template <FloatingPoint T, typename Derived>
 class OrthogonalPolynomialBasis : public OrthogonalBasis<T, Derived> {
  public:
   using Self = OrthogonalPolynomialBasis<T, Derived>;
@@ -169,7 +169,7 @@ class OrthogonalPolynomialBasis : public OrthogonalBasis<T, Derived> {
   /// Evaluates the basis values via three-term recurrence formula.
   /// Uses raw pointers for now (layout-agnostic access with MIndex/MIterator
   /// can be added later).
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     const int batch_size = X.GetSize() / this->n_dims_;
     const T* X_data = X.Read();
@@ -214,7 +214,7 @@ class OrthogonalPolynomialBasis : public OrthogonalBasis<T, Derived> {
   ///
   /// Computes the derivatives of the basis functions using the recurrence
   /// relation for derivatives: P'_n(x) can be computed from P_{n-1}(x).
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     const int batch_size = X.GetSize() / this->n_dims_;
     const T* X_data = X.Read();
@@ -302,7 +302,7 @@ class OrthogonalPolynomialBasis : public OrthogonalBasis<T, Derived> {
 ///
 /// The Legendre polynomials on [-1, 1] satisfy the three-term recurrence
 /// relation: P_{n+1}(x) = ((2n+1)*x * P_n(x) - n * P_{n-1}(x)) / (n+1)
-template <typename T>
+template <FloatingPoint T>
 class LegendreBasis : public OrthogonalPolynomialBasis<T, LegendreBasis<T>> {
  public:
   using Self = LegendreBasis<T>;
@@ -349,7 +349,7 @@ class LegendreBasis : public OrthogonalPolynomialBasis<T, LegendreBasis<T>> {
   ///
   /// For transformed interval [low, high], derivatives are scaled by
   /// (2/(high-low))^k
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void DiffK(const Input& X, Output& dY, int k) const {
     MDECPP_VERIFY(k >= 0, "Derivative order must be non-negative");
 
@@ -501,7 +501,7 @@ class LegendreBasis : public OrthogonalPolynomialBasis<T, LegendreBasis<T>> {
 ///
 /// The probabilist's Hermite polynomials satisfy the recurrence:
 /// H_{n+1}(x) = x * H_n(x) - n * H_{n-1}(x)
-template <typename T>
+template <FloatingPoint T>
 class HermiteBasis : public OrthogonalPolynomialBasis<T, HermiteBasis<T>> {
  public:
   using Self = HermiteBasis<T>;
@@ -572,7 +572,7 @@ class HermiteBasis : public OrthogonalPolynomialBasis<T, HermiteBasis<T>> {
 ///
 /// The Chebyshev polynomials of the first kind on [-1, 1] satisfy the
 /// recurrence: T_{n+1}(x) = 2x * T_n(x) - T_{n-1}(x)
-template <typename T>
+template <FloatingPoint T>
 class ChebyshevBasis : public OrthogonalPolynomialBasis<T, ChebyshevBasis<T>> {
  public:
   using Self = ChebyshevBasis<T>;
@@ -687,7 +687,7 @@ class ChebyshevBasis : public OrthogonalPolynomialBasis<T, ChebyshevBasis<T>> {
 /// sin(kω*x)} where ω = 2π/(high-low).
 ///
 /// For max_freq = k, the number of basis functions is 2k + 1.
-template <typename T>
+template <FloatingPoint T>
 class FourierBasis : public OrthogonalBasis<T, FourierBasis<T>> {
  public:
   using Self = FourierBasis<T>;
@@ -756,7 +756,7 @@ class FourierBasis : public OrthogonalBasis<T, FourierBasis<T>> {
   ///
   /// Evaluates: Y[0][i] = 1, Y[2k-1][i] = cos(kω(x-shift)), Y[2k][i] =
   /// sin(kω(x-shift))
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     const int batch_size = X.GetSize() / this->n_dims_;
     const T* X_data = X.Read();
@@ -790,7 +790,7 @@ class FourierBasis : public OrthogonalBasis<T, FourierBasis<T>> {
   ///
   /// Computes derivatives: dY[0]/dx = 0, dY[2k-1]/dx = -kω*sin(kω(x-shift)),
   /// dY[2k]/dx = kω*cos(kω(x-shift))
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     const int batch_size = X.GetSize() / this->n_dims_;
     const T* X_data = X.Read();
@@ -839,7 +839,7 @@ class FourierBasis : public OrthogonalBasis<T, FourierBasis<T>> {
 /// For max_degree = l, the number of basis functions is (l+1)².
 /// The basis includes all Y_l^m for l = 0, ..., max_degree and m = -l, ...,
 /// l.
-template <typename T>
+template <FloatingPoint T>
 class SphericalHarmonicBasis
     : public OrthogonalBasis<T, SphericalHarmonicBasis<T>> {
  public:
@@ -889,7 +889,7 @@ class SphericalHarmonicBasis
   /// @param Y Output data (n_codims × batch_size)
   ///
   /// Evaluates real spherical harmonics Y_l^m(θ, φ)
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     const int batch_size = X.GetSize() / this->n_dims_;
     const T* X_data = X.Read();
@@ -937,7 +937,7 @@ class SphericalHarmonicBasis
   /// @param dim Dimension index for partial derivative (0 for θ, 1 for φ)
   ///
   /// Stub implementation - uses numerical differentiation
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     const int batch_size = X.GetSize() / this->n_dims_;
     T* dY_data = dY.Write();
@@ -1013,7 +1013,7 @@ class SphericalHarmonicBasis
 ///
 /// @tparam T Numeric type (e.g., double, float)
 /// @tparam Derived The derived class type (CRTP pattern)
-template <typename T, typename Derived>
+template <FloatingPoint T, typename Derived>
 class InterpolateBasis : public Basis<Derived> {
  public:
   using Self = InterpolateBasis<T, Derived>;
@@ -1072,7 +1072,7 @@ class InterpolateBasis : public Basis<Derived> {
 /// multiquadric. Input dimension is arbitrary.
 ///
 /// @tparam T Numeric type (e.g., double, float)
-template <typename T>
+template <FloatingPoint T>
 class RadialBasis : public InterpolateBasis<T, RadialBasis<T>> {
  public:
   using Self = RadialBasis<T>;
@@ -1117,7 +1117,7 @@ class RadialBasis : public InterpolateBasis<T, RadialBasis<T>> {
   /// @param Y Output data (n_codims × batch_size)
   ///
   /// Evaluates RBF kernel φ(||x - c_i||) for each center c_i
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     const int batch_size = X.GetSize() / this->n_dims_;
     const T* X_data = X.Read();
@@ -1150,7 +1150,7 @@ class RadialBasis : public InterpolateBasis<T, RadialBasis<T>> {
   // /// @param dim Dimension index for partial derivative
   // ///
   // /// Stub implementation - sets derivatives to zero (should be implemented)
-  // template <typename Input, typename Output>
+  // template <TensorLike Input, TensorLike Output>
   // void DiffImpl(const Input& X, Output& dY, int dim) const {
   //   (void)X;
   //   (void)dim;
@@ -1210,7 +1210,7 @@ class RadialBasis : public InterpolateBasis<T, RadialBasis<T>> {
 /// where w_i are barycentric weights computed from inter-node distances.
 ///
 /// @tparam T Numeric type (e.g., double, float)
-template <typename T>
+template <FloatingPoint T>
 class CardinalBasis : public InterpolateBasis<T, CardinalBasis<T>> {
  public:
   using Self = CardinalBasis<T>;
@@ -1264,7 +1264,7 @@ class CardinalBasis : public InterpolateBasis<T, CardinalBasis<T>> {
   /// Evaluates cardinal basis functions using barycentric formula:
   /// φ_i(x) = (w_i / ||x - x_i||) / Σ_j (w_j / ||x - x_j||)
   /// When x coincides with node i, φ_i(x) = 1 and all others are 0.
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     const int batch_size = X.GetSize() / this->n_dims_;
     const T* X_data = X.Read();
@@ -1324,7 +1324,7 @@ class CardinalBasis : public InterpolateBasis<T, CardinalBasis<T>> {
   // /// @param dim Dimension index for partial derivative
   // ///
   // /// Stub implementation - sets derivatives to zero (should be implemented)
-  // template <typename Input, typename Output>
+  // template <TensorLike Input, TensorLike Output>
   // void DiffImpl(const Input& X, Output& dY, int dim) const {
   //   (void)X;
   //   (void)dim;

@@ -75,6 +75,7 @@
         "stream_ref": "cpp",
         "pardisosupport": "cpp",
         "target": "cpp",
-        "span": "cpp"
+        "span": "cpp",
+        "*.inc": "cpp"
     }
 }

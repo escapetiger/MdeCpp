@@ -8,12 +8,20 @@
 # ============================================================================
 
 list(APPEND SRCS
+    sobol.cc
 )
 
 list(APPEND HDRS
-    perm.h
     generator.h
+    permutation.h
     sampler.h
+    pseudo.h
+    latin.h
+    halton.h
+    hammersley.h
+    sobol.h
+    normal.h
+    spherical.h
 )
 
 convert_filenames_to_full_paths(SRCS)

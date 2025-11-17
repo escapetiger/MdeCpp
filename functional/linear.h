@@ -10,8 +10,8 @@
 #ifndef MDECPP_LINEAR_H_
 #define MDECPP_LINEAR_H_
 
-#include "./operator.h"
 #include "algebra/algops.h"
+#include "functional/operator.h"
 
 namespace mdecpp {
 
@@ -20,8 +20,8 @@ namespace mdecpp {
 /// Constant represents an operator that returns the same constant value
 /// for all inputs: f(x) = c, where c is a constant vector in R^m.
 ///
-/// @tparam T Numeric type (e.g., double, float)
-template <typename T>
+/// @tparam T Floating point type (e.g., double, float)
+template <FloatingPoint T>
 class Constant : public Operator<Constant<T>> {
  public:
   using Self = Constant<T>;
@@ -68,7 +68,7 @@ class Constant : public Operator<Constant<T>> {
   ///
   /// @param X Input tensor (unused)
   /// @param Y Output tensor
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     (void)X;  // Unused parameter
     Y.SetConstants(value_);
@@ -81,7 +81,7 @@ class Constant : public Operator<Constant<T>> {
   /// @param X Input tensor (unused)
   /// @param dY Output derivative tensor
   /// @param dim Dimension index (unused)
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     (void)X;    // Unused parameter
     (void)dim;  // Unused parameter
@@ -89,7 +89,7 @@ class Constant : public Operator<Constant<T>> {
   }
 
   /// @brief Forward mode: Jv = 0 (Jacobian is zero)
-  template <typename Input, typename Tangent, typename Output>
+  template <TensorLike Input, TensorLike Tangent, TensorLike Output>
   void ForwardImpl(const Input& X, const Tangent& v, Output& Jv) const {
     (void)X;  // Unused parameter
     (void)v;  // Unused parameter
@@ -97,7 +97,7 @@ class Constant : public Operator<Constant<T>> {
   }
 
   /// @brief Backward mode: J^T z = 0 (Jacobian is zero)
-  template <typename Input, typename Adjoint, typename Output>
+  template <TensorLike Input, TensorLike Adjoint, TensorLike Output>
   void BackwardImpl(const Input& X, const Adjoint& z, Output& JTz) const {
     (void)X;  // Unused parameter
     (void)z;  // Unused parameter
@@ -114,8 +114,8 @@ class Constant : public Operator<Constant<T>> {
 /// - A is an m × n matrix
 /// - x is the input vector in R^n
 ///
-/// @tparam T Numeric type (e.g., double, float)
-template <typename T>
+/// @tparam T Floating point type (e.g., double, float)
+template <FloatingPoint T>
 class Linear : public Operator<Linear<T>> {
  public:
   using Self = Linear<T>;
@@ -176,7 +176,7 @@ class Linear : public Operator<Linear<T>> {
   ///
   /// @param X Input tensor with shape (n_dims, batch_size)
   /// @param Y Output tensor with shape (n_codims, batch_size)
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     // Y = A * X where A is (n_codims × n_dims), X is (n_dims × batch_size)
     // Result Y is (n_codims × batch_size)
@@ -191,21 +191,21 @@ class Linear : public Operator<Linear<T>> {
   /// @param X Input tensor (unused)
   /// @param dY Output derivative tensor
   /// @param dim Dimension index
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     (void)X;  // Unused parameter
     dY = A_.Slice(1, dim);
   }
 
   /// @brief Forward mode: Jv = Av
-  template <typename Input, typename Tangent, typename Output>
+  template <TensorLike Input, TensorLike Tangent, TensorLike Output>
   void ForwardImpl(const Input& X, const Tangent& v, Output& Jv) const {
     (void)X;            // Unused for linear operator
     MatMul(A_, v, Jv);  // Jv = A * v
   }
 
   /// @brief Backward mode: J^T z = A^T z
-  template <typename Input, typename Adjoint, typename Output>
+  template <TensorLike Input, TensorLike Adjoint, TensorLike Output>
   void BackwardImpl(const Input& X, const Adjoint& z, Output& JTz) const {
     (void)X;                         // Unused for linear operator
     MatMul(A_.Transpose(), z, JTz);  // JTz = A^T * z
@@ -222,8 +222,8 @@ class Linear : public Operator<Linear<T>> {
 /// - b is a translation/bias vector in R^m
 /// - x is the input vector in R^n
 ///
-/// @tparam T Numeric type (e.g., double, float)
-template <typename T>
+/// @tparam T Floating point type (e.g., double, float)
+template <FloatingPoint T>
 class Affine : public Operator<Affine<T>> {
  public:
   using Self = Affine<T>;
@@ -281,7 +281,7 @@ class Affine : public Operator<Affine<T>> {
 
  protected:
   /// @brief Implementation of affine operator evaluation
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     // Y = A * X + b
     MatMul(A_, X, Y);
@@ -289,7 +289,7 @@ class Affine : public Operator<Affine<T>> {
   }
 
   /// @brief Implementation of derivative for affine operator
-  template <typename Input, typename Output>
+  template <TensorLike Input, TensorLike Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     (void)X;  // Unused parameter
 
@@ -303,14 +303,14 @@ class Affine : public Operator<Affine<T>> {
   }
 
   /// @brief Forward mode: Jv = Av (bias doesn't affect Jacobian)
-  template <typename Input, typename Tangent, typename Output>
+  template <TensorLike Input, TensorLike Tangent, TensorLike Output>
   void ForwardImpl(const Input& X, const Tangent& v, Output& Jv) const {
     (void)X;            // Unused parameter
     MatMul(A_, v, Jv);  // Jv = A * v
   }
 
   /// @brief Backward mode: J^T z = A^T z (bias doesn't affect Jacobian)
-  template <typename Input, typename Adjoint, typename Output>
+  template <TensorLike Input, TensorLike Adjoint, TensorLike Output>
   void BackwardImpl(const Input& X, const Adjoint& z, Output& JTz) const {
     (void)X;                         // Unused parameter
     MatMul(A_.Transpose(), z, JTz);  // JTz = A^T * z

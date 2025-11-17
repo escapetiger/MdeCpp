@@ -14,9 +14,9 @@ list(APPEND SRCS
     optparser.cc
     timer.cc
     cuda.cc
-    memory.cc
     device.cc
-    uarray.cc
+    memory.cc
+    # uarray.cc
     marray.cc
 )
 
@@ -24,16 +24,21 @@ list(APPEND HDRS
     globals.h
     error.h
     casts.h
-    numeric.h
+    concepts.h
+    typedefs.h
+    carray.h
     optparser.h
     timer.h
+    numeric.h
     cuda.h
-    memory.h
     device.h
     forall.h
-    uarray.h
-    carray.h
+    memory.h
+    # uarray.h
+    mshape.h
+    mlayout.h
     mindex.h
+    miterator.h
     marray.h
 )
 

@@ -89,6 +89,7 @@
 #include "generic/globals.h"
 #include "generic/casts.h"
 #include "generic/error.h"
+#include "generic/concepts.h"
 
 namespace mdecpp {
 
@@ -181,7 +182,7 @@ class Option {
 /// parser.Parse(argc, argv);
 /// // timestep automatically updated to parsed value or default
 /// @endcode
-template <typename T>
+template <ArithmeticOrString T>
 class Variable : public Option {
  public:
   Variable(const char* short_name, const std::string& long_name,
@@ -485,14 +486,14 @@ class OptionParser {
   std::string OptionToUsage(std::shared_ptr<Option> option) const;
 };
 
-template <typename T>
+template <ArithmeticOrString T>
 Variable<T>::Variable(const char* short_name, const std::string& long_name,
                       const std::string& description)
     : Option(short_name, long_name, description),
       assign_to_(nullptr),
       default_(nullptr) {}
 
-template <typename T>
+template <ArithmeticOrString T>
 Variable<T>::Variable(const char* short_name, const std::string& long_name,
                       const std::string& description, T default_value,
                       T* assign_to)
@@ -502,26 +503,26 @@ Variable<T>::Variable(const char* short_name, const std::string& long_name,
   SetDefault(default_value);
 }
 
-template <typename T>
+template <ArithmeticOrString T>
 inline void Variable<T>::Parse(const std::string& value) {
   this->is_set_ = true;
   SetValue(FromString<T>(value));
 }
 
-template <typename T>
+template <ArithmeticOrString T>
 inline void Variable<T>::AssignTo(T* assign_to) {
   assign_to_ = assign_to;
   UpdateReference();
 }
 
-template <typename T>
+template <ArithmeticOrString T>
 inline bool Variable<T>::GetDefault(std::stringstream& s) const {
   if (!HasDefault()) return false;
   s << *default_;
   return true;
 }
 
-template <typename T>
+template <ArithmeticOrString T>
 inline void Variable<T>::SetDefault(const T& value) {
   default_.reset(new T);
   *default_ = value;
@@ -529,20 +530,20 @@ inline void Variable<T>::SetDefault(const T& value) {
   UpdateReference();
 }
 
-template <typename T>
+template <ArithmeticOrString T>
 inline void Variable<T>::SetValue(const T& value) {
   value_ = value;
   UpdateReference();
 }
 
-template <typename T>
+template <ArithmeticOrString T>
 inline std::string Variable<T>::GetValue() const {
   std::stringstream s;
   s << value_;
   return s.str();
 }
 
-template <typename T>
+template <ArithmeticOrString T>
 inline void Variable<T>::UpdateReference() {
   if (assign_to_) {
     if (!IsSet() && HasDefault()) {

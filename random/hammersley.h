@@ -1,0 +1,145 @@
+// ============================================================================
+// Copyright (C) 2025, MdeCpp team.
+// All rights reserved. See files LICENSE for details.
+//
+// File: random/hammersley.h
+// Author: Yi Cai
+// E-mail: yicaim@stu.xmu.edu.cn
+// ============================================================================
+
+#ifndef MDECPP_HAMMERSLEY_H_
+#define MDECPP_HAMMERSLEY_H_
+
+#include <type_traits>
+#include <vector>
+
+#include "generic/concepts.h"
+#include "generic/mlayout.h"
+#include "generic/numeric.h"
+#include "random/generator.h"
+#include "random/permutation.h"
+
+namespace mdecpp {
+
+// Forward declaration
+template <FloatingPoint T, typename Generator>
+class RandomSampler;
+
+template <FloatingPoint T>
+T Variate(T x);
+
+/// @brief Hammersley quasi-random sequence sampler
+///
+/// Hammersley sequences are similar to Halton sequences but use a simpler
+/// construction for the first dimension, making them particularly efficient
+/// for 2D sampling.
+///
+/// @tparam T The floating-point type for samples
+/// @tparam Generator The random number generator type
+template <FloatingPoint T, typename Generator = UniformGenerator<T>>
+class HammersleySampler : public RandomSampler<T, Generator> {
+ protected:
+  using Base = RandomSampler<T, Generator>;
+  T inv_max_samples_;      ///< 1 / max_samples for first dimension
+  std::vector<int> base_;  ///< Prime bases for dimensions > 0
+  std::vector<const int*> permutation_;  ///< Permutations for scrambling
+  int base_dim_;                         ///< Base dimension offset
+
+ public:
+  /// @brief Constructor
+  /// @param max_samples Maximum number of samples
+  /// @param max_dim Maximum number of dimensions
+  /// @param base_dim Base dimension offset
+  explicit HammersleySampler(int max_samples, int max_dim = 10,
+                             int base_dim = 0)
+      : Base(),
+        base_(max_dim - 1),
+        permutation_(max_dim - 1),
+        base_dim_(base_dim),
+        inv_max_samples_(T(1) / T(max_samples)) {
+    Init(max_dim);
+  }
+
+  /// @brief Constructor with external generator
+  /// @param generator Pointer to external generator
+  /// @param max_samples Maximum number of samples
+  /// @param max_dim Maximum number of dimensions
+  /// @param base_dim Base dimension offset
+  explicit HammersleySampler(Generator* generator, int max_samples,
+                             int max_dim = 10, int base_dim = 0)
+      : Base(generator),
+        base_(max_dim - 1),
+        permutation_(max_dim - 1),
+        base_dim_(base_dim),
+        inv_max_samples_(T(1) / T(max_samples)) {
+    Init(max_dim);
+  }
+
+  /// @brief Sample into a 1D buffer (vector)
+  /// @tparam Buffer TensorLike type (must be 1D)
+  /// @param buffer Output buffer for samples (length m)
+  template <TensorLike Buffer>
+    requires(Buffer::GetRank() == 1)
+  void Sample(Buffer& buffer) {
+    const int m = buffer.GetSize();
+    T* data = buffer.Write();
+    for (int j = 0; j < m; ++j) {
+      data[j] = SampleHammersley(0, j);
+    }
+  }
+
+  /// @brief Sample into a 2D buffer (matrix)
+  /// @tparam Buffer TensorLike type (must be 2D)
+  /// @param buffer Output buffer for samples (matrix)
+  template <TensorLike Buffer>
+    requires(Buffer::GetRank() == 2)
+  void Sample(Buffer& buffer) {
+    if constexpr (std::is_same_v<DefaultLayout, LayoutLeft>) {
+      const int m = buffer.GetExtent(0);
+      const int n = buffer.GetExtent(1);
+      // Column-major: iterate columns (j), then rows (i)
+      for (int j = 0; j < n; ++j) {
+        for (int i = 0; i < m; ++i) {
+          buffer(i, j) = SampleHammersley(j, i);
+        }
+      }
+      return;
+    } else {
+      const int m = buffer.GetExtent(0);
+      const int n = buffer.GetExtent(1);
+      // Row-major: iterate rows (i), then columns (j)
+      for (int i = 0; i < m; ++i) {
+        for (int j = 0; j < n; ++j) {
+          buffer(i, j) = SampleHammersley(j, i);
+        }
+      }
+      return;
+    }
+  }
+
+ private:
+  void Init(int max_dim) {
+    Prime::Get().Find(base_dim_ + max_dim, true);
+    const int* primes = Prime::Get().GetData();
+    const int* prime_sums = Prime::Get().GetCumsum();
+    const int* permutation = LowDiscrepancyPermutation::Get().GetData();
+    for (int i = 0; i < max_dim - 1; ++i) {
+      base_[i] = primes[base_dim_ + i];
+      permutation_[i] = (const int*)(&permutation[prime_sums[base_dim_ + i]]);
+    }
+  }
+
+  T SampleHammersley(int dim, int offset) {
+    if (dim == 0) {
+      return Variate<T>(offset * inv_max_samples_);
+    }
+    int dim_offset = base_dim_ + dim - 1;
+    T radical_inverse = RadicalInverse<T>(dim_offset, base_[dim - 1],
+                                          permutation_[dim - 1], offset);
+    return Variate<T>(radical_inverse);
+  }
+};
+
+}  // namespace mdecpp
+
+#endif  // MDECPP_HAMMERSLEY_H_

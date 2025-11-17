@@ -18,6 +18,8 @@ The project is under development.
 
 2025/11/14: Add view/permute support for MArray; Add functional module.
 
+2025/11/16: Use concept to replace SFINAE; Redesign random module for better performance.
+
 ## Team
 
 Yi CAI (E-mail: <yicaim@stu.xmu.edu.cn>)

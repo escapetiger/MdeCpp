@@ -45,13 +45,14 @@
 #include <limits>
 #include "generic/error.h"
 #include "generic/casts.h"
+#include "generic/concepts.h"
 
 namespace mdecpp {
 
 /// @brief Fuzzy check: x ≈ 0
 /// @param x Value to check
 /// @param tol Tolerance (default: machine epsilon)
-template <typename T, typename = std::enable_if_t<std::is_arithmetic_v<T>>>
+template <Arithmetic T>
 constexpr bool FuzzyZero(T x, T tol = std::numeric_limits<T>::epsilon()) {
   return (std::abs(x) < tol);
 }
@@ -60,7 +61,7 @@ constexpr bool FuzzyZero(T x, T tol = std::numeric_limits<T>::epsilon()) {
 /// @param a First value
 /// @param b Second value
 /// @param tol Tolerance (default: machine epsilon)
-template <typename T, typename = std::enable_if_t<std::is_arithmetic_v<T>>>
+template <Arithmetic T>
 constexpr bool FuzzyEQ(T a, T b, T tol = std::numeric_limits<T>::epsilon()) {
   return (std::abs(a - b) < tol);
 }
@@ -69,7 +70,7 @@ constexpr bool FuzzyEQ(T a, T b, T tol = std::numeric_limits<T>::epsilon()) {
 /// @param a First value
 /// @param b Second value
 /// @param tol Tolerance (default: machine epsilon)
-template <typename T, typename = std::enable_if_t<std::is_arithmetic_v<T>>>
+template <Arithmetic T>
 constexpr bool FuzzyLE(T a, T b, T tol = std::numeric_limits<T>::epsilon()) {
   return (a <= b - tol);
 }
@@ -78,7 +79,7 @@ constexpr bool FuzzyLE(T a, T b, T tol = std::numeric_limits<T>::epsilon()) {
 /// @param a First value
 /// @param b Second value
 /// @param tol Tolerance (default: machine epsilon)
-template <typename T, typename = std::enable_if_t<std::is_arithmetic_v<T>>>
+template <Arithmetic T>
 constexpr bool FuzzyGE(T a, T b, T tol = std::numeric_limits<T>::epsilon()) {
   return (a >= b + tol);
 }
@@ -87,7 +88,7 @@ constexpr bool FuzzyGE(T a, T b, T tol = std::numeric_limits<T>::epsilon()) {
 /// @param a First value
 /// @param b Second value
 /// @param tol Tolerance (default: machine epsilon)
-template <typename T, typename = std::enable_if_t<std::is_arithmetic_v<T>>>
+template <Arithmetic T>
 constexpr bool FuzzyLT(T a, T b, T tol = std::numeric_limits<T>::epsilon()) {
   return (a < b - tol);
 }
@@ -96,7 +97,7 @@ constexpr bool FuzzyLT(T a, T b, T tol = std::numeric_limits<T>::epsilon()) {
 /// @param a First value
 /// @param b Second value
 /// @param tol Tolerance (default: machine epsilon)
-template <typename T, typename = std::enable_if_t<std::is_arithmetic_v<T>>>
+template <Arithmetic T>
 constexpr bool FuzzyGT(T a, T b, T tol = std::numeric_limits<T>::epsilon()) {
   return (a > b + tol);
 }
@@ -105,7 +106,7 @@ constexpr bool FuzzyGT(T a, T b, T tol = std::numeric_limits<T>::epsilon()) {
 /// @param a First value
 /// @param b Second value
 /// @return True if a equals b exactly
-template <typename T, typename = std::enable_if_t<std::is_arithmetic_v<T>>>
+template <Arithmetic T>
 constexpr bool ExactEQ(const T& a, const T& b) {
   return (a == b);
 }
@@ -114,7 +115,7 @@ constexpr bool ExactEQ(const T& a, const T& b) {
 /// @param a First value
 /// @param b Second value
 /// @return True if a does not equal b exactly
-template <typename T, typename = std::enable_if_t<std::is_arithmetic_v<T>>>
+template <Arithmetic T>
 constexpr bool ExactNE(const T& a, const T& b) {
   return (a != b);
 }
@@ -123,7 +124,7 @@ constexpr bool ExactNE(const T& a, const T& b) {
 /// @param a First value
 /// @param b Second value
 /// @return True if a is less than or equal to b exactly
-template <typename T, typename = std::enable_if_t<std::is_arithmetic_v<T>>>
+template <Arithmetic T>
 constexpr bool ExactLE(const T& a, const T& b) {
   return (a <= b);
 }
@@ -132,7 +133,7 @@ constexpr bool ExactLE(const T& a, const T& b) {
 /// @param a First value
 /// @param b Second value
 /// @return True if a is greater than or equal to b exactly
-template <typename T, typename = std::enable_if_t<std::is_arithmetic_v<T>>>
+template <Arithmetic T>
 constexpr bool ExactGE(const T& a, const T& b) {
   return (a >= b);
 }
@@ -141,7 +142,7 @@ constexpr bool ExactGE(const T& a, const T& b) {
 /// @param a First value
 /// @param b Second value
 /// @return True if a is less than b exactly
-template <typename T, typename = std::enable_if_t<std::is_arithmetic_v<T>>>
+template <Arithmetic T>
 constexpr bool ExactLT(const T& a, const T& b) {
   return (a < b);
 }
@@ -150,7 +151,7 @@ constexpr bool ExactLT(const T& a, const T& b) {
 /// @param a First value
 /// @param b Second value
 /// @return True if a is greater than b exactly
-template <typename T, typename = std::enable_if_t<std::is_arithmetic_v<T>>>
+template <Arithmetic T>
 constexpr bool ExactGT(const T& a, const T& b) {
   return (a > b);
 }
@@ -158,7 +159,7 @@ constexpr bool ExactGT(const T& a, const T& b) {
 /// @brief Calculate a^2.
 /// @param a Value to square
 /// @return Square of a
-template <typename T, typename = std::enable_if_t<std::is_arithmetic_v<T>>>
+template <Arithmetic T>
 constexpr T Square(const T a) {
   return (a * a);
 }
@@ -166,7 +167,7 @@ constexpr T Square(const T a) {
 /// @brief Calculate max(a,b).
 /// @param a First value
 /// @param b Second value
-template <typename T, typename = std::enable_if_t<std::is_arithmetic_v<T>>>
+template <Arithmetic T>
 constexpr T Max(T a, T b) {
   return ((a < b) ? (b) : (a));
 }
@@ -175,17 +176,25 @@ constexpr T Max(T a, T b) {
 /// @param a First value
 /// @param b Second value
 /// @return Minimum of a and b
-template <typename T, typename = std::enable_if_t<std::is_arithmetic_v<T>>>
+template <Arithmetic T>
 constexpr T Min(T a, T b) {
   return ((a < b) ? (a) : (b));
 }
 
-/// @brief Calculate sign(a,b).
+/// @brief Calculate sign(a).
+/// @param a Value to check
+/// @return +1 if a >= 0, -1 if a < 0
+template <Arithmetic T>
+constexpr T Sign(T a) {
+  return (a >= 0 ? T(1) : T(-1));
+}
+
+/// @brief Calculate signabs(a,b).
 /// @param a Value whose magnitude is used
 /// @param b Value whose sign is used
 /// @return Value with magnitude of a and sign of b
-template <typename T, typename = std::enable_if_t<std::is_arithmetic_v<T>>>
-constexpr T Sign(T a, T b) {
+template <Arithmetic T>
+constexpr T SignAbs(T a, T b) {
   return (b >= 0 ? (a >= 0 ? a : -a) : (a >= 0 ? -a : a));
 }
 
@@ -194,7 +203,7 @@ constexpr T Sign(T a, T b) {
 /// @param curr Current approximation
 /// @param prev Previous approximation
 /// @return Refined approximation of sqrt(a)
-template <typename T, typename = std::enable_if_t<std::is_arithmetic_v<T>>>
+template <Arithmetic T>
 constexpr T SqrtNewtonRaphson(T a, T curr, T prev) {
   return (curr == prev) ? curr
                         : SqrtNewtonRaphson(a, 0.5_r * (curr + a / curr), curr);
@@ -204,7 +213,7 @@ constexpr T SqrtNewtonRaphson(T a, T curr, T prev) {
 /// @param x Value to compute sqrt
 /// @return Square root of x, or NaN if x < 0
 /// @note Uses Newton-Raphson iteration for compile-time evaluation
-template <typename T, typename = std::enable_if_t<std::is_arithmetic_v<T>>>
+template <Arithmetic T>
 constexpr T Sqrt(T x) {
   return (x >= 0 && x < std::numeric_limits<T>::infinity())
              ? SqrtNewtonRaphson<T>(x, x, 0)
@@ -215,7 +224,7 @@ constexpr T Sqrt(T x) {
 /// @param base Base value
 /// @param exp Exponent value
 /// @return base raised to the power of exp
-template <typename T, typename = std::enable_if_t<std::is_arithmetic_v<T>>>
+template <Arithmetic T>
 T Pow(T base, T exp) {
   return std::pow(base, exp);
 }
@@ -230,7 +239,7 @@ int Pow<int>(int base, int exp);
 /// @brief Calculate n!
 /// @param n Non-negative integer
 /// @return Factorial of n
-template <typename T, typename = std::enable_if_t<std::is_arithmetic_v<T>>>
+template <Arithmetic T>
 T Factorial(const T n) {
   if (n == 0) {
     return T(1);
@@ -244,7 +253,7 @@ T Factorial(const T n) {
 /// @param r Non-negative integer
 /// @return Binomial coefficient C_n^r
 /// @note C_n^r = n! / (r! * (n - r)!)
-template <typename T, typename = std::enable_if_t<std::is_arithmetic_v<T>>>
+template <Arithmetic T>
 T Binomial(T n, T r) {
   T res = 1;
   if (r > n - r) r = n - r;
@@ -255,6 +264,7 @@ T Binomial(T n, T r) {
   }
   return res;
 }
+
 
 }  // namespace mdecpp
 

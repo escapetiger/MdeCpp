@@ -15,6 +15,8 @@
 #include <limits>
 #include <random>
 
+#include "generic/concepts.h"
+
 namespace mdecpp {
 
 /// @brief Uses std::random_device as the seed
@@ -311,27 +313,11 @@ class Xoroshiro128Plus {
   }
 };
 
-namespace details {
-
-template <typename T, typename = void>
-struct UniformDistributionImpl;
-
-template <typename T>
-struct UniformDistributionImpl<T,
-                               std::enable_if_t<std::is_floating_point_v<T>>> {
-  using Type = std::uniform_real_distribution<T>;
-};
-
-template <typename T>
-struct UniformDistributionImpl<T, std::enable_if_t<std::is_integral_v<T>>> {
-  using Type = std::uniform_int_distribution<T>;
-};
-
-}  // namespace details
-
 /// @brief Uniform distribution type alias
-template <typename T>
-using UniformDistribution = typename details::UniformDistributionImpl<T>::Type;
+template <Arithmetic T>
+using UniformDistribution =
+    std::conditional_t<FloatingPoint<T>, std::uniform_real_distribution<T>,
+                       std::uniform_int_distribution<T>>;
 
 /// @brief Generic random number generator
 ///
@@ -339,7 +325,7 @@ using UniformDistribution = typename details::UniformDistributionImpl<T>::Type;
 /// @tparam Distribution The distribution type (e.g., uniform, normal)
 /// @tparam Seed The seed generator type (default: DeviceSeed)
 /// @tparam Engine The random number engine type (default: Splitmix64)
-template <typename T, typename Distribution, typename Seed = DeviceSeed,
+template <Arithmetic T, typename Distribution, typename Seed = DeviceSeed,
           typename Engine = Splitmix64>
 class Generator {
  public:
@@ -358,14 +344,16 @@ class Generator {
 /// @tparam T Type of generated random numbers
 /// @tparam Seed The seed generator type (default: DeviceSeed)
 /// @tparam Engine The random number engine type (default: Splitmix64)
-template <typename T, typename Seed = DeviceSeed, typename Engine = Splitmix64>
+template <Arithmetic T, typename Seed = DeviceSeed,
+          typename Engine = Splitmix64>
 using UniformGenerator = Generator<T, UniformDistribution<T>, Seed, Engine>;
 
 /// @brief Normal (Gaussian) random number generator
 /// @tparam T Type of generated random numbers
 /// @tparam Seed The seed generator type (default: DeviceSeed)
 /// @tparam Engine The random number engine type (default: Splitmix64)
-template <typename T, typename Seed = DeviceSeed, typename Engine = Splitmix64>
+template <Arithmetic T, typename Seed = DeviceSeed,
+          typename Engine = Splitmix64>
 using NormalGenerator = Generator<T, std::normal_distribution<T>, Seed, Engine>;
 
 }  // namespace mdecpp

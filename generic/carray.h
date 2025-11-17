@@ -42,95 +42,66 @@
 #include <string>
 #include <tuple>
 
-#include "globals.h"
-#include "error.h"
+#include "generic/error.h"
+#include "generic/typedefs.h"
 
 namespace mdecpp {
 
 /// @brief Nested C pointer type builder
 ///
-/// CPointerBase recursively builds nested pointer types.
-/// For example, CPointerBase<double, 2>::ElementType is double**.
+/// CPointerTree recursively builds nested pointer types.
 ///
 /// @tparam T Base element type
 /// @tparam N Nesting depth (number of pointer levels)
 template <typename T, int N>
-struct CPointerBase {
+struct CPointerTree {
   MDECPP_STATIC_ASSERT(N >= 0, "CPointerBase depth N must be >= 0.");
   static constexpr int kDepth = N;
-  using ElementType = typename CPointerBase<T, kDepth - 1>::ElementType*;
+  using ElementType = typename CPointerTree<T, kDepth - 1>::ElementType*;
 
   MDECPP_STATIC_ASSERT_LOWER_BOUND(kDepth, 1);
 };
 
 template <typename T>
-struct CPointerBase<T, 1> {
+struct CPointerTree<T, 1> {
   static constexpr int kDepth = 1;
   using ElementType = T*;
 };
 
 template <typename T>
-struct CPointerBase<T, 0> {
+struct CPointerTree<T, 0> {
   static constexpr int kDepth = 0;
   using ElementType = T;
 };
 
-/// @brief Convenient alias for nested C pointer types
-///
-/// @tparam T Base element type
-/// @tparam N Nesting depth (default: 1 for single pointer)
-///
-/// @par Examples:
-/// - CPointer<double, 1> is double*
-/// - CPointer<double, 2> is double**
-/// - CPointer<double, 3> is double***
-template <typename T, int N = 1>
-using CPointer = typename CPointerBase<T, N>::ElementType;
-
 /// @brief Nested C array type builder
 ///
-/// CArrayBase recursively builds nested array types.
-/// For example, CArrayBase<double, 3, 4>::ElementType is double[3][4].
+/// CArrayTree recursively builds nested array types.
 ///
 /// @tparam T Base element type
-/// @tparam Sizes Dimensions of the array (variadic)
-template <typename T, int... Sizes>
-struct CArrayBase;
-
-template <typename T, int HeadSize, int... TailSizes>
-struct CArrayBase<T, HeadSize, (TailSizes)...> {
-  using ElementType = typename CArrayBase<T, (TailSizes)...>::ContainerType;
-  using ContainerType = ElementType[HeadSize];
+/// @tparam Extents Dimensions of the array (variadic)
+template <typename T, int HeadExtent, int... TailExtents>
+struct CArrayTree<T, HeadExtent, (TailExtents)...> {
+  using ElementType = typename CArrayTree<T, (TailExtents)...>::ContainerType;
+  using ContainerType = ElementType[HeadExtent];
 };
 
 template <typename T>
-struct CArrayBase<T> {
+struct CArrayTree<T> {
   using ContainerType = T;
 };
 
 template <typename T, int Size>
-struct CArrayBase<T, Size> {
+struct CArrayTree<T, Size> {
   using ContainerType = T[Size];
 };
 
-/// @brief Convenient alias for nested C array types
-///
-/// @tparam T Base element type
-/// @tparam Sizes Dimensions of the array (variadic)
-///
-/// @par Examples:
-/// - CArray<double, 5> is double[5]
-/// - CArray<double, 3, 4> is double[3][4]
-/// - CArray<double, 2, 3, 4> is double[2][3][4]
-template <typename T, int... Extents>
-using CArray = typename CArrayBase<T, (Extents)...>::ContainerType;
-
-/// @brief Implementation details for array allocation and printing
+/// @brief Implementation details for C array allocation and printing
 ///
 /// This namespace contains helper structures for:
 /// - Extracting extent pairs from parameter packs
 /// - Managing dynamic allocation/deallocation of nested pointers
-/// - Pretty printing multi-dimensional arrays
+/// - Pretty printing multi-dimensional C arrays
 namespace details {
 
 // Helper to extract pairs of (low, high) extents from parameter pack
@@ -264,18 +235,19 @@ struct CPointerManager<T, 1> {
   }
 };
 
-template <typename T, int N, int... Sizes>
+template <typename T, int N, int... Extents>
 struct CArrayManager {
-  static constexpr int M = sizeof...(Sizes);
+  static constexpr int M = sizeof...(Extents);
 
-  template <int HeadSize, int... TailSizes>
+  template <int HeadExtent, int... TailExtents>
   struct InnerManagerBase {
-    using ElementType = CArrayManager<T, N, (TailSizes)...>;
+    using ElementType = CArrayManager<T, N, (TailExtents)...>;
   };
-  using ManagerType = typename InnerManagerBase<Sizes...>::ElementType;
+  using ManagerType = typename InnerManagerBase<Extents...>::ElementType;
 
-  static void Print(std::ostream& os, const CArray<T, Sizes...>& a) {
-    int size = std::get<0>(std::forward_as_tuple(std::forward<int>(Sizes)...));
+  static void Print(std::ostream& os, const CArray<T, Extents...>& a) {
+    int size =
+        std::get<0>(std::forward_as_tuple(std::forward<int>(Extents)...));
     os << '[';
     for (int i = 0; i < size; ++i) {
       ManagerType::Print(os, a[i]);
@@ -304,7 +276,7 @@ struct CArrayManager<T, N, Size> {
 
 }  // namespace details
 
-/// @brief Allocate multi-dimensional array with arbitrary index ranges
+/// @brief Allocate multi-dimensional C array with arbitrary index ranges
 ///
 /// Allocates a nested pointer structure with support for negative and custom
 /// indices. Memory is allocated recursively for each dimension.
@@ -335,7 +307,7 @@ void New(CPointer<T, sizeof...(Extents) / 2>& ptr, Extents... extents) {
   details::CPointerManager<T, sizeof...(Extents) / 2>::New(ptr, extents...);
 }
 
-/// @brief Deallocate multi-dimensional array
+/// @brief Deallocate multi-dimensional C array
 ///
 /// Frees memory allocated by New(). Must use the same extent parameters
 /// that were used during allocation.
@@ -393,7 +365,7 @@ void Print(std::ostream& os, const CPointer<T, sizeof...(Extents) / 2>& ptr,
 /// Pretty prints a statically sized C array to an output stream.
 ///
 /// @tparam T Element type
-/// @tparam Sizes Compile-time array dimensions
+/// @tparam Extents Compile-time array dimensions
 /// @param os Output stream
 /// @param a Array to print
 ///
@@ -409,33 +381,6 @@ void Print(std::ostream& os, const CArray<T, Extents...>& a) {
   constexpr int N = sizeof...(Extents);
   details::CArrayManager<T, N, Extents...>::Print(os, a);
 }
-
-// Generate templates for vector and matrix
-template <typename T, int N = kDynamicExtent>
-struct CVectorTraits {
-  MDECPP_STATIC_ASSERT(N >= 0 || N == kDynamicExtent,
-                       "N must be >= 0 or kDynamicExtent (-1).");
-  using ContainerType =
-      std::conditional_t<(N >= 0), CArray<T, 1, N>, CPointer<T, 1>>;
-};
-
-template <typename T, int M = kDynamicExtent, int N = kDynamicExtent>
-struct CMatrixTraits {
-  MDECPP_STATIC_ASSERT((M >= 0 || M == kDynamicExtent),
-                       "Row extent must be >= 0 or kDynamicExtent (-1).");
-  MDECPP_STATIC_ASSERT((N >= 0 || N == kDynamicExtent),
-                       "Column extent must be >= 0 or kDynamicExtent (-1).");
-  // If both static => CArray; otherwise fallback to pointer representation
-  using ContainerType = std::conditional_t<(M >= 0 && N >= 0),
-                                           CArray<T, 2, M, N>, CPointer<T, 2>>;
-};
-
-// Public aliases
-template <typename T, int N = kDynamicExtent>
-using CVector = typename CVectorTraits<T, N>::ContainerType;
-
-template <typename T, int M = kDynamicExtent, int N = kDynamicExtent>
-using CMatrix = typename CMatrixTraits<T, M, N>::ContainerType;
 
 }  // namespace mdecpp
 
