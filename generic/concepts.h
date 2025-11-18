@@ -125,32 +125,35 @@ concept ArithmeticOrString = Arithmetic<T> || String<T>;
 /// }
 /// @endcode
 template <typename T>
-concept MObjectLike = requires(T obj, const T const_obj, int dim, bool use_dev) {
-  // Shape query interface
-  { const_obj.GetSize() } -> std::convertible_to<int>;
-  { const_obj.GetRank() } -> std::convertible_to<int>;
-  { const_obj.GetExtent(dim) } -> std::convertible_to<int>;
-  { const_obj.IsEmpty() } -> std::convertible_to<bool>;
+concept MObjectLike =
+    requires(T obj, const T const_obj, int dim, bool use_dev) {
+      // Shape query interface
+      { const_obj.GetSize() } -> std::convertible_to<int>;
+      { const_obj.GetRank() } -> std::convertible_to<int>;
+      { const_obj.GetExtent(dim) } -> std::convertible_to<int>;
+      { const_obj.IsEmpty() } -> std::convertible_to<bool>;
 
-  // Memory access interface (unified)
-  {
-    const_obj.Read(use_dev)
-  } -> std::convertible_to<const typename T::ValueType*>;
-  { obj.Write(use_dev) } -> std::convertible_to<typename T::ValueType*>;
-  { obj.ReadWrite(use_dev) } -> std::convertible_to<typename T::ValueType*>;
+      // Memory access interface (unified)
+      {
+        const_obj.Read(use_dev)
+      } -> std::convertible_to<const typename T::ValueType*>;
+      { obj.Write(use_dev) } -> std::convertible_to<typename T::ValueType*>;
+      { obj.ReadWrite(use_dev) } -> std::convertible_to<typename T::ValueType*>;
 
-  // Host-specific access
-  { const_obj.HostRead() } -> std::convertible_to<const typename T::ValueType*>;
-  { obj.HostWrite() } -> std::convertible_to<typename T::ValueType*>;
-  { obj.HostReadWrite() } -> std::convertible_to<typename T::ValueType*>;
+      // Host-specific access
+      {
+        const_obj.HostRead()
+      } -> std::convertible_to<const typename T::ValueType*>;
+      { obj.HostWrite() } -> std::convertible_to<typename T::ValueType*>;
+      { obj.HostReadWrite() } -> std::convertible_to<typename T::ValueType*>;
 
-  // Device control
-  { const_obj.UseDevice() } -> std::convertible_to<bool>;
-  { obj.UseDevice(use_dev) } -> std::same_as<void>;
+      // Device control
+      { const_obj.UseDevice() } -> std::convertible_to<bool>;
+      { obj.UseDevice(use_dev) } -> std::same_as<void>;
 
-  // Type aliases required
-  typename T::ValueType;
-};
+      // Type aliases required
+      typename T::ValueType;
+    };
 
 // ============================================================================
 // Storage Type Concepts (based on type traits)
@@ -280,6 +283,34 @@ concept TensorLike = MArrayLike<T>;
 template <typename T>
 concept ExpressionLike = IsExpression<std::decay_t<T>>::value;
 
+// ============================================================================
+// Sparse Array Concepts
+// ============================================================================
+
+/// @brief Concept for sparse layout types
+/// @tparam T Type to check
+template <typename T>
+concept SparseLayoutLike = IsSparseLayout<T>::value;
+
+/// @brief Concept for sparse matrix types (rank-2 sparse arrays)
+/// @tparam T Type to check
+template <typename T>
+concept SparseMatrixLike = SparseMArrayLike<T> && IsMatrix<std::decay_t<T>>::value;
+
+/// @brief Concept for dense matrix types (rank-2 dense arrays)
+/// @tparam T Type to check
+template <typename T>
+concept DenseMatrixLike = DenseMArrayLike<T> && IsMatrix<std::decay_t<T>>::value;
+
+/// @brief Concept for sparse tensor types (alias for SparseMArrayLike)
+/// @tparam T Type to check
+template <typename T>
+concept SparseTensorLike = SparseMArrayLike<T>;
+
+/// @brief Concept for dense tensor types (alias for DenseMArrayLike)
+/// @tparam T Type to check
+template <typename T>
+concept DenseTensorLike = DenseMArrayLike<T>;
 
 }  // namespace mdecpp
 

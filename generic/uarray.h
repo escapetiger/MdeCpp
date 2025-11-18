@@ -75,7 +75,6 @@
 #include <initializer_list>
 #include <utility>
 
-#include "../config/config.h"
 #include "generic/globals.h"
 #include "generic/error.h"
 #include "generic/concepts.h"

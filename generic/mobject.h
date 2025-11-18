@@ -16,22 +16,21 @@
 /// This module provides the MObject class, which serves as the common base
 /// for all mathematical object types in MdeCpp using the Curiously Recurring
 /// Template Pattern (CRTP). It implements all common operations (arithmetic,
-/// reductions, comparisons, memory access) that work uniformly across
-/// different storage types.
+/// reductions, comparisons) that work uniformly across different storage types.
 ///
 /// @par Architecture:
 /// @code
-/// MObject<Derived>  (CRTP base - operations + memory interface)
+/// MObject<Derived>  (CRTP base - shape queries + operations)
 ///   ↓
-///   ├─ DenseMArray<T, Shape, Layout>       (dense storage)
-///   └─ SparseMArray<T, Shape, Format>     (sparse storage)
+///   ├─ DenseMArray<T, Shape, Layout>       (dense storage with Read/Write)
+///   └─ SparseMArray<T, Shape, Layout>      (sparse storage with GetValues/GetMap)
 /// @endcode
 ///
 /// @par Design Principles:
 /// - Static polymorphism via CRTP (zero runtime overhead)
 /// - Operations implemented once, work for all derived types
-/// - Unified memory access interface (Read/Write/HostRead/etc.)
-/// - Derived classes provide minimal interface (GetSize, data access, etc.)
+/// - Shape queries and arithmetic operations unified across storage types
+/// - Memory access patterns specific to storage type (dense vs sparse)
 /// - Similar to Eigen's DenseBase and xtensor's xexpression
 ///
 /// @par Required Derived Class Interface:
@@ -39,14 +38,11 @@
 /// - `GetSize() const -> int` - Total number of elements
 /// - `GetRank() const -> int` - Number of dimensions
 /// - `GetExtent(int) const -> int` - Extent along dimension
-/// - `Read(bool on_dev = false) const -> const T*` - Read-only data pointer
-/// - `Write(bool on_dev = false) -> T*` - Write-only data pointer
-/// - `ReadWrite(bool on_dev = false) -> T*` - Read-write data pointer
-/// - `HostRead() const -> const T*` - Host read pointer
-/// - `HostWrite() -> T*` - Host write pointer
-/// - `HostReadWrite() -> T*` - Host read-write pointer
-/// - `UseDevice() const -> bool` - Query device usage
-/// - `UseDevice(bool) -> void` - Set device usage
+///
+/// @par Memory Access:
+/// Memory access patterns differ by storage type:
+/// - DenseMArray: Provides Read/Write/ReadWrite methods for contiguous data
+/// - SparseMArray: Provides GetValues(), GetMap() for sparse data structures
 
 #include "generic/concepts.h"
 #include "generic/typedefs.h"
@@ -56,8 +52,8 @@ namespace mdecpp {
 /// @brief CRTP base class for all mathematical objects
 ///
 /// MObject provides common operations for all array types through static
-/// polymorphism. It defines a unified interface for memory access and
-/// mathematical operations that work across dense and sparse storage.
+/// polymorphism. It defines shape queries and mathematical operations
+/// that work across dense and sparse storage.
 ///
 /// @tparam Derived Most derived class (DenseMArray, SparseMArray, etc.)
 template <typename Derived>
@@ -86,52 +82,6 @@ class MObject {
 
   /// @brief Check if array is empty
   inline bool IsEmpty() const { return GetSize() == 0; }
-
-  // ==========================================================================
-  // Unified Memory Access Interface
-  // ==========================================================================
-  // These methods provide a uniform interface for accessing data across
-  // dense and sparse storage types, with support for heterogeneous computing
-  // ==========================================================================
-
-  /// @brief Get read-only pointer to data
-  /// @param on_dev If true, returns device pointer; otherwise host pointer
-  /// @return Const pointer to data
-  inline const auto* Read(bool on_dev = false) const {
-    return derived().Read(on_dev);
-  }
-
-  /// @brief Get write-only pointer to data
-  /// @param on_dev If true, returns device pointer; otherwise host pointer
-  /// @return Mutable pointer to data
-  inline auto* Write(bool on_dev = false) { return derived().Write(on_dev); }
-
-  /// @brief Get read-write pointer to data
-  /// @param on_dev If true, returns device pointer; otherwise host pointer
-  /// @return Mutable pointer to data
-  inline auto* ReadWrite(bool on_dev = false) {
-    return derived().ReadWrite(on_dev);
-  }
-
-  /// @brief Get read-only pointer to host data
-  /// @return Const pointer to host data
-  inline const auto* HostRead() const { return derived().HostRead(); }
-
-  /// @brief Get write-only pointer to host data
-  /// @return Mutable pointer to host data
-  inline auto* HostWrite() { return derived().HostWrite(); }
-
-  /// @brief Get read-write pointer to host data
-  /// @return Mutable pointer to host data
-  inline auto* HostReadWrite() { return derived().HostReadWrite(); }
-
-  /// @brief Query whether object uses device memory
-  /// @return True if using device memory
-  inline bool UseDevice() const { return derived().UseDevice(); }
-
-  /// @brief Set device usage
-  /// @param use_dev If true, use device memory; otherwise host memory
-  inline void UseDevice(bool use_dev) { derived().UseDevice(use_dev); }
 
   // ==========================================================================
   // Arithmetic Operations (returns expressions)

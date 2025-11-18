@@ -11,188 +11,270 @@
 #define MDECPP_GENERIC_SPMARRAY_H_
 
 /// @file spmarray.h
-/// @brief Sparse multi-dimensional array
+/// @brief Sparse multi-dimensional array with layout-based compression
 ///
-/// This module provides the SparseMArray<T, Shape, Format> class template,
-/// a sparse array container that inherits common operations from MObject.
+/// This module provides the SparseMArray<T, Shape, Layout> class template,
+/// a sparse array container following the same design pattern as DenseMArray.
 ///
 /// @par Architecture:
-/// SparseMArray inherits from MObject<SparseMArray<T, Shape, Format>> using CRTP,
-/// which provides all common arithmetic and reduction operations automatically.
+/// SparseMArray<T, Shape, Layout> follows the same template pattern as
+/// DenseMArray:
+/// - T: Element type
+/// - Shape: MShape for compile-time or runtime dimensionality
+/// - Layout: SparseLayoutLeft (CSC), SparseLayoutRight (CSR), or
+/// SparseLayoutStride (COO)
 ///
-/// @par Sparse Formats (to be implemented):
-/// - COO (Coordinate format): (row, col, value) triplets
-/// - CSR (Compressed Sparse Row): row pointers + column indices + values
-/// - CSC (Compressed Sparse Column): column pointers + row indices + values
-/// - BSR (Block Sparse Row): blocked version of CSR
-/// - BSC (Block Sparse Column): blocked version of CSC
+/// @par Design Philosophy:
+/// - Consistent with DenseMArray template signature
+/// - Layout policies encapsulate compression strategy (CSR/CSC/COO)
+/// - Can be constructed from COO triplets, then compressed to CSR/CSC
+/// - Inherits common operations from MObject via CRTP
+///
+/// @par Sparse Layouts:
+/// - SparseLayoutLeft: Column-major compression (CSC format)
+/// - SparseLayoutRight: Row-major compression (CSR format)
+/// - SparseLayoutStride: Coordinate format (COO) for construction
+/// - DefaultSparseLayout: SparseLayoutLeft or SparseLayoutRight based on
+/// MDECPP_USE_ROW_MAJOR
 ///
 /// @par Storage:
-/// SparseMArray uses UArray for flexible memory control instead of std::vector,
-/// allowing heterogeneous computing support (CPU/GPU).
+/// - Uses UArray for memory management (supports CPU/GPU)
+/// - Layout::Map encapsulates format-specific storage (row_ptr/col_ptr/indices)
+/// - Separate values_ array for non-zero values
 ///
-/// @par Current Status:
-/// This is a placeholder for future sparse array implementation.
-/// The basic structure is set up to inherit from MObject.
+/// @par Usage Pattern:
+/// 1. Construct with SparseLayoutStride (COO) for easy insertion
+/// 2. Call Compress() to convert to SparseLayoutLeft/Right (CSC/CSR)
+/// 3. Use MObject interface for arithmetic operations
+///
+/// @par Example:
+/// @code
+/// // Construct sparse matrix in COO format
+/// mdecpp::SparseMArray<double, mdecpp::DShape<2>, mdecpp::SparseLayoutStride>
+/// coo_mat(
+///     mdecpp::DShape<2>(100, 100));
+/// coo_mat.Insert(10, 20, 3.14);
+/// coo_mat.Insert(50, 30, 2.71);
+/// coo_mat.Finalize();  // Sort triplets
+///
+/// // Convert to CSR for efficient operations
+/// mdecpp::SparseMArray<double, mdecpp::DShape<2>, mdecpp::SparseLayoutRight>
+/// csr_mat =
+///     coo_mat.ToLayout<mdecpp::SparseLayoutRight>();
+///
+/// // Or use default sparse layout
+/// mdecpp::SparseMArray<double, mdecpp::DShape<2>> mat(mdecpp::DShape<2>(100,
+/// 100));
+/// @endcode
+
+#include <algorithm>
+#include <vector>
+#include <utility>
 
 #include "generic/mobject.h"
 #include "generic/typedefs.h"
 #include "generic/mshape.h"
+#include "generic/spmlayout.h"
 #include "generic/uarray.h"
+#include "generic/error.h"
 
 namespace mdecpp {
 
-/// @brief Sparse format tags
-struct SparseCOO {};  ///< Coordinate (COO) format
-struct SparseCSR {};  ///< Compressed Sparse Row (CSR) format
-struct SparseCSC {};  ///< Compressed Sparse Column (CSC) format
+// ==========================================================================
+// Tuple Structures for Sparse Array Construction
+// ==========================================================================
 
-/// @brief Sparse multi-dimensional array
+/// @brief N-dimensional tuple for sparse array construction
 ///
-/// SparseMArray provides sparse storage for multi-dimensional arrays.
-/// It inherits all common operations from MObject via CRTP.
+/// Stores indices in all dimensions plus a value.
+/// Used for constructing sparse arrays from coordinate format.
 ///
 /// @tparam T Element type
-/// @tparam Shape Shape type (e.g., MShape<kDynamicExtent, kDynamicExtent>)
-/// @tparam Format Sparse storage format (default: SparseCOO)
-///
-/// @note This is currently a placeholder. Full implementation coming soon.
-template <typename T, typename Shape, typename Format>
-class SparseMArray : public MObject<SparseMArray<T, Shape, Format>> {
- public:
-  /// Type aliases required by MObject
-  using ValueType = T;
-  using ShapeType = Shape;
-  using FormatType = Format;
-
-  /// Friend declaration for MObject to access private members
-  friend class MObject<SparseMArray<T, Shape, Format>>;
+template <typename T>
+struct SparseTuple {
+  UArray<int> indices;  ///< Indices in all dimensions
+  T value;              ///< Non-zero value
 
   /// @brief Default constructor
-  SparseMArray() : shape_(), nnz_(0) {}
+  SparseTuple() : indices(), value(T(0)) {}
+
+  /// @brief Constructor with UArray indices and value
+  /// @param idx UArray of indices (size = rank)
+  /// @param v Value
+  SparseTuple(const UArray<int>& idx, const T& v) : indices(idx), value(v) {}
+
+  /// @brief Constructor with initializer list and value
+  /// @param idx Initializer list of indices
+  /// @param v Value
+  SparseTuple(std::initializer_list<int> idx, const T& v)
+      : indices(idx), value(v) {}
+
+  /// @brief Comparison operator for sorting (lexicographic)
+  bool operator<(const SparseTuple& other) const {
+    const int size = indices.GetSize();
+    const int other_size = other.indices.GetSize();
+    if (size != other_size) {
+      return size < other_size;
+    }
+    const int* data1 = indices.HostRead();
+    const int* data2 = other.indices.HostRead();
+    for (int i = 0; i < size; ++i) {
+      if (data1[i] != data2[i]) {
+        return data1[i] < data2[i];
+      }
+    }
+    return false;
+  }
+};
+
+// ==========================================================================
+// SparseMArray Class Template
+// ==========================================================================
+
+/// @brief Sparse multi-dimensional array with layout-based compression
+///
+/// SparseMArray provides sparse storage with the same template signature
+/// as DenseMArray, using Layout policies to determine compression format.
+///
+/// @tparam T Element type (must be trivial)
+/// @tparam Shape Shape type (e.g., MShape<kDynamicExtent, kDynamicExtent>)
+/// @tparam Layout Sparse layout policy (SparseLayoutLeft/Right/Stride)
+///
+/// @par Layout-Format Mapping:
+/// - SparseLayoutLeft → Compress last dimension (CSC for 2D)
+/// - SparseLayoutRight → Compress first dimension (CSR for 2D)
+/// - SparseLayoutStride → COO (Coordinate) for arbitrary N-D
+///
+/// @note Supports arbitrary N-dimensional sparse arrays (rank >= 2).
+template <typename T, typename Shape, typename Layout>
+class SparseMArray : public MObject<SparseMArray<T, Shape, Layout>> {
+ public:
+  /// Type aliases
+  using ValueType = T;
+  using ShapeType = Shape;
+  using LayoutType = Layout;
+  using MapType = typename Layout::template Map<Shape>;
+
+  /// Friend declaration for MObject to access private members
+  friend class MObject<SparseMArray<T, Shape, Layout>>;
+
+  /// Friend declarations for format conversion
+  template <typename U, typename S, typename L>
+  friend class SparseMArray;
+
+  // ========== Constructors and Destructor ==========
+
+  /// @brief Default constructor
+  SparseMArray() : map_() {}
 
   /// @brief Constructor with shape
   /// @param shape Shape of the sparse array
-  explicit SparseMArray(const Shape& shape)
-      : shape_(shape), nnz_(0) {
-    // TODO: Initialize based on format
+  explicit SparseMArray(const Shape& shape) : map_(shape) {}
+
+  /// @brief Constructor with shape and memory type
+  /// @param shape Shape of the sparse array
+  /// @param mt Memory type for allocation
+  SparseMArray(const Shape& shape, MemoryType mt) : map_(shape) {
+    values_ = UArray<T>(mt);
+  }
+
+  /// @brief Constructor with shape and capacity estimate
+  /// @param shape Shape of the sparse array
+  /// @param capacity Expected number of non-zeros
+  SparseMArray(const Shape& shape, int capacity) : map_(shape) {
+    Reserve(capacity);
   }
 
   /// @brief Destructor
   ~SparseMArray() = default;
 
-  // ==========================================================================
-  // Required Interface for MObject
-  // ==========================================================================
+  // ========== Required MObject Interface ==========
 
-  /// @brief Get total number of elements (including zeros for sparse)
-  inline int GetSize() const { return shape_.GetSize(); }
+  /// @brief Get total number of elements (dense size, including zeros)
+  inline int GetSize() const { return map_.GetSize(); }
 
   /// @brief Get rank (number of dimensions)
   static constexpr int GetRank() { return Shape::GetRank(); }
 
   /// @brief Get extent along given dimension
-  inline int GetExtent(int dim) const { return shape_.GetExtent(dim); }
+  inline int GetExtent(int dim) const { return map_.GetExtent(dim); }
 
   /// @brief Get const reference to shape
-  inline const Shape& GetShape() const { return shape_; }
+  inline const Shape& GetShape() const { return map_.GetShape(); }
 
-  // ==========================================================================
-  // Memory Access Interface (required by MObject)
-  // ==========================================================================
-
-  /// @brief Get pointer to dense representation (const)
-  /// @param on_dev If true, returns device pointer
-  /// @note For sparse arrays, this may require conversion to dense format
-  inline const T* Read(bool on_dev = false) const {
-    // TODO: Implement conversion to dense or return dense cache
-    (void)on_dev;
-    return dense_cache_.Read(on_dev);
-  }
-
-  /// @brief Get pointer to dense representation (mutable, write-only)
-  /// @param on_dev If true, returns device pointer
-  inline T* Write(bool on_dev = false) {
-    // TODO: Implement conversion to dense or return dense cache
-    (void)on_dev;
-    return dense_cache_.Write(on_dev);
-  }
-
-  /// @brief Get pointer to dense representation (mutable, read-write)
-  /// @param on_dev If true, returns device pointer
-  inline T* ReadWrite(bool on_dev = false) {
-    // TODO: Implement conversion to dense or return dense cache
-    (void)on_dev;
-    return dense_cache_.ReadWrite(on_dev);
-  }
-
-  /// @brief Get read-only pointer to host data
-  inline const T* HostRead() const { return dense_cache_.HostRead(); }
-
-  /// @brief Get write-only pointer to host data
-  inline T* HostWrite() { return dense_cache_.HostWrite(); }
-
-  /// @brief Get read-write pointer to host data
-  inline T* HostReadWrite() { return dense_cache_.HostReadWrite(); }
-
-  /// @brief Query whether object uses device memory
-  inline bool UseDevice() const { return use_device_; }
-
-  /// @brief Set device usage
-  inline void UseDevice(bool use_dev) { use_device_ = use_dev; }
-
-  // ==========================================================================
-  // Sparse-Specific Interface (to be implemented)
-  // ==========================================================================
+  // ========== Sparse-Specific Interface ==========
 
   /// @brief Get number of non-zero elements
-  inline int GetNNZ() const { return nnz_; }
+  inline int GetNNZ() const { return map_.GetNNZ(); }
 
   /// @brief Get sparsity ratio (nnz / total_size)
   inline double GetSparsity() const {
     const int total = GetSize();
-    return (total > 0) ? static_cast<double>(nnz_) / total : 0.0;
+    return (total > 0) ? static_cast<double>(GetNNZ()) / total : 0.0;
   }
+
+  /// @brief Check if matrix is in compressed format
+  inline bool IsCompressed() const { return map_.IsCompressed(); }
+
+  /// @brief Get const reference to layout map
+  inline const MapType& GetMap() const { return map_; }
 
   /// @brief Reserve space for non-zero elements
   /// @param capacity Expected number of non-zeros
-  inline void Reserve(int capacity) {
-    // TODO: Implement based on format
-    (void)capacity;
-  }
+  void Reserve(int capacity);
 
   /// @brief Clear all elements
-  inline void Clear() {
-    nnz_ = 0;
-    // TODO: Clear format-specific storage
-  }
+  void Clear();
+
+  /// @brief Insert a non-zero element with N-dimensional indices
+  /// @param indices UArray of indices (size must equal rank)
+  /// @param value Value to insert
+  /// @note Only supported for SparseLayoutStride (COO format)
+  void Insert(const UArray<int>& indices, const T& value);
+
+  /// @brief Insert a non-zero element (2D convenience method)
+  /// @param row Row index
+  /// @param col Column index
+  /// @param value Value to insert
+  /// @note Only supported for SparseLayoutStride (COO format)
+  void Insert(int row, int col, const T& value);
+
+  /// @brief Set from tuples (N-dimensional interface)
+  /// @tparam Iterator SparseTuple iterator type
+  /// @param begin Iterator to first tuple
+  /// @param end Iterator past last tuple
+  template <typename Iterator>
+  void SetFromTuples(Iterator begin, Iterator end);
+
+  /// @brief Finalize matrix after insertion (sort and compress)
+  void Finalize();
+
+  /// @brief Compress the sparse matrix (layout-specific)
+  void Compress();
+
+  /// @brief Convert to different sparse layout
+  /// @tparam TargetLayout Target sparse layout type
+  /// @return New sparse array with target layout
+  template <typename TargetLayout>
+  SparseMArray<T, Shape, TargetLayout> ToLayout() const;
+
+  /// @brief Get raw access to values array
+  inline const UArray<T>& GetValues() const { return values_; }
+
+  /// @brief Get mutable access to values array
+  inline UArray<T>& GetValues() { return values_; }
 
  private:
-  Shape shape_;          ///< Shape of the sparse array
-  int nnz_;              ///< Number of non-zero elements
-  bool use_device_;      ///< Whether to use device memory
+  MapType map_;       ///< Layout map
+  UArray<T> values_;  ///< Non-zero values
 
-  // Dense cache for MObject interface compatibility
-  // TODO: Make this lazy and on-demand
-  Memory<T> dense_cache_;
-
-  // Format-specific storage using UArray instead of std::vector
-  // TODO: Specialize based on Format template parameter
-
-  // For COO format:
-  // UArray<int> row_indices_;    ///< Row indices of non-zeros
-  // UArray<int> col_indices_;    ///< Column indices of non-zeros
-  // UArray<T> values_;           ///< Non-zero values
-
-  // For CSR format:
-  // UArray<int> row_ptr_;        ///< Row pointers
-  // UArray<int> col_indices_;    ///< Column indices
-  // UArray<T> values_;           ///< Non-zero values
-
-  // For CSC format:
-  // UArray<int> col_ptr_;        ///< Column pointers
-  // UArray<int> row_indices_;    ///< Row indices
-  // UArray<T> values_;           ///< Non-zero values
+  MDECPP_STATIC_ASSERT(Trivial<T>,
+                       "SparseMArray element type T must be a trivial type");
+  MDECPP_STATIC_ASSERT(IsMShape<Shape>::value, "Shape must be an MShape type");
+  MDECPP_STATIC_ASSERT(IsSparseLayout<Layout>::value,
+                       "Layout must be a valid sparse layout type");
+  MDECPP_STATIC_ASSERT(Shape::GetRank() >= 2,
+                       "SparseMArray requires rank >= 2");
 };
 
 }  // namespace mdecpp

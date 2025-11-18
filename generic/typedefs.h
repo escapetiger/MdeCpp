@@ -214,6 +214,38 @@ using DefaultLayout = LayoutLeft;
 #endif
 
 // ============================================================================
+// SparseLayout tag and type traits
+// ============================================================================
+
+/// @brief Sparse layout tag for column-major compression (CSC)
+struct SparseLayoutLeft;
+
+/// @brief Sparse layout tag for row-major compression (CSR)
+struct SparseLayoutRight;
+
+/// @brief Sparse layout tag for coordinate format (COO)
+struct SparseLayoutStride;
+
+#ifdef MDECPP_USE_ROW_MAJOR
+/// @brief Default sparse layout (CSR when row-major is preferred)
+using DefaultSparseLayout = SparseLayoutRight;
+#else
+/// @brief Default sparse layout (CSC when column-major is preferred)
+using DefaultSparseLayout = SparseLayoutLeft;
+#endif
+
+/// @brief Check if T is a valid sparse layout type
+/// @tparam T Type to check
+template <typename T>
+struct IsSparseLayout : std::false_type {};
+template <>
+struct IsSparseLayout<SparseLayoutLeft> : std::true_type {};
+template <>
+struct IsSparseLayout<SparseLayoutRight> : std::true_type {};
+template <>
+struct IsSparseLayout<SparseLayoutStride> : std::true_type {};
+
+// ============================================================================
 // MIndex declarations and type aliases
 // ============================================================================
 
@@ -283,7 +315,7 @@ template <int Rank>
 using DIterator = typename details::DIteratorAlias<DynamicExtents<Rank>>::Type;
 
 // ============================================================================
-// DenseMArray declarations and type aliases
+// DenseMArray/SparseMArray declarations and type aliases
 // ============================================================================
 
 /// @brief Forward declaration of MObject (CRTP base class)
@@ -291,11 +323,6 @@ using DIterator = typename details::DIteratorAlias<DynamicExtents<Rank>>::Type;
 /// @tparam Derived Most derived class in hierarchy
 template <typename Derived>
 class MObject;
-
-/// @brief Forward declarations of sparse format tags
-struct SparseCOO;  ///< Coordinate (COO) format
-struct SparseCSR;  ///< Compressed Sparse Row (CSR) format
-struct SparseCSC;  ///< Compressed Sparse Column (CSC) format
 
 /// @brief Forward declaration of DenseMArray (dense array)
 ///
@@ -306,11 +333,10 @@ template <typename T, typename Shape, typename Layout = DefaultLayout>
 class DenseMArray;
 
 /// @brief Forward declaration of SparseMArray (sparse array)
-///
 /// @tparam T Element type
-/// @tparam Shape Shape type (static or dynamic)
-/// @tparam Format Sparse storage format (COO, CSR, CSC, etc.)
-template <typename T, typename Shape, typename Format = SparseCOO>
+/// @tparam Shape Shape type
+/// @tparam Layout Sparse layout type (default: DefaultSparseLayout)
+template <typename T, typename Shape, typename Layout = DefaultSparseLayout>
 class SparseMArray;
 
 /// @brief View type alias for non-owning views with custom strides
@@ -330,6 +356,22 @@ class SparseMArray;
 template <typename T, typename Shape>
 using MArrayView = DenseMArray<T, Shape, LayoutStride>;
 
+/// @brief Sparse array view type alias (COO format)
+///
+/// SpMArrayView is a convenience alias for SparseMArray with SparseLayoutStride.
+/// Represents sparse arrays in Coordinate (COO) format.
+///
+/// @tparam T Element type
+/// @tparam Shape Shape type (static or dynamic)
+///
+/// @par Usage:
+/// @code
+/// SpDMatrix<double> sparse_mat(100, 100);
+/// SpMArrayView<double, DShape<2>> view = /* sparse view operation */;
+/// @endcode
+template <typename T, typename Shape>
+using SpMArrayView = SparseMArray<T, Shape, SparseLayoutStride>;
+
 // Helper template to generate MShape with N dynamic extents
 namespace details {
 template <typename T, class Seq>
@@ -341,7 +383,7 @@ struct DTensorAlias<T, std::integer_sequence<int, Extents...>> {
 };
 }  // namespace details
 
-/// @brief Scalar type (rank-0 tensor)
+/// @brief Dense/Sparse scalar type (rank-0 tensor)
 /// @tparam T Element type
 /// @par Usage:
 /// @code
@@ -352,154 +394,185 @@ struct DTensorAlias<T, std::integer_sequence<int, Extents...>> {
 /// @endcode
 template <typename T>
 using Scalar = DenseMArray<T, DShape<0>>;
+template <typename T>
+using SpScalar = SparseMArray<T, DShape<0>>;
 
-/// @brief Generic dynamic-size tensor type with arbitrary rank
+/// @brief Generic dynamic-size dense/sparse tensor type with arbitrary rank
 /// @tparam T Element type
 /// @tparam Rank Number of dimensions (rank of the tensor)
 ///
 /// @par Usage:
 /// @code
-/// DTensor<double, 3> t3(10, 20, 30);           // 3D tensor (10x20x30)
-/// DTensor<double, 4> t4(5, 10, 15, 20);        // 4D tensor (5x10x15x20)
-/// DTensor<int, 2> t2(100, 200);                // 2D tensor (same as
-/// Matrix<int>) DTensor<float, 5> t5(2, 3, 4, 5, 6);         // 5D tensor
+/// DTensor<double, 3> t3(10, 20, 30);           // 3D dense tensor
+/// SpDTensor<double, 3> t3(10, 20, 30);         // 3D sparse tensor
 /// @endcode
 template <typename T, int Rank>
 using DTensor = DenseMArray<T, DShape<Rank>>;
+template <typename T, int Rank>
+using SpDTensor = SparseMArray<T, DShape<Rank>>;
 
-/// @brief Generic dynamic-size vector type
+/// @brief Generic dynamic-size dense/sparse vector type
 /// @tparam T Element type
 ///
 /// @par Usage:
 /// @code
-/// DVector<double> v(100);     // Dynamic vector of doubles
-/// DVector<int> iv(50);        // Dynamic vector of ints
-/// DVector<float> fv(200);     // Dynamic vector of floats
+/// DVector<double> v(100);     // Dynamic dense vector
+/// SpDVector<double> v(100);   // Dynamic sparse vector
 /// @endcode
 template <typename T>
 using DVector = DTensor<T, 1>;
+template <typename T>
+using SpDVector = SpDTensor<T, 1>;
 
-/// @brief Generic dynamic-size matrix type
+/// @brief Generic dynamic-size dense/sparse matrix type
 /// @tparam T Element type
 ///
 /// @par Usage:
 /// @code
-/// DMatrix<double> m(10, 20);  // 10x20 matrix of doubles
-/// DMatrix<int> im(5, 5);      // 5x5 matrix of ints
-/// DMatrix<float> fm(3, 4);    // 3x4 matrix of floats
+/// DMatrix<double> m(10, 20);  // Dynamic dense matrix
+/// SpDMatrix<double> m(10, 20); // Dynamic sparse matrix
 /// @endcode
 template <typename T>
 using DMatrix = DTensor<T, 2>;
+template <typename T>
+using SpDMatrix = SpDTensor<T, 2>;
 
-/// @brief Generic static-size tensor type with arbitrary extents
+/// @brief Generic static-size dense/sparse tensor type with arbitrary extents
 /// @tparam T Element type
 /// @tparam Extents Extents of each dimension
 /// @par Usage:
 /// @code
-/// STensor<double, 2, 3, 4> t3;    // 3D tensor of size 2x3x4
-/// STensor<int, 5, 5, 5, 5> t4;       // 4D tensor of size 5x5x5x5
+/// STensor<double, 2, 3, 4> t3;    // 3D dense tensor
+/// SpSTensor<double, 2, 3, 4> t3;  // 3D sparse tensor
 /// @endcode
 template <typename T, int... Extents>
 using STensor = DenseMArray<T, MShape<Extents...>>;
+template <typename T, int... Extents>
+using SpSTensor = SparseMArray<T, MShape<Extents...>>;
 
-/// @brief Generic static-size vector type
+/// @brief Generic static-size dense/sparse vector type
 /// @tparam T Element type
 /// @tparam N Vector dimension
 ///
 /// @par Usage:
 /// @code
-/// SVector<double, 3> v;      // 3D vector of doubles
-/// SVector<int, 5> iv;        // 5D vector of ints
-/// v[0] = 1.0; v[1] = 2.0; v[2] = 3.0;
+/// SVector<double, 3> v;      // 3D dense vector
+/// SpSVector<double, 3> v;    // 3D sparse vector
 /// @endcode
 template <typename T, int N>
 using SVector = STensor<T, N>;
+template <typename T, int N>
+using SpSVector = SpSTensor<T, N>;
 
-/// @brief Generic static-size matrix type
+/// @brief Generic static-size dense/sparse matrix type
 /// @tparam T Element type
 /// @tparam M Number of rows
 /// @tparam N Number of columns
 ///
 /// @par Usage:
 /// @code
-/// SMatrix<double, 3, 3> m;   // 3x3 matrix of doubles
-/// SMatrix<int, 2, 4> im;     // 2x4 matrix of ints
+/// SMatrix<double, 3, 3> m;    // 3x3 dense matrix
+/// SpSMatrix<double, 2, 4> im; // 2x4 sparse matrix
 /// @endcode
 template <typename T, int M, int N>
 using SMatrix = STensor<T, M, N>;
+template <typename T, int M, int N>
+using SpSMatrix = SpSTensor<T, M, N>;
 
-/// @brief Scalar view type (rank-0 tensor)
+/// @brief Dense/Sparse scalar view type (rank-0 tensor)
 /// @tparam T Element type
 /// @par Usage:
 /// @code
-/// ScalarView<double> s;      // ScalarView of type double
-/// ScalarView<int> si;        // ScalarView of type int
+/// ScalarView<double> s;      // Dense scalar view
+/// SpScalarView<double> ss;   // Sparse scalar view (COO)
 /// @endcode
 template <typename T>
 using ScalarView = MArrayView<T, DShape<0>>;
+template <typename T>
+using SpScalarView = SpMArrayView<T, DShape<0>>;
 
-/// @brief Generic dynamic-rank tensor view type
+/// @brief Generic dynamic-rank dense/sparse tensor view type
 /// @tparam T Element type
 /// @tparam Rank Number of dimensions
 ///
-/// View types use LayoutStride to support arbitrary stride patterns,
-/// enabling zero-copy operations like Transpose, Permute, and Slice.
+/// View types use LayoutStride (dense) or SparseLayoutStride (sparse COO)
+/// to support arbitrary stride patterns, enabling zero-copy operations.
 ///
 /// @par Usage:
 /// @code
 /// DMatrix<double> m(3, 4);
 /// auto m_T = m.Transpose();  // Returns DTensorView<double, 2>
+/// SpDMatrix<double> sm(3, 4);
+/// SpDTensorView<double, 2> sv = /* sparse COO view */;
 /// @endcode
 template <typename T, int Rank>
 using DTensorView = MArrayView<T, DShape<Rank>>;
+template <typename T, int Rank>
+using SpDTensorView = SpMArrayView<T, DShape<Rank>>;
 
-/// @brief Dynamic vector view type
+/// @brief Dynamic dense/sparse vector view type
 /// @tparam T Element type
 ///
 /// @par Usage:
 /// @code
 /// DVector<double> v(100);
-/// DVectorView<double> v_view = v.Transpose();  // View of same data
+/// DVectorView<double> v_view = v.Transpose();  // Dense view
+/// SpDVector<double> sv(100);
+/// SpDVectorView<double> sv_view = /* sparse COO view */;
 /// @endcode
 template <typename T>
 using DVectorView = DTensorView<T, 1>;
+template <typename T>
+using SpDVectorView = SpDTensorView<T, 1>;
 
-/// @brief Dynamic matrix view type
+/// @brief Dynamic dense/sparse matrix view type
 /// @tparam T Element type
 ///
 /// @par Usage:
 /// @code
 /// DMatrix<double> m(10, 20);
-/// DMatrixView<double> m_T = m.Transpose();  // 20x10 transposed view
+/// DMatrixView<double> m_T = m.Transpose();  // Dense 20x10 transposed view
+/// SpDMatrix<double> sm(10, 20);
+/// SpDMatrixView<double> sm_view = /* sparse COO view */;
 /// @endcode
 template <typename T>
 using DMatrixView = DTensorView<T, 2>;
+template <typename T>
+using SpDMatrixView = SpDTensorView<T, 2>;
 
-/// @brief Static-shape tensor view type with arbitrary extents
+/// @brief Static-shape dense/sparse tensor view type with arbitrary extents
 /// @tparam T Element type
 /// @tparam Extents Extents of each dimension
 ///
 /// @par Usage:
 /// @code
 /// SMatrix<double, 2, 3> m;
-/// STensorView<double, 3, 2> m_T = m.Transpose();  // Transposed view
+/// STensorView<double, 3, 2> m_T = m.Transpose();  // Dense transposed view
+/// SpSMatrix<double, 2, 3> sm;
+/// SpSTensorView<double, 3, 2> sm_view = /* sparse COO view */;
 /// @endcode
 template <typename T, int... Extents>
 using STensorView = MArrayView<T, MShape<Extents...>>;
+template <typename T, int... Extents>
+using SpSTensorView = SpMArrayView<T, MShape<Extents...>>;
 
-/// @brief Static-shape vector view type
+/// @brief Static-shape dense/sparse vector view type
 /// @tparam T Element type
 /// @tparam N Vector dimension
 ///
 /// @par Usage:
 /// @code
 /// SVector<double, 3> v;
-/// SVectorView<double, 3> v_view = /* some view operation */;
+/// SVectorView<double, 3> v_view = /* dense view operation */;
+/// SpSVector<double, 3> sv;
+/// SpSVectorView<double, 3> sv_view = /* sparse COO view */;
 /// @endcode
 template <typename T, int N>
 using SVectorView = STensorView<T, N>;
+template <typename T, int N>
+using SpSVectorView = SpSTensorView<T, N>;
 
-/// @brief Static-shape matrix view type
+/// @brief Static-shape dense/sparse matrix view type
 /// @tparam T Element type
 /// @tparam M Number of rows
 /// @tparam N Number of columns
@@ -507,56 +580,84 @@ using SVectorView = STensorView<T, N>;
 /// @par Usage:
 /// @code
 /// SMatrix<double, 2, 3> m;
-/// SMatrixView<double, 3, 2> m_T = m.Transpose();  // 3x2 transposed view
+/// SMatrixView<double, 3, 2> m_T = m.Transpose();  // Dense 3x2 transposed view
+/// SpSMatrix<double, 2, 3> sm;
+/// SpSMatrixView<double, 3, 2> sm_view = /* sparse COO view */;
 /// @endcode
 template <typename T, int M, int N>
 using SMatrixView = STensorView<T, M, N>;
+template <typename T, int M, int N>
+using SpSMatrixView = SpSTensorView<T, M, N>;
 
-/// @brief Helper type trait to check for DenseMArray types (dense)
-template <typename T>
-struct IsDenseMArray : std::false_type {};
-template <typename T, typename Shape, typename Layout>
-struct IsDenseMArray<DenseMArray<T, Shape, Layout>> : std::true_type {};
-
-/// @brief Helper type trait to check for SparseMArray types (sparse)
-template <typename T>
-struct IsSparseMArray : std::false_type {};
-template <typename T, typename Shape, typename Format>
-struct IsSparseMArray<SparseMArray<T, Shape, Format>> : std::true_type {};
-
-/// @brief Helper type trait to check for vector types
-template <typename T>
-struct IsVector : std::false_type {};
-template <typename T, int N, typename Layout>
-struct IsVector<DenseMArray<T, MShape<N>, Layout>> : std::true_type {};
-template <typename T>
-struct IsDVector : std::false_type {};
-template <typename T, typename Layout>
-struct IsDVector<DenseMArray<T, DShape<1>, Layout>> : std::true_type {};
-template <typename T>
-struct IsSVector : std::false_type {};
-template <typename T, int N, typename Layout>
-struct IsSVector<DenseMArray<T, MShape<N>, Layout>> : std::true_type {};
-
-/// @brief Helper type trait to check for matrix types
-template <typename T>
-struct IsMatrix : std::false_type {};
-template <typename T, int M, int N, typename Layout>
-struct IsMatrix<DenseMArray<T, MShape<M, N>, Layout>> : std::true_type {};
-template <typename T>
-struct IsDMatrix : std::false_type {};
-template <typename T, typename Layout>
-struct IsDMatrix<DenseMArray<T, DShape<2>, Layout>> : std::true_type {};
-template <typename T>
-struct IsSMatrix : std::false_type {};
-template <typename T, int M, int N, typename Layout>
-struct IsSMatrix<DenseMArray<T, MShape<M, N>, Layout>> : std::true_type {};
+// ============================================================================
+// DenseMArray/SparseMArray type traits
+// ============================================================================
 
 /// @brief Helper variable template to check for scalar types
 template <typename T>
 struct IsScalar : std::false_type {};
 template <typename T, typename Layout>
 struct IsScalar<DenseMArray<T, DShape<0>, Layout>> : std::true_type {};
+template <typename T, typename Layout>
+struct IsScalar<SparseMArray<T, DShape<0>, Layout>> : std::true_type {};
+
+/// @brief Helper type trait to check for vector types
+template <typename T>
+struct IsVector : std::false_type {};
+template <typename T, int N, typename Layout>
+struct IsVector<DenseMArray<T, MShape<N>, Layout>> : std::true_type {};
+template <typename T, int N, typename Layout>
+struct IsVector<SparseMArray<T, MShape<N>, Layout>> : std::true_type {};
+template <typename T>
+struct IsDVector : std::false_type {};
+template <typename T, typename Layout>
+struct IsDVector<DenseMArray<T, DShape<1>, Layout>> : std::true_type {};
+template <typename T, typename Layout>
+struct IsDVector<SparseMArray<T, DShape<1>, Layout>> : std::true_type {};
+template <typename T>
+struct IsSVector : std::false_type {};
+template <typename T, int N, typename Layout>
+struct IsSVector<DenseMArray<T, MShape<N>, Layout>> : std::true_type {};
+template <typename T, int N, typename Layout>
+struct IsSVector<SparseMArray<T, MShape<N>, Layout>> : std::true_type {};
+
+/// @brief Helper type trait to check for matrix types
+template <typename T>
+struct IsMatrix : std::false_type {};
+template <typename T, int M, int N, typename Layout>
+struct IsMatrix<DenseMArray<T, MShape<M, N>, Layout>> : std::true_type {};
+template <typename T, int M, int N, typename Layout>
+struct IsMatrix<SparseMArray<T, MShape<M, N>, Layout>> : std::true_type {};
+template <typename T>
+struct IsDMatrix : std::false_type {};
+template <typename T, typename Layout>
+struct IsDMatrix<DenseMArray<T, DShape<2>, Layout>> : std::true_type {};
+template <typename T, typename Layout>
+struct IsDMatrix<SparseMArray<T, DShape<2>, Layout>> : std::true_type {};
+template <typename T>
+struct IsSMatrix : std::false_type {};
+template <typename T, int M, int N, typename Layout>
+struct IsSMatrix<DenseMArray<T, MShape<M, N>, Layout>> : std::true_type {};
+template <typename T, int M, int N, typename Layout>
+struct IsSMatrix<SparseMArray<T, MShape<M, N>, Layout>> : std::true_type {};
+
+/// @brief Helper type trait to check for tensor types
+template <typename T>
+struct IsTensor : std::false_type {};
+template <typename T, typename Shape, typename Layout>
+struct IsTensor<DenseMArray<T, Shape, Layout>> : std::true_type {};
+template <typename T, typename Shape, typename Layout>
+struct IsTensor<SparseMArray<T, Shape, Layout>> : std::true_type {};
+
+/// @brief Helper variable template to check for dense array types
+template <typename T>
+struct IsDenseMArray : std::false_type {};
+template <typename T, typename Shape, typename Layout>
+struct IsDenseMArray<DenseMArray<T, Shape, Layout>> : std::true_type {};
+template <typename T>
+struct IsSparseMArray : std::false_type {};
+template <typename T, typename Shape, typename Layout>
+struct IsSparseMArray<SparseMArray<T, Shape, Layout>> : std::true_type {};
 
 // ============================================================================
 // Expression declarations and type aliases

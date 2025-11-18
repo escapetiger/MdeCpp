@@ -128,6 +128,28 @@ namespace mdecpp {
 template <typename T, typename Shape, typename Layout>
 void Swap(DenseMArray<T, Shape, Layout>&, DenseMArray<T, Shape, Layout>&);
 
+/// @brief Equality comparison for DenseMArray
+/// @tparam Tensor Tensor type (must be DenseMArray)
+/// @tparam T Element type
+/// @param lhs Left-hand side array
+/// @param rhs Right-hand side array
+/// @return True if arrays have same shape and all elements are equal
+template <typename T, typename Shape, typename Layout>
+inline bool operator==(const DenseMArray<T, Shape, Layout>& lhs,
+                       const DenseMArray<T, Shape, Layout>& rhs);
+
+/// @brief Inequality comparison for DenseMArray
+/// @tparam Tensor Tensor type (must be DenseMArray)
+/// @tparam T Element type
+/// @param lhs Left-hand side array
+/// @param rhs Right-hand side array
+/// @return True if arrays differ in shape or any element
+template <typename T, typename Shape, typename Layout>
+inline bool operator!=(const DenseMArray<T, Shape, Layout>& lhs,
+                       const DenseMArray<T, Shape, Layout>& rhs) {
+  return !(lhs == rhs);
+}
+
 /// @brief Multi-dimensional array with heterogeneous memory support
 ///
 /// DenseMArray<T, Shape, Layout> is an owning container for multi-dimensional
@@ -893,6 +915,32 @@ class DenseMArray : public MObject<DenseMArray<T, Shape, Layout>> {
   MDECPP_STATIC_ASSERT(IsLayout<Layout>::value,
                        "Layout must be a valid layout type");
 };
+
+template <typename T, typename Shape, typename Layout>
+inline void Swap(DenseMArray<T, Shape, Layout>& lhs,
+                 DenseMArray<T, Shape, Layout>& rhs) {
+  std::swap(lhs.data_, rhs.data_);
+  std::swap(lhs.map_, rhs.map_);
+}
+
+template <typename T, typename Shape, typename Layout>
+inline bool operator==(const DenseMArray<T, Shape, Layout>& lhs,
+                       const DenseMArray<T, Shape, Layout>& rhs) {
+  if (lhs.GetSize() != rhs.GetSize()) return false;
+  if (lhs.GetShape().GetSize() != rhs.GetShape().GetSize()) return false;
+
+  const int rank = lhs.GetShape().GetRank();
+  for (int i = 0; i < rank; ++i) {
+    if (lhs.GetExtent(i) != rhs.GetExtent(i)) return false;
+  }
+
+  const T* lhs_data = lhs.Read();
+  const T* rhs_data = rhs.Read();
+  for (int i = 0; i < lhs.GetSize(); ++i) {
+    if (lhs_data[i] != rhs_data[i]) return false;
+  }
+  return true;
+}
 
 }  // namespace mdecpp
 

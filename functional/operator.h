@@ -65,6 +65,14 @@ namespace mdecpp {
 template <typename Derived>
 class Operator {
  public:
+  /// @brief Get reference to derived class (CRTP pattern)
+  inline Derived& derived() { return static_cast<Derived&>(*this); }
+
+  /// @brief Get const reference to derived class (CRTP pattern)
+  inline const Derived& derived() const {
+    return static_cast<const Derived&>(*this);
+  }
+
   /// @brief Default constructor
   Operator() : n_dims_(0), n_codims_(0) {}
 
@@ -94,7 +102,7 @@ class Operator {
                   "Input dimension mismatch: expected "
                       << n_dims_ << " but got " << X.GetExtent(0));
 
-    static_cast<const Derived*>(this)->EvalImpl(X, Y);
+    derived().EvalImpl(X, Y);
 
     MDECPP_VERIFY(Y.GetExtent(0) == n_codims_,
                   "Output dimension mismatch: expected "
@@ -117,7 +125,7 @@ class Operator {
                   "Dimension index out of range: dim="
                       << dim << " (expected 0 <= dim < " << n_dims_ << ")");
 
-    static_cast<const Derived*>(this)->DiffImpl(X, dY, dim);
+    derived().DiffImpl(X, dY, dim);
   }
 
   /// @brief Compute Jacobian matrix at specified points
@@ -135,7 +143,7 @@ class Operator {
     MDECPP_VERIFY(IsWellDefined(), "Operator is not well-defined");
     MDECPP_VERIFY(X.GetExtent(0) == n_dims_, "Input dimension mismatch");
 
-    static_cast<const Derived*>(this)->JacobianImpl(X, J);
+    derived().JacobianImpl(X, J);
 
     MDECPP_VERIFY(J.GetExtent(0) == n_codims_ && J.GetExtent(1) == n_dims_,
                   "Jacobian dimension mismatch: expected ("
@@ -164,7 +172,8 @@ class Operator {
     MDECPP_VERIFY(IsWellDefined(), "Operator is not well-defined");
     MDECPP_VERIFY(X.GetExtent(0) == n_dims_ && v.GetExtent(0) == n_dims_,
                   "Input dimension mismatch");
-    static_cast<const Derived*>(this)->ForwardImpl(X, v, Jv);
+
+    derived().ForwardImpl(X, v, Jv);
 
     MDECPP_VERIFY(Jv.GetExtent(0) == n_codims_,
                   "Output dimension mismatch in Forward");
@@ -193,7 +202,7 @@ class Operator {
     MDECPP_VERIFY(X.GetExtent(0) == n_dims_ && z.GetExtent(0) == n_codims_,
                   "Dimension mismatch in Backward");
 
-    static_cast<const Derived*>(this)->BackwardImpl(X, z, JTz);
+    derived().BackwardImpl(X, z, JTz);
 
     MDECPP_VERIFY(JTz.GetExtent(0) == n_dims_,
                   "Output dimension mismatch in Backward");
@@ -275,21 +284,10 @@ class Operator {
     // For each input dimension j, compute ∂f/∂x_j
     for (int j = 0; j < n_dims_; ++j) {
       // Compute ∂f/∂x_j
-      static_cast<const Derived*>(this)->DiffImpl(X, dY, j);
+      derived().DiffImpl(X, dY, j);
 
       // Copy into Jacobian: J(i, j, k) = ∂f_i/∂x_j at point k
-      const T* dY_data = dY.Read();
-      T* J_data = J.Write();
-      for (int i = 0; i < n_codims_; ++i) {
-        for (int k = 0; k < batch_size; ++k) {
-          // J is (n_codims, n_dims, batch_size) in column-major
-          // J(i, j, k) at index: i + j * n_codims_ + k * n_codims_ * n_dims_
-          // dY is (n_codims, batch_size), dY(i, k) at index: i + k *
-          // n_codims_
-          J_data[i + n_codims_ * (j + k * n_dims_)] =
-              dY_data[i + k * n_codims_];
-        }
-      }
+      J.Slice(0, j) = dY;
     }
   }
 
@@ -309,32 +307,20 @@ class Operator {
     using T = Output::ElementType;
     const int batch_size = X.GetSize() / n_dims_;
 
-    // Compute Jv = Σ_j (∂f/∂x_j) * v_j
-    T* Jv_data = Jv.Write();
-    const T* v_data = v.Read();
-
     // Initialize Jv to zero
-    for (int i = 0; i < n_codims_ * batch_size; ++i) {
-      Jv_data[i] = static_cast<T>(0);
-    }
+    Jv.SetZeros();
 
-    // Allocate temporary storage for partial derivatives
+    // Allocate temporary storage
     DMatrix<T> dY(n_codims_, batch_size);
+    DMatrix<T> tmp(n_codims_, batch_size);
 
-    // Sum over all input dimensions
+    // For each input dimension j, compute (∂f/∂x_j) * v_j
     for (int j = 0; j < n_dims_; ++j) {
       // Compute ∂f/∂x_j
-      static_cast<const Derived*>(this)->DiffImpl(X, dY, j);
+      derived().DiffImpl(X, dY, j);
 
-      const T* dY_data = dY.Read();
-
-      // Accumulate: Jv += (∂f/∂x_j) * v_j
-      for (int i = 0; i < n_codims_; ++i) {
-        for (int k = 0; k < batch_size; ++k) {
-          Jv_data[i + k * n_codims_] +=
-              dY_data[i + k * n_codims_] * v_data[j + k * n_dims_];
-        }
-      }
+      // Accumulate: Jv_j = (∂f/∂x_j) * v_j
+      MatMul(dY, v, Jv.Slice(0, j));
     }
   }
 
@@ -358,29 +344,20 @@ class Operator {
     const T* z_data = z.Read();
 
     // Initialize JTz to zero
-    for (int j = 0; j < n_dims_ * batch_size; ++j) {
-      JTz_data[j] = static_cast<T>(0);
-    }
+    JTz.SetZeros();
 
-    // Allocate temporary storage for partial derivatives
+    // Allocate temporary storage
     DMatrix<T> dY(n_codims_, batch_size);
+    DMatrix<T> tmp(n_codims_, batch_size);
 
     // For each input dimension j, compute J^T z
     // J^T z = Σ_i (∂f_i/∂x_j) * z_i
     for (int j = 0; j < n_dims_; ++j) {
       // Compute ∂f/∂x_j
-      static_cast<const Derived*>(this)->DiffImpl(X, dY, j);
+      derived().DiffImpl(X, dY, j);
 
-      const T* dY_data = dY.Read();
-
-      // Accumulate: JTz_j += Σ_i (∂f_i/∂x_j) * z_i
-      for (int k = 0; k < batch_size; ++k) {
-        T sum = static_cast<T>(0);
-        for (int i = 0; i < n_codims_; ++i) {
-          sum += dY_data[i + k * n_codims_] * z_data[i + k * n_codims_];
-        }
-        JTz_data[j + k * n_dims_] = sum;
-      }
+      // Accumulate: JTz_j = Σ_i (∂f_i/∂x_j) * z_i
+      MatMul(dY.Transpose(), z, JTz.Slice(0, j));
     }
   }
 

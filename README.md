@@ -20,7 +20,9 @@ The project is under development.
 
 2025/11/16: Use concept to replace SFINAE; Redesign random module for better performance.
 
-2025/11/17: Add expression template system; Suppress Eigen warnings with CUDA.
+2025/11/17: Add expression template system.
+
+2025/11/18: Suppress Eigen warnings with CUDA.
 
 ## Team
 
