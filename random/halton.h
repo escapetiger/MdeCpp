@@ -11,11 +11,11 @@
 #define MDECPP_HALTON_H_
 
 #include <type_traits>
-#include <vector>
 
 #include "generic/concepts.h"
 #include "generic/mlayout.h"
 #include "generic/numeric.h"
+#include "generic/uarray.h"
 #include "random/generator.h"
 #include "random/permutation.h"
 
@@ -40,9 +40,9 @@ template <FloatingPoint T, typename Generator = UniformGenerator<T>>
 class HaltonSampler : public RandomSampler<T, Generator> {
  protected:
   using Base = RandomSampler<T, Generator>;
-  std::vector<int> base_;                ///< Prime bases for each dimension
-  std::vector<const int*> permutation_;  ///< Permutations for scrambling
-  int base_dim_;                         ///< Base dimension offset
+  UArray<int> base_;                ///< Prime bases for each dimension
+  UArray<const int*> permutation_;  ///< Permutations for scrambling
+  int base_dim_;                    ///< Base dimension offset
 
  public:
   /// @brief Constructor

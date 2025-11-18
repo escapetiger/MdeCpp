@@ -75,9 +75,9 @@
 #include <cmath>
 #include <limits>
 #include <type_traits>
-#include "generic/marray.h"
 #include "generic/forall.h"
 #include "generic/numeric.h"
+#include "generic/dsmarray.h"
 #include "generic/expr.h"
 
 namespace mdecpp {

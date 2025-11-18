@@ -11,12 +11,12 @@
 #include <algorithm>
 #include <sstream>
 #include "common/common.h"
-#include "generic/marray.h"
+#include "generic/dsmarray.h"
 
 namespace mdecpp {
 
 // ============================================================================
-// MArray Basic Tests - Constructors and Memory
+// DenseMArray Basic Tests - Constructors and Memory
 // ============================================================================
 
 template <typename MemType>
@@ -923,7 +923,7 @@ TYPED_TEST(MArrayTest, PermuteIdentityPermutation) {
 }
 
 // ============================================================================
-// MArray Slice Tests
+// DenseMArray Slice Tests
 // ============================================================================
 
 TYPED_TEST(MArrayTest, SliceMatrixColumn) {
@@ -1159,7 +1159,7 @@ TYPED_TEST(MArrayTest, NestedViewsZeroCopy) {
 }
 
 // ============================================================================
-// MArray Broadcasting Tests
+// DenseMArray Broadcasting Tests
 // ============================================================================
 
 TYPED_TEST(MArrayTest, BroadcastAddSameSize) {
@@ -1344,10 +1344,10 @@ TYPED_TEST(MArrayTest, NestedViewBroadcast) {
 // Note: Broadcasting between different template types (e.g., DVector to DMatrix)
 // is not currently supported because compound operators require exact type match.
 // The BroadcastBinaryOp method supports broadcasting logic internally, but the
-// operator+= signature is: MArray<T,Shape,Layout>& operator+=(const MArray<T,Shape,Layout>&)
+// operator+= signature is: DenseMArray<T,Shape,Layout>& operator+=(const DenseMArray<T,Shape,Layout>&)
 
 // ============================================================================
-// MArray Reduction Operation Tests
+// DenseMArray Reduction Operation Tests
 // ============================================================================
 
 TYPED_TEST(MArrayTest, NormL0) {
@@ -1487,11 +1487,11 @@ TYPED_TEST(MArrayTest, MinimumReduction) {
 }
 
 // ============================================================================
-// Scalar Type Tests - Rank-0 Tensor (MArray<T, DShape<0>>)
+// Scalar Type Tests - Rank-0 Tensor (DenseMArray<T, DShape<0>>)
 // ============================================================================
 
 TYPED_TEST(MArrayTest, ScalarTypeConstruction) {
-  // Scalar is an alias for MArray<T, DShape<0>> - a rank-0 tensor
+  // Scalar is an alias for DenseMArray<T, DShape<0>> - a rank-0 tensor
   Scalar<real_t> s(this->kMemType);
 
   EXPECT_EQ(s.GetRank(), 0);

@@ -2,37 +2,37 @@
 // Copyright (C) 2025, MdeCpp team.
 // All rights reserved. See files LICENSE for details.
 //
-// File: generic/marray.cc
+// File: generic/dsmarray.cc
 // Author: Yi Cai
 // E-mail: yicaim@stu.xmu.edu.cn
 // ============================================================================
 
 /// @file marray.cc
-/// @brief Explicit template instantiations for MArray
+/// @brief Explicit template instantiations for DenseMArray
 ///
-/// This file contains explicit instantiations of MArray for common types
+/// This file contains explicit instantiations of DenseMArray for common types
 /// to reduce compilation time and binary size. By compiling these templates
 /// once, we avoid recompiling them in every translation unit.
 
-#include "generic/marray.h"
+#include "generic/dsmarray.h"
 
 namespace mdecpp {
 
 /// Macro for generating dynamic-size vector instantiations and aliases
 #define MDECPP_MAKE_DYNAMIC_VECTOR(Type, Suffix) \
-  template class MArray<Type, DShape<1>>;
+  template class DenseMArray<Type, DShape<1>>;
 
 /// Macro for generating dynamic-size matrix instantiations and aliases
 #define MDECPP_MAKE_DYNAMIC_MATRIX(Type, Suffix) \
-  template class MArray<Type, DShape<2>>;
+  template class DenseMArray<Type, DShape<2>>;
 
 /// Macro for generating static-size vector instantiations and aliases
 #define MDECPP_MAKE_STATIC_VECTOR(Type, Suffix, Size) \
-  template class MArray<Type, MShape<Size>>;
+  template class DenseMArray<Type, MShape<Size>>;
 
 /// Macro for generating static-size matrix instantiations and aliases
 #define MDECPP_MAKE_STATIC_MATRIX(Type, Suffix, Size) \
-  template class MArray<Type, MShape<Size, Size>>;
+  template class DenseMArray<Type, MShape<Size, Size>>;
 
 // Generate instiantiations and aliases for dynamic vectors
 MDECPP_MAKE_DYNAMIC_VECTOR(int, i)

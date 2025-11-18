@@ -16,8 +16,8 @@ list(APPEND SRCS
     cuda.cc
     device.cc
     memory.cc
-    # uarray.cc
-    marray.cc
+    uarray.cc
+    dsmarray.cc
 )
 
 list(APPEND HDRS
@@ -35,12 +35,17 @@ list(APPEND HDRS
     device.h
     forall.h
     memory.h
-    # uarray.h
+    uarray.h
     mshape.h
     mlayout.h
     mindex.h
     miterator.h
-    marray.h
+    mobject.h
+    mobject_impl.h
+    dsmarray.h
+    dsmarray_impl.h
+    spmarray.h
+    spmarray_impl.h
     expr.h
 )
 

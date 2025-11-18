@@ -283,20 +283,39 @@ template <int Rank>
 using DIterator = typename details::DIteratorAlias<DynamicExtents<Rank>>::Type;
 
 // ============================================================================
-// MArray declarations and type aliases
+// DenseMArray declarations and type aliases
 // ============================================================================
 
-/// @brief Forward declaration of MArray
+/// @brief Forward declaration of MObject (CRTP base class)
+///
+/// @tparam Derived Most derived class in hierarchy
+template <typename Derived>
+class MObject;
+
+/// @brief Forward declarations of sparse format tags
+struct SparseCOO;  ///< Coordinate (COO) format
+struct SparseCSR;  ///< Compressed Sparse Row (CSR) format
+struct SparseCSC;  ///< Compressed Sparse Column (CSC) format
+
+/// @brief Forward declaration of DenseMArray (dense array)
 ///
 /// @tparam T Element type
 /// @tparam Shape Shape type (static or dynamic)
 /// @tparam Layout Memory layout policy
 template <typename T, typename Shape, typename Layout = DefaultLayout>
-class MArray;
+class DenseMArray;
+
+/// @brief Forward declaration of SparseMArray (sparse array)
+///
+/// @tparam T Element type
+/// @tparam Shape Shape type (static or dynamic)
+/// @tparam Format Sparse storage format (COO, CSR, CSC, etc.)
+template <typename T, typename Shape, typename Format = SparseCOO>
+class SparseMArray;
 
 /// @brief View type alias for non-owning views with custom strides
 ///
-/// MArrayView is a convenience alias for MArray with LayoutStride layout.
+/// MArrayView is a convenience alias for DenseMArray with LayoutStride layout.
 /// All view operations (Transpose, Permute, Slice, etc.) return MArrayView
 /// to enable zero-copy access patterns with custom strides.
 ///
@@ -309,7 +328,7 @@ class MArray;
 /// MArrayView<double, DShape<2>> mat_T = mat.Transpose();  // Zero-copy view
 /// @endcode
 template <typename T, typename Shape>
-using MArrayView = MArray<T, Shape, LayoutStride>;
+using MArrayView = DenseMArray<T, Shape, LayoutStride>;
 
 // Helper template to generate MShape with N dynamic extents
 namespace details {
@@ -318,7 +337,7 @@ struct DTensorAlias;
 
 template <typename T, int... Extents>
 struct DTensorAlias<T, std::integer_sequence<int, Extents...>> {
-  using Type = MArray<T, MShape<Extents...>>;
+  using Type = DenseMArray<T, MShape<Extents...>>;
 };
 }  // namespace details
 
@@ -332,7 +351,7 @@ struct DTensorAlias<T, std::integer_sequence<int, Extents...>> {
 /// double val = s();          // Access value
 /// @endcode
 template <typename T>
-using Scalar = MArray<T, DShape<0>>;
+using Scalar = DenseMArray<T, DShape<0>>;
 
 /// @brief Generic dynamic-size tensor type with arbitrary rank
 /// @tparam T Element type
@@ -346,7 +365,7 @@ using Scalar = MArray<T, DShape<0>>;
 /// Matrix<int>) DTensor<float, 5> t5(2, 3, 4, 5, 6);         // 5D tensor
 /// @endcode
 template <typename T, int Rank>
-using DTensor = MArray<T, DShape<Rank>>;
+using DTensor = DenseMArray<T, DShape<Rank>>;
 
 /// @brief Generic dynamic-size vector type
 /// @tparam T Element type
@@ -381,7 +400,7 @@ using DMatrix = DTensor<T, 2>;
 /// STensor<int, 5, 5, 5, 5> t4;       // 4D tensor of size 5x5x5x5
 /// @endcode
 template <typename T, int... Extents>
-using STensor = MArray<T, MShape<Extents...>>;
+using STensor = DenseMArray<T, MShape<Extents...>>;
 
 /// @brief Generic static-size vector type
 /// @tparam T Element type
@@ -493,59 +512,65 @@ using SVectorView = STensorView<T, N>;
 template <typename T, int M, int N>
 using SMatrixView = STensorView<T, M, N>;
 
-/// @brief Helper type trait to check for MArray types
+/// @brief Helper type trait to check for DenseMArray types (dense)
 template <typename T>
-struct IsMArray : std::false_type {};
+struct IsDenseMArray : std::false_type {};
 template <typename T, typename Shape, typename Layout>
-struct IsMArray<MArray<T, Shape, Layout>> : std::true_type {};
+struct IsDenseMArray<DenseMArray<T, Shape, Layout>> : std::true_type {};
+
+/// @brief Helper type trait to check for SparseMArray types (sparse)
+template <typename T>
+struct IsSparseMArray : std::false_type {};
+template <typename T, typename Shape, typename Format>
+struct IsSparseMArray<SparseMArray<T, Shape, Format>> : std::true_type {};
 
 /// @brief Helper type trait to check for vector types
 template <typename T>
 struct IsVector : std::false_type {};
 template <typename T, int N, typename Layout>
-struct IsVector<MArray<T, MShape<N>, Layout>> : std::true_type {};
+struct IsVector<DenseMArray<T, MShape<N>, Layout>> : std::true_type {};
 template <typename T>
 struct IsDVector : std::false_type {};
 template <typename T, typename Layout>
-struct IsDVector<MArray<T, DShape<1>, Layout>> : std::true_type {};
+struct IsDVector<DenseMArray<T, DShape<1>, Layout>> : std::true_type {};
 template <typename T>
 struct IsSVector : std::false_type {};
 template <typename T, int N, typename Layout>
-struct IsSVector<MArray<T, MShape<N>, Layout>> : std::true_type {};
+struct IsSVector<DenseMArray<T, MShape<N>, Layout>> : std::true_type {};
 
 /// @brief Helper type trait to check for matrix types
 template <typename T>
 struct IsMatrix : std::false_type {};
 template <typename T, int M, int N, typename Layout>
-struct IsMatrix<MArray<T, MShape<M, N>, Layout>> : std::true_type {};
+struct IsMatrix<DenseMArray<T, MShape<M, N>, Layout>> : std::true_type {};
 template <typename T>
 struct IsDMatrix : std::false_type {};
 template <typename T, typename Layout>
-struct IsDMatrix<MArray<T, DShape<2>, Layout>> : std::true_type {};
+struct IsDMatrix<DenseMArray<T, DShape<2>, Layout>> : std::true_type {};
 template <typename T>
 struct IsSMatrix : std::false_type {};
 template <typename T, int M, int N, typename Layout>
-struct IsSMatrix<MArray<T, MShape<M, N>, Layout>> : std::true_type {};
+struct IsSMatrix<DenseMArray<T, MShape<M, N>, Layout>> : std::true_type {};
 
 /// @brief Helper variable template to check for scalar types
 template <typename T>
 struct IsScalar : std::false_type {};
 template <typename T, typename Layout>
-struct IsScalar<MArray<T, DShape<0>, Layout>> : std::true_type {};
+struct IsScalar<DenseMArray<T, DShape<0>, Layout>> : std::true_type {};
 
 // ============================================================================
 // Expression declarations and type aliases
 // ============================================================================
 template <typename E>
-class Expr;
+class Expression;
 
 /// @brief Check if a type is an expression
 /// @tparam T Type to check
 template <typename T>
-struct IsExpr : std::false_type {};
+struct IsExpression : std::false_type {};
 
 template <typename E>
-struct IsExpr<Expr<E>> : std::true_type {};
+struct IsExpression<Expression<E>> : std::true_type {};
 
 }  // namespace mdecpp
 

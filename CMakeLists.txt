@@ -124,6 +124,10 @@ if (MDECPP_USE_CUDA)
    # Initialize CUSPARSE_LIBRARIES and CUBLAS_LIBRARIES:
    mdecpp_culib_set_libraries(CUSPARSE cusparse)
    mdecpp_culib_set_libraries(CUBLAS cublas)
+   if (MDECPP_USE_EIGEN)
+      # Suppress Eigen warnings about unsupported CUDA versions
+      set(CMAKE_CUDA_FLAGS "${CMAKE_CUDA_FLAGS} -diag-suppress=20012,20014")
+   endif()
 endif()
 
 string(TOUPPER "${PROJECT_NAME}" PROJECT_NAME_UC)
@@ -268,7 +272,7 @@ message(STATUS "MDECPP git string: ${MDECPP_GIT_STRING}")
 # Headers and sources
 set(SOURCES "")
 set(HEADERS "")
-set(MDECPP_SOURCE_DIRS generic algebra random functional)
+set(MDECPP_SOURCE_DIRS generic random algebra functional)
 
 foreach(DIR IN LISTS MDECPP_SOURCE_DIRS)
   add_subdirectory(${DIR})

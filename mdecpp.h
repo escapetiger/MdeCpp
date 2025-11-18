@@ -32,13 +32,20 @@
 #include "generic/miterator.h"
 #include "generic/marray.h"
 
+// Note: algebra, random, and functional modules have been removed
+// They will be re-added later with the new architecture
+
+#include "random/generator.h"
+#include "random/sampler.h"
+
 #include "algebra/algops.h"
 #include "algebra/lup.h"
 #ifdef MDECPP_USE_EIGEN
 #include "algebra/eigen.h"
 #endif
 
-#include "random/generator.h"
-#include "random/sampler.h"
+#include "functional/linear.h"
+#include "functional/nonlinear.h"
+#include "functional/basis.h"
 
 #endif  // MDECPP_H_

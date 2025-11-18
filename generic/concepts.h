@@ -14,7 +14,22 @@
 /// @brief C++20 concepts for type constraints in MdeCpp
 ///
 /// This header provides C++20 concepts to replace SFINAE-based constraints,
-/// improving compilation speed and error messages.
+/// improving compilation speed and error messages. The concept system is
+/// organized into several categories:
+///
+/// @par Concept Categories:
+/// - **Basic Types**: Arithmetic, Integral, FloatingPoint, String, etc.
+/// - **MObject Interface**: ObjectLike (requires MObject CRTP interface)
+/// - **Storage Types**: DenseMArrayLike, SparseMArrayLike, MArrayLike
+/// - **Shape Properties**: StaticShape, DynamicShape, HighRankShape
+/// - **Layout Properties**: NonStrideLayout, StrideLayout
+/// - **Mathematical Types**: ScalarLike, VectorLike, MatrixLike, TensorLike
+/// - **Expression Types**: ExpressionLike
+///
+/// @par Design Philosophy:
+/// Concepts are organized hierarchically, with more specific concepts building
+/// on more general ones. The ObjectLike concept is the foundation for all
+/// mathematical object types in MdeCpp.
 
 #include <concepts>
 #include <type_traits>
@@ -23,6 +38,10 @@
 #include "generic/typedefs.h"
 
 namespace mdecpp {
+
+// ============================================================================
+// Basic Type Concepts
+// ============================================================================
 
 /// @brief Concept for types convertible to another type
 /// @tparam From Source type
@@ -57,6 +76,16 @@ concept Arithmetic = std::is_arithmetic_v<T>;
 template <typename T>
 concept Integral = std::is_integral_v<T>;
 
+/// @brief Concept for signed integral types
+/// @tparam T Type to check
+template <typename T>
+concept SignedIntegral = std::is_signed_v<T>;
+
+/// @brief Concept for unsigned integral types
+/// @tparam T Type to check
+template <typename T>
+concept UnsignedIntegral = std::is_unsigned_v<T>;
+
 /// @brief Concept for floating-point types
 /// @tparam T Type to check
 template <typename T>
@@ -71,6 +100,80 @@ concept String = std::constructible_from<std::string_view, T>;
 /// @tparam T Type to check
 template <typename T>
 concept ArithmeticOrString = Arithmetic<T> || String<T>;
+
+// ============================================================================
+// MObject Interface Concept
+// ============================================================================
+
+/// @brief Concept for types that satisfy the MObject interface
+///
+/// A type T satisfies ObjectLike if it provides the complete MObject interface:
+/// - Shape queries: GetSize(), GetRank(), GetExtent(int)
+/// - Memory access: Read(), Write(), ReadWrite()
+/// - Host access: HostRead(), HostWrite(), HostReadWrite()
+/// - Device control: UseDevice() query and setter
+///
+/// @tparam T Type to check
+///
+/// @par Usage:
+/// @code
+/// template <ObjectLike Obj>
+/// void ProcessObject(const Obj& obj) {
+///   const auto* data = obj.Read();
+///   int size = obj.GetSize();
+///   // ...
+/// }
+/// @endcode
+template <typename T>
+concept MObjectLike = requires(T obj, const T const_obj, int dim, bool use_dev) {
+  // Shape query interface
+  { const_obj.GetSize() } -> std::convertible_to<int>;
+  { const_obj.GetRank() } -> std::convertible_to<int>;
+  { const_obj.GetExtent(dim) } -> std::convertible_to<int>;
+  { const_obj.IsEmpty() } -> std::convertible_to<bool>;
+
+  // Memory access interface (unified)
+  {
+    const_obj.Read(use_dev)
+  } -> std::convertible_to<const typename T::ValueType*>;
+  { obj.Write(use_dev) } -> std::convertible_to<typename T::ValueType*>;
+  { obj.ReadWrite(use_dev) } -> std::convertible_to<typename T::ValueType*>;
+
+  // Host-specific access
+  { const_obj.HostRead() } -> std::convertible_to<const typename T::ValueType*>;
+  { obj.HostWrite() } -> std::convertible_to<typename T::ValueType*>;
+  { obj.HostReadWrite() } -> std::convertible_to<typename T::ValueType*>;
+
+  // Device control
+  { const_obj.UseDevice() } -> std::convertible_to<bool>;
+  { obj.UseDevice(use_dev) } -> std::same_as<void>;
+
+  // Type aliases required
+  typename T::ValueType;
+};
+
+// ============================================================================
+// Storage Type Concepts (based on type traits)
+// ============================================================================
+
+/// @brief Concept for dense array types (DenseMArray)
+/// @tparam T Type to check
+template <typename T>
+concept DenseMArrayLike = IsDenseMArray<std::decay_t<T>>::value;
+
+/// @brief Concept for sparse array types (SparseMArray)
+/// @tparam T Type to check
+template <typename T>
+concept SparseMArrayLike = IsSparseMArray<std::decay_t<T>>::value;
+
+/// @brief Concept for any array type (dense or sparse)
+/// @tparam T Type to check
+template <typename T>
+concept MArrayLike = DenseMArrayLike<T> || SparseMArrayLike<T>;
+
+// ============================================================================
+// Shape Property Concepts
+// ============================================================================
 
 /// @brief Concept for static shapes (all extents known at compile-time)
 /// @tparam Shape Shape type
@@ -94,10 +197,12 @@ template <typename Shape, int Rank>
 concept AlignedShape = std::decay_t<Shape>::IsStatic() ||
                        (std::decay_t<Shape>::GetDynamicRank() == Rank);
 
+// ============================================================================
+// Layout Property Concepts
+// ============================================================================
+
 /// @brief Concept for non-stride layouts (LayoutLeft or LayoutRight)
 /// @tparam L Layout type
-///
-/// Replaces: std::enable_if_t<!std::is_same_v<L, LayoutStride>>
 template <typename L>
 concept NonStrideLayout =
     std::is_same_v<L, LayoutLeft> || std::is_same_v<L, LayoutRight>;
@@ -107,58 +212,74 @@ concept NonStrideLayout =
 template <typename L>
 concept StrideLayout = std::is_same_v<L, LayoutStride>;
 
-/// @brief Concept for tensor types
-/// @tparam T Type to check
-template <typename T>
-concept TensorLike = IsMArray<std::decay_t<T>>::value;
+/// @brief Concept for column-major layout
+/// @tparam L Layout type
+template <typename L>
+concept ColumnMajorLayout = std::is_same_v<L, LayoutLeft>;
 
-/// @brief Concept for scalar types (rank-0 tensor)
+/// @brief Concept for row-major layout
+/// @tparam L Layout type
+template <typename L>
+concept RowMajorLayout = std::is_same_v<L, LayoutRight>;
+
+// ============================================================================
+// Mathematical Type Concepts (Rank-based)
+// ============================================================================
+
+/// @brief Concept for scalar types (rank-0 tensor or arithmetic)
 /// @tparam T Type to check
 template <typename T>
 concept ScalarLike = Arithmetic<T> || IsScalar<std::decay_t<T>>::value;
 
-/// @brief Concept for vector types (rank-1 tensor)
+/// @brief Concept for vector types (rank-1 tensor or scalar)
 /// @tparam T Type to check
 template <typename T>
 concept VectorLike =
     IsVector<std::decay_t<T>>::value || IsScalar<std::decay_t<T>>::value;
 
-/// @brief Concept for dynamic vector types (rank-1 dynamic tensor)
+/// @brief Concept for dynamic vector types
 /// @tparam T Type to check
 template <typename T>
 concept DynamicVectorLike =
     IsDVector<std::decay_t<T>>::value || IsScalar<std::decay_t<T>>::value;
 
-/// @brief Concept for static vector types (rank-1 static tensor)
+/// @brief Concept for static vector types
 /// @tparam T Type to check
 template <typename T>
 concept StaticVectorLike =
     IsSVector<std::decay_t<T>>::value || IsScalar<std::decay_t<T>>::value;
 
-/// @brief Concept for matrix types (rank-2 tensor)
+/// @brief Concept for matrix types (rank-2 tensor or lower rank)
 /// @tparam T Type to check
 template <typename T>
 concept MatrixLike = IsMatrix<std::decay_t<T>>::value || VectorLike<T>;
 
-/// @brief Concept for dynamic matrix types (rank-2 dynamic tensor)
+/// @brief Concept for dynamic matrix types
 /// @tparam T Type to check
 template <typename T>
 concept DynamicMatrixLike =
     IsDMatrix<std::decay_t<T>>::value || DynamicVectorLike<T>;
 
-/// @brief Concept for static matrix types (rank-2 static tensor)
+/// @brief Concept for static matrix types
 /// @tparam T Type to check
 template <typename T>
 concept StaticMatrixLike =
     IsSMatrix<std::decay_t<T>>::value || StaticVectorLike<T>;
 
-/// @brief Concept for expression types
+/// @brief Concept for general tensor types (alias for MArrayLike)
+/// @tparam T Type to check
 template <typename T>
-concept ExprLike = IsExpr<std::decay_t<T>>::value;
+concept TensorLike = MArrayLike<T>;
 
-/// @brief Concept for tensor or expression types
+// ============================================================================
+// Expression Template Concepts
+// ============================================================================
+
+/// @brief Concept for expression types
+/// @tparam T Type to check
 template <typename T>
-concept TensorOrExpr = TensorLike<T> || ExprLike<T>;
+concept ExpressionLike = IsExpression<std::decay_t<T>>::value;
+
 
 }  // namespace mdecpp
 

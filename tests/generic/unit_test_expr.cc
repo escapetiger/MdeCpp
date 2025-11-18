@@ -9,8 +9,9 @@
 #include <gtest/gtest.h>
 #include <cmath>
 #include "common/common.h"
+#include "generic/dsmarray.h"  // Must include before expr.h to get complete type
 #include "generic/expr.h"
-#include "algebra/algops.h"
+// Note: algebra module removed, arithmetic operations now in MObject
 
 namespace mdecpp {
 
@@ -24,16 +25,16 @@ using ExprTest = BaseTest<MemType>;
 TYPED_TEST_SUITE(ExprTest, AllMemoryTypes);
 
 // ============================================================================
-// TensorExpr Tests
+// ObjectExpr Tests
 // ============================================================================
 
-TYPED_TEST(ExprTest, TensorExpr) {
+TYPED_TEST(ExprTest, ObjectExpr) {
   const bool use_dev = this->kMemType == MemoryType::kDevice;
   DVector<real_t> a(this->kMemType, 5);
   a << 1.0, 2.0, 3.0, 4.0, 5.0;
   a.UseDevice(use_dev);
 
-  TensorExpr<DVector<real_t>> expr(a);
+  ObjectExpr<DVector<real_t>> expr(a);
 
   EXPECT_EQ(expr.GetSize(), 5);
   EXPECT_EQ(expr.UseDevice(), use_dev);
@@ -69,7 +70,7 @@ TYPED_TEST(ExprTest, AddExprExpr) {
   a << 1.0, 2.0, 3.0, 4.0, 5.0;
   b << 10.0, 20.0, 30.0, 40.0, 50.0;
 
-  auto expr = TensorExpr<DVector<real_t>>(a) + TensorExpr<DVector<real_t>>(b);
+  auto expr = ObjectExpr<DVector<real_t>>(a) + ObjectExpr<DVector<real_t>>(b);
 
   DVector<real_t> c(this->kMemType, 5);
   c <<= expr;
@@ -88,7 +89,7 @@ TYPED_TEST(ExprTest, SubExprExpr) {
   a << 50.0, 40.0, 30.0, 20.0, 10.0;
   b << 10.0, 20.0, 30.0, 20.0, 5.0;
 
-  auto expr = TensorExpr<DVector<real_t>>(a) - TensorExpr<DVector<real_t>>(b);
+  auto expr = ObjectExpr<DVector<real_t>>(a) - ObjectExpr<DVector<real_t>>(b);
 
   DVector<real_t> c(this->kMemType, 5);
   c <<= expr;
@@ -107,7 +108,7 @@ TYPED_TEST(ExprTest, MulExprExpr) {
   a << 2.0, 3.0, 4.0, 5.0;
   b << 10.0, 10.0, 10.0, 10.0;
 
-  auto expr = TensorExpr<DVector<real_t>>(a) * TensorExpr<DVector<real_t>>(b);
+  auto expr = ObjectExpr<DVector<real_t>>(a) * ObjectExpr<DVector<real_t>>(b);
 
   DVector<real_t> c(this->kMemType, 4);
   c <<= expr;
@@ -125,7 +126,7 @@ TYPED_TEST(ExprTest, DivExprExpr) {
   a << 100.0, 50.0, 25.0, 10.0;
   b << 10.0, 5.0, 5.0, 2.0;
 
-  auto expr = TensorExpr<DVector<real_t>>(a) / TensorExpr<DVector<real_t>>(b);
+  auto expr = ObjectExpr<DVector<real_t>>(a) / ObjectExpr<DVector<real_t>>(b);
 
   DVector<real_t> c(this->kMemType, 4);
   c <<= expr;
@@ -145,7 +146,7 @@ TYPED_TEST(ExprTest, AddExprScalar) {
   DVector<real_t> a(this->kMemType, 5);
   a << 1.0, 2.0, 3.0, 4.0, 5.0;
 
-  auto expr = TensorExpr<DVector<real_t>>(a) + 10.0_r;
+  auto expr = ObjectExpr<DVector<real_t>>(a) + 10.0_r;
 
   DVector<real_t> b(this->kMemType, 5);
   b <<= expr;
@@ -162,7 +163,7 @@ TYPED_TEST(ExprTest, AddScalarExpr) {
   DVector<real_t> a(this->kMemType, 5);
   a << 1.0, 2.0, 3.0, 4.0, 5.0;
 
-  auto expr = 100.0_r + TensorExpr<DVector<real_t>>(a);
+  auto expr = 100.0_r + ObjectExpr<DVector<real_t>>(a);
 
   DVector<real_t> b(this->kMemType, 5);
   b <<= expr;
@@ -179,7 +180,7 @@ TYPED_TEST(ExprTest, MulExprScalar) {
   DVector<real_t> a(this->kMemType, 4);
   a << 2.0, 3.0, 4.0, 5.0;
 
-  auto expr = TensorExpr<DVector<real_t>>(a) * 3.0_r;
+  auto expr = ObjectExpr<DVector<real_t>>(a) * 3.0_r;
 
   DVector<real_t> b(this->kMemType, 4);
   b <<= expr;
@@ -195,7 +196,7 @@ TYPED_TEST(ExprTest, DivExprScalar) {
   DVector<real_t> a(this->kMemType, 4);
   a << 10.0, 20.0, 30.0, 40.0;
 
-  auto expr = TensorExpr<DVector<real_t>>(a) / 10.0_r;
+  auto expr = ObjectExpr<DVector<real_t>>(a) / 10.0_r;
 
   DVector<real_t> b(this->kMemType, 4);
   b <<= expr;
@@ -215,7 +216,7 @@ TYPED_TEST(ExprTest, NegateExpr) {
   DVector<real_t> a(this->kMemType, 5);
   a << 1.0, -2.0, 3.0, -4.0, 5.0;
 
-  auto expr = -TensorExpr<DVector<real_t>>(a);
+  auto expr = -ObjectExpr<DVector<real_t>>(a);
 
   DVector<real_t> b(this->kMemType, 5);
   b <<= expr;
@@ -241,8 +242,8 @@ TYPED_TEST(ExprTest, ComplexExpr1) {
   b << 2.0, 2.0, 2.0, 2.0, 2.0;
   c << 10.0, 20.0, 30.0, 40.0, 50.0;
 
-  auto expr = TensorExpr<DVector<real_t>>(a) +
-              TensorExpr<DVector<real_t>>(b) * TensorExpr<DVector<real_t>>(c);
+  auto expr = ObjectExpr<DVector<real_t>>(a) +
+              ObjectExpr<DVector<real_t>>(b) * ObjectExpr<DVector<real_t>>(c);
 
   DVector<real_t> d(this->kMemType, 5);
   d <<= expr;
@@ -267,9 +268,9 @@ TYPED_TEST(ExprTest, ComplexExpr2) {
   d << 5.0, 10.0, 15.0, 20.0;
 
   auto expr_lhs =
-      TensorExpr<DVector<real_t>>(a) + TensorExpr<DVector<real_t>>(b);
+      ObjectExpr<DVector<real_t>>(a) + ObjectExpr<DVector<real_t>>(b);
   auto expr_rhs =
-      TensorExpr<DVector<real_t>>(c) - TensorExpr<DVector<real_t>>(d);
+      ObjectExpr<DVector<real_t>>(c) - ObjectExpr<DVector<real_t>>(d);
   auto expr = expr_lhs * expr_rhs;
 
   DVector<real_t> e(this->kMemType, 4);
@@ -294,9 +295,9 @@ TYPED_TEST(ExprTest, ComplexExpr3) {
   d << 5.0, 5.0, 5.0;
 
   auto expr =
-      2.0_r * TensorExpr<DVector<real_t>>(a) +
-      (TensorExpr<DVector<real_t>>(b) - TensorExpr<DVector<real_t>>(c)) /
-          TensorExpr<DVector<real_t>>(d);
+      2.0_r * ObjectExpr<DVector<real_t>>(a) +
+      (ObjectExpr<DVector<real_t>>(b) - ObjectExpr<DVector<real_t>>(c)) /
+          ObjectExpr<DVector<real_t>>(d);
 
   DVector<real_t> f(this->kMemType, 3);
   f <<= expr;
@@ -319,9 +320,9 @@ TYPED_TEST(ExprTest, ComplexExprNested) {
   d << 10.0, 20.0, 30.0;
 
   auto expr_sum =
-      TensorExpr<DVector<real_t>>(a) + TensorExpr<DVector<real_t>>(b);
-  auto expr_prod = expr_sum * TensorExpr<DVector<real_t>>(c);
-  auto expr_diff = expr_prod - TensorExpr<DVector<real_t>>(d);
+      ObjectExpr<DVector<real_t>>(a) + ObjectExpr<DVector<real_t>>(b);
+  auto expr_prod = expr_sum * ObjectExpr<DVector<real_t>>(c);
+  auto expr_diff = expr_prod - ObjectExpr<DVector<real_t>>(d);
   auto expr_neg = -expr_diff;
   auto expr = expr_neg / 2.0_r;
 
@@ -346,7 +347,7 @@ TYPED_TEST(ExprTest, AssignmentOperator) {
   a << 1.0, 2.0, 3.0, 4.0, 5.0;
   b << 10.0, 20.0, 30.0, 40.0, 50.0;
 
-  auto expr = TensorExpr<DVector<real_t>>(a) + TensorExpr<DVector<real_t>>(b);
+  auto expr = ObjectExpr<DVector<real_t>>(a) + ObjectExpr<DVector<real_t>>(b);
   c <<= expr;
 
   const real_t* c_ptr = c.Read(false);
@@ -387,9 +388,9 @@ TYPED_TEST(ExprTest, NoTemporariesCreated) {
 
   // Build expression tree (compile-time, zero cost)
   auto expr_sum =
-      TensorExpr<DVector<real_t>>(a) + TensorExpr<DVector<real_t>>(b);
-  auto expr_prod = expr_sum * TensorExpr<DVector<real_t>>(c);
-  auto expr = expr_prod - TensorExpr<DVector<real_t>>(d);
+      ObjectExpr<DVector<real_t>>(a) + ObjectExpr<DVector<real_t>>(b);
+  auto expr_prod = expr_sum * ObjectExpr<DVector<real_t>>(c);
+  auto expr = expr_prod - ObjectExpr<DVector<real_t>>(d);
 
   // Evaluate in single pass (runtime, one loop)
   result <<= expr;
@@ -402,7 +403,7 @@ TYPED_TEST(ExprTest, NoTemporariesCreated) {
 }
 
 // TYPED_TEST(ExprTest, EvalMemberFunction) {
-//   // Test the Expr::Eval() member function for creating new MArray from
+//   // Test the Expression::Eval() member function for creating new DenseMArray from
 //   // expression
 //   DVector<real_t> a(this->kMemType, 100);
 //   DVector<real_t> b(this->kMemType, 100);

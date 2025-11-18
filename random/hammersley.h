@@ -11,11 +11,11 @@
 #define MDECPP_HAMMERSLEY_H_
 
 #include <type_traits>
-#include <vector>
 
 #include "generic/concepts.h"
 #include "generic/mlayout.h"
 #include "generic/numeric.h"
+#include "generic/uarray.h"
 #include "random/generator.h"
 #include "random/permutation.h"
 
@@ -40,10 +40,10 @@ template <FloatingPoint T, typename Generator = UniformGenerator<T>>
 class HammersleySampler : public RandomSampler<T, Generator> {
  protected:
   using Base = RandomSampler<T, Generator>;
-  T inv_max_samples_;      ///< 1 / max_samples for first dimension
-  std::vector<int> base_;  ///< Prime bases for dimensions > 0
-  std::vector<const int*> permutation_;  ///< Permutations for scrambling
-  int base_dim_;                         ///< Base dimension offset
+  T inv_max_samples_;               ///< 1 / max_samples for first dimension
+  UArray<int> base_;                ///< Prime bases for dimensions > 0
+  UArray<const int*> permutation_;  ///< Permutations for scrambling
+  int base_dim_;                    ///< Base dimension offset
 
  public:
   /// @brief Constructor

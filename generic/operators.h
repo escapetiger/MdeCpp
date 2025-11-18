@@ -14,7 +14,7 @@
 /// @brief Unified operation functors for element-wise operations
 ///
 /// This module provides generic operation functors used throughout MdeCpp for
-/// both eager evaluation (MArray compound assignment operators) and lazy
+/// both eager evaluation (DenseMArray compound assignment operators) and lazy
 /// evaluation (expression templates).
 ///
 /// @par Operator Categories:
@@ -35,7 +35,7 @@
 ///
 /// @par Usage:
 /// These functors are primarily used internally by:
-/// - MArray broadcast operations (operator+=, operator-=, etc.)
+/// - DenseMArray broadcast operations (operator+=, operator-=, etc.)
 /// - Expression templates (BinaryExpr, UnaryExpr)
 /// - Generic algorithms requiring operation policies
 ///

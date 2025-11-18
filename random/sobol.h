@@ -12,7 +12,6 @@
 
 #include <cstdint>
 #include <type_traits>
-#include <vector>
 
 #include "generic/concepts.h"
 #include "generic/numeric.h"
@@ -415,9 +414,9 @@ class SobolSampler {
       const int n = buffer.GetExtent(1);  // Dimension
       // Sample m points in n dimensions
       // Store in column-major: data[i + j * m] is sample i, dimension j
-      std::vector<T> temp(n);
+      DVector<T> temp(n);
       for (int i = 0; i < m; ++i) {
-        SampleSobol(n, temp.data());
+        SampleSobol(n, temp.GetData());
         for (int j = 0; j < n; ++j) {
           buffer(i, j) = temp[j];
         }
@@ -427,9 +426,9 @@ class SobolSampler {
       const int n = buffer.GetExtent(0);  // Number of Samples
       // Sample n points in m dimensions
       // Store in row-major: data[i * n + j] is sample i, dimension j
-      std::vector<T> temp(m);
+      DVector<T> temp(m);
       for (int i = 0; i < n; ++i) {
-        SampleSobol(m, temp.data());
+        SampleSobol(m, temp.GetData());
         for (int j = 0; j < m; ++j) {
           buffer(i, j) = temp[j];
         }
