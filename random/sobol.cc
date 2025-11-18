@@ -21,7 +21,7 @@ void InitializeSobolDirectionNumbers(
     int64_t (&v)[kSobolDimMax2][kSobolLogMax]) {
   // Find the data file path relative to this source file
   // Assuming sobol.dat is in the same directory as this source file
-  const char* data_file = MDECPP_SOURCE_DIR "/random/data/sobol.dat";
+  const char* data_file = MDECPP_SOURCE_DIR "/random/data/sobol.bin";
 
   // Open the binary file
   FILE* fp = fopen(data_file, "rb");

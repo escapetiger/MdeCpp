@@ -13,6 +13,7 @@ list(APPEND SRCS
 list(APPEND HDRS
     lup.h
     algops.h
+    expr.h
 )
 
 if (MDECPP_USE_EIGEN)

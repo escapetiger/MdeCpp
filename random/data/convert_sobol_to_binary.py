@@ -12,7 +12,7 @@ import sys
 
 def main():
     input_file = "sobol.txt"
-    output_file = "sobol.dat"
+    output_file = "sobol.bin"
 
     # Constants from sobol.h
     kSobolDimMax2 = 1111

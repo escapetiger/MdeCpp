@@ -20,6 +20,8 @@ The project is under development.
 
 2025/11/16: Use concept to replace SFINAE; Redesign random module for better performance.
 
+2025/11/17: Add expression template system.
+
 ## Team
 
 Yi CAI (E-mail: <yicaim@stu.xmu.edu.cn>)

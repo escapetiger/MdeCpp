@@ -46,69 +46,76 @@
 #include "generic/error.h"
 #include "generic/casts.h"
 #include "generic/concepts.h"
+#include "generic/operators.h"
 
 namespace mdecpp {
+
+// ============================================================================
+// Fuzzy Comparison Functions
+// ============================================================================
+// Note: These functions now use operators from generic/operators.h
+// to ensure consistency and avoid code duplication.
+// ============================================================================
 
 /// @brief Fuzzy check: x ≈ 0
 /// @param x Value to check
 /// @param tol Tolerance (default: machine epsilon)
-template <Arithmetic T>
+template <FloatingPoint T>
 constexpr bool FuzzyZero(T x, T tol = std::numeric_limits<T>::epsilon()) {
-  return (std::abs(x) < tol);
+  return AbsOp<T>()(x) < tol;
 }
 
-/// @brief Fuzzy check: a ≈ b
+/// @brief Fuzzy check: |a - b| <= tol
 /// @param a First value
 /// @param b Second value
 /// @param tol Tolerance (default: machine epsilon)
-template <Arithmetic T>
-constexpr bool FuzzyEQ(T a, T b, T tol = std::numeric_limits<T>::epsilon()) {
-  return (std::abs(a - b) < tol);
+template <FloatingPoint T>
+constexpr bool FuzzyEqual(T a, T b, T tol = std::numeric_limits<T>::epsilon()) {
+  return FuzzyEqualOp<T>(tol)(a, b);
+}
+
+/// @brief Fuzzy check: |a - b| >= tol
+/// @param a First value
+/// @param b Second value
+/// @param tol Tolerance (default: machine epsilon)
+template <FloatingPoint T>
+constexpr bool FuzzyNotEqual(T a, T b,
+                             T tol = std::numeric_limits<T>::epsilon()) {
+  return FuzzyNotEqualOp<T>(tol)(a, b);
 }
 
 /// @brief Fuzzy check: a <= b - tol
 /// @param a First value
 /// @param b Second value
 /// @param tol Tolerance (default: machine epsilon)
-template <Arithmetic T>
-constexpr bool FuzzyLE(T a, T b, T tol = std::numeric_limits<T>::epsilon()) {
-  return (a <= b - tol);
+template <FloatingPoint T>
+constexpr bool FuzzyLess(T a, T b, T tol = std::numeric_limits<T>::epsilon()) {
+  return FuzzyLessOp<T>(tol)(a, b);
 }
 
 /// @brief Fuzzy check: a >= b + tol
 /// @param a First value
 /// @param b Second value
 /// @param tol Tolerance (default: machine epsilon)
-template <Arithmetic T>
-constexpr bool FuzzyGE(T a, T b, T tol = std::numeric_limits<T>::epsilon()) {
-  return (a >= b + tol);
+template <FloatingPoint T>
+constexpr bool FuzzyGreater(T a, T b,
+                            T tol = std::numeric_limits<T>::epsilon()) {
+  return FuzzyGreaterOp<T>(tol)(a, b);
 }
 
-/// @brief Fuzzy check: a < b - tol
-/// @param a First value
-/// @param b Second value
-/// @param tol Tolerance (default: machine epsilon)
-template <Arithmetic T>
-constexpr bool FuzzyLT(T a, T b, T tol = std::numeric_limits<T>::epsilon()) {
-  return (a < b - tol);
-}
-
-/// @brief Fuzzy check: a > b + tol
-/// @param a First value
-/// @param b Second value
-/// @param tol Tolerance (default: machine epsilon)
-template <Arithmetic T>
-constexpr bool FuzzyGT(T a, T b, T tol = std::numeric_limits<T>::epsilon()) {
-  return (a > b + tol);
-}
+// ============================================================================
+// Exact Comparison Functions
+// ============================================================================
+// Note: These functions now use operators from generic/operators.h
+// ============================================================================
 
 /// @brief Exact check: a == b.
 /// @param a First value
 /// @param b Second value
 /// @return True if a equals b exactly
 template <Arithmetic T>
-constexpr bool ExactEQ(const T& a, const T& b) {
-  return (a == b);
+constexpr bool Equal(const T& a, const T& b) {
+  return EqualOp<T>()(a, b);
 }
 
 /// @brief Exact check: a != b.
@@ -116,8 +123,8 @@ constexpr bool ExactEQ(const T& a, const T& b) {
 /// @param b Second value
 /// @return True if a does not equal b exactly
 template <Arithmetic T>
-constexpr bool ExactNE(const T& a, const T& b) {
-  return (a != b);
+constexpr bool NotEqual(const T& a, const T& b) {
+  return NotEqualOp<T>()(a, b);
 }
 
 /// @brief Exact check: a <= b.
@@ -125,8 +132,8 @@ constexpr bool ExactNE(const T& a, const T& b) {
 /// @param b Second value
 /// @return True if a is less than or equal to b exactly
 template <Arithmetic T>
-constexpr bool ExactLE(const T& a, const T& b) {
-  return (a <= b);
+constexpr bool LessEqual(const T& a, const T& b) {
+  return LessEqualOp<T>()(a, b);
 }
 
 /// @brief Exact check: a >= b.
@@ -134,8 +141,8 @@ constexpr bool ExactLE(const T& a, const T& b) {
 /// @param b Second value
 /// @return True if a is greater than or equal to b exactly
 template <Arithmetic T>
-constexpr bool ExactGE(const T& a, const T& b) {
-  return (a >= b);
+constexpr bool GreaterEqual(const T& a, const T& b) {
+  return GreaterEqualOp<T>()(a, b);
 }
 
 /// @brief Exact check: a < b.
@@ -143,8 +150,8 @@ constexpr bool ExactGE(const T& a, const T& b) {
 /// @param b Second value
 /// @return True if a is less than b exactly
 template <Arithmetic T>
-constexpr bool ExactLT(const T& a, const T& b) {
-  return (a < b);
+constexpr bool Less(const T& a, const T& b) {
+  return LessOp<T>()(a, b);
 }
 
 /// @brief Exact check: a > b.
@@ -152,16 +159,22 @@ constexpr bool ExactLT(const T& a, const T& b) {
 /// @param b Second value
 /// @return True if a is greater than b exactly
 template <Arithmetic T>
-constexpr bool ExactGT(const T& a, const T& b) {
-  return (a > b);
+constexpr bool Greater(const T& a, const T& b) {
+  return GreaterOp<T>()(a, b);
 }
+
+// ============================================================================
+// Mathematical Functions
+// ============================================================================
+// Note: These functions now use operators from generic/operators.h
+// ============================================================================
 
 /// @brief Calculate a^2.
 /// @param a Value to square
 /// @return Square of a
 template <Arithmetic T>
 constexpr T Square(const T a) {
-  return (a * a);
+  return SquareOp<T>()(a);
 }
 
 /// @brief Calculate max(a,b).
@@ -169,7 +182,7 @@ constexpr T Square(const T a) {
 /// @param b Second value
 template <Arithmetic T>
 constexpr T Max(T a, T b) {
-  return ((a < b) ? (b) : (a));
+  return MaxOp<T>()(a, b);
 }
 
 /// @brief Calculate min(a,b).
@@ -178,7 +191,7 @@ constexpr T Max(T a, T b) {
 /// @return Minimum of a and b
 template <Arithmetic T>
 constexpr T Min(T a, T b) {
-  return ((a < b) ? (a) : (b));
+  return MinOp<T>()(a, b);
 }
 
 /// @brief Calculate sign(a).
@@ -264,7 +277,6 @@ T Binomial(T n, T r) {
   }
   return res;
 }
-
 
 }  // namespace mdecpp
 

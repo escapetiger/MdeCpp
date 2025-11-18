@@ -26,6 +26,7 @@ list(APPEND HDRS
     casts.h
     concepts.h
     typedefs.h
+    operators.h
     carray.h
     optparser.h
     timer.h

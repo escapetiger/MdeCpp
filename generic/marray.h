@@ -114,33 +114,9 @@
 #include "generic/mlayout.h"
 #include "generic/mindex.h"
 #include "generic/miterator.h"
+#include "generic/operators.h"
 
 namespace mdecpp {
-
-template <typename T>
-struct PlusOp {
-  constexpr T operator()(const T& a, const T& b) const { return a + b; }
-};
-
-template <typename T>
-struct MinusOp {
-  constexpr T operator()(const T& a, const T& b) const { return a - b; }
-};
-
-template <typename T>
-struct MultipliesOp {
-  constexpr T operator()(const T& a, const T& b) const { return a * b; }
-};
-
-template <typename T>
-struct DividesOp {
-  constexpr T operator()(const T& a, const T& b) const { return a / b; }
-};
-
-template <typename T>
-struct AssignOp {
-  constexpr T operator()(const T& a, const T& b) const { return b; }
-};
 
 template <typename T, typename Shape, typename Layout>
 void Swap(MArray<T, Shape, Layout>&, MArray<T, Shape, Layout>&);
@@ -300,6 +276,36 @@ class MArray {
   inline MArray& operator*=(const T& value);
   /// Divide all elements by scalar
   inline MArray& operator/=(const T& value);
+
+  // ========== Unary Operators ==========
+
+  /// @brief Unary negation operator
+  /// @return New array with negated elements
+  inline MArray operator-() const;
+
+  // ========== Element-wise Min/Max Operations ==========
+
+  /// @brief Element-wise maximum with another array
+  /// @param other Other array
+  /// @return Reference to this array after maximum operation
+  template <typename Other>
+  inline MArray& Maximum(const Other& other);
+
+  /// @brief Element-wise maximum with scalar
+  /// @param value Scalar value
+  /// @return Reference to this array after maximum operation
+  inline MArray& Maximum(const T& value);
+
+  /// @brief Element-wise minimum with another array
+  /// @param other Other array
+  /// @return Reference to this array after minimum operation
+  template <typename Other>
+  inline MArray& Minimum(const Other& other);
+
+  /// @brief Element-wise minimum with scalar
+  /// @param value Scalar value
+  /// @return Reference to this array after minimum operation
+  inline MArray& Minimum(const T& value);
 
   // ========== Shape and Size Accessors ==========
 
@@ -857,8 +863,8 @@ class MArray {
   void PrintImpl(std::ostream& os, int axis, int offset, int indent) const;
 
   /// @brief Check bounds for linear index (debug builds only)
-  /// @param linear_index Linear index to check
-  inline void CheckBounds(int linear_index) const;
+  /// @param offset Linear offset to check
+  inline void CheckBounds(int offset) const;
 
   /// @brief Check bounds for multi-dimensional indices (debug builds only)
   /// @param indices Indices to check

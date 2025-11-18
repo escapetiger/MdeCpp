@@ -103,7 +103,7 @@ template <typename T, typename Shape, typename Layout>
 template <typename Other>
 inline MArray<T, Shape, Layout>& MArray<T, Shape, Layout>::operator+=(
     const Other& other) {
-  Broadcast(other, PlusOp<T>());
+  Broadcast(other, AddOp<T>());
   return *this;
 }
 
@@ -111,7 +111,7 @@ template <typename T, typename Shape, typename Layout>
 template <typename Other>
 inline MArray<T, Shape, Layout>& MArray<T, Shape, Layout>::operator-=(
     const Other& other) {
-  Broadcast(other, MinusOp<T>());
+  Broadcast(other, SubOp<T>());
   return *this;
 }
 
@@ -119,7 +119,7 @@ template <typename T, typename Shape, typename Layout>
 template <typename Other>
 inline MArray<T, Shape, Layout>& MArray<T, Shape, Layout>::operator*=(
     const Other& other) {
-  Broadcast(other, MultipliesOp<T>());
+  Broadcast(other, MulOp<T>());
   return *this;
 }
 
@@ -127,7 +127,7 @@ template <typename T, typename Shape, typename Layout>
 template <typename Other>
 inline MArray<T, Shape, Layout>& MArray<T, Shape, Layout>::operator/=(
     const Other& other) {
-  Broadcast(other, DividesOp<T>());
+  Broadcast(other, DivOp<T>());
   return *this;
 }
 
@@ -180,6 +180,68 @@ inline MArray<T, Shape, Layout>& MArray<T, Shape, Layout>::operator/=(
   for (; !iter.IsExhausted(); ++iter) {
     int offset = iter.GetOffset();
     x[offset] /= value;
+  }
+  return *this;
+}
+
+// Unary negation operator
+template <typename T, typename Shape, typename Layout>
+inline MArray<T, Shape, Layout> MArray<T, Shape, Layout>::operator-() const {
+  MArray<T, Shape, Layout> result(GetShape());
+  const bool use_dev = data_.UseDevice();
+  result.UseDevice(use_dev);
+  const T* x = Read(use_dev);
+  T* y = result.ReadWrite(use_dev);
+  MIterator<Shape, Layout> iter = GetIterator();
+  for (; !iter.IsExhausted(); ++iter) {
+    int offset = iter.GetOffset();
+    y[offset] = -x[offset];
+  }
+  return result;
+}
+
+// Element-wise Maximum with another array
+template <typename T, typename Shape, typename Layout>
+template <typename Other>
+inline MArray<T, Shape, Layout>& MArray<T, Shape, Layout>::Maximum(
+    const Other& other) {
+  Broadcast(other, MaxOp<T>());
+  return *this;
+}
+
+// Element-wise Maximum with scalar
+template <typename T, typename Shape, typename Layout>
+inline MArray<T, Shape, Layout>& MArray<T, Shape, Layout>::Maximum(
+    const T& value) {
+  const bool use_dev = data_.UseDevice();
+  T* x = ReadWrite(use_dev);
+  MIterator<Shape, Layout> iter = GetIterator();
+  for (; !iter.IsExhausted(); ++iter) {
+    int offset = iter.GetOffset();
+    x[offset] = MaxOp<T>()(x[offset], value);
+  }
+  return *this;
+}
+
+// Element-wise Minimum with another array
+template <typename T, typename Shape, typename Layout>
+template <typename Other>
+inline MArray<T, Shape, Layout>& MArray<T, Shape, Layout>::Minimum(
+    const Other& other) {
+  Broadcast(other, MinOp<T>());
+  return *this;
+}
+
+// Element-wise Minimum with scalar
+template <typename T, typename Shape, typename Layout>
+inline MArray<T, Shape, Layout>& MArray<T, Shape, Layout>::Minimum(
+    const T& value) {
+  const bool use_dev = data_.UseDevice();
+  T* x = ReadWrite(use_dev);
+  MIterator<Shape, Layout> iter = GetIterator();
+  for (; !iter.IsExhausted(); ++iter) {
+    int offset = iter.GetOffset();
+    x[offset] = MinOp<T>()(x[offset], value);
   }
   return *this;
 }
@@ -246,10 +308,10 @@ inline void MArray<T, Shape, Layout>::GrowMemory(int min_size) {
 }
 
 template <typename T, typename Shape, typename Layout>
-inline void MArray<T, Shape, Layout>::CheckBounds(int linear_index) const {
-  MDECPP_ASSERT(linear_index >= 0 && linear_index < map_.GetSize(),
-                "index " << linear_index << " out of bounds [0, "
-                         << map_.GetSize() << ")");
+inline void MArray<T, Shape, Layout>::CheckBounds(int offset) const {
+  MDECPP_ASSERT(
+      offset >= 0 && offset < map_.GetSize(),
+      "index " << offset << " out of bounds [0, " << map_.GetSize() << ")");
 }
 
 template <typename T, typename Shape, typename Layout>

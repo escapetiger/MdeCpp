@@ -53,12 +53,12 @@ int main(int argc, char const* argv[]) {
   scheme.Initialize(testcase);
   scheme.Diagnostic(tn, nd);
 
-  for (tn = td = 0., nd = 0; FuzzyLT(tn, T); nt++, tn += dt, td += dt) {
+  for (tn = td = 0., nd = 0; FuzzyLt(tn, T); nt++, tn += dt, td += dt) {
     timer.Start();
     scheme.Transport(tn, dt);
     timer.Stop();
 
-    if (FuzzyEQ(td, tq)) {
+    if (FuzzyEqual(td, tq)) {
       rt_trans = timer.TotalTime(TimeUnit::kMilliSecond);
       mout << "[" << nt << "]"
            << " tn = " << tn << ";"

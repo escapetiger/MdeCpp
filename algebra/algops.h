@@ -101,7 +101,7 @@ namespace mdecpp {
 /// @endcode
 template <TensorLike Tensor>
 inline Tensor operator-(const Tensor& x) {
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   Tensor result(x.GetShape());
   const int N = x.GetSize();
   T* rdata = result.ReadWrite();
@@ -172,7 +172,7 @@ inline Tensor operator-(const Tensor& lhs, Scalar rhs) {
 
 template <ScalarLike Scalar, TensorLike Tensor>
 inline Tensor operator-(Scalar lhs, const Tensor& rhs) {
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   Tensor result(rhs.GetShape());
   const int N = rhs.GetSize();
   T* x = result.ReadWrite();
@@ -204,7 +204,7 @@ inline Tensor operator*(const Tensor& lhs, Scalar rhs) {
 
 template <ScalarLike Scalar, TensorLike Tensor>
 inline Tensor operator*(Scalar lhs, const Tensor& rhs) {
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   Tensor result(rhs.GetShape());
   const int N = rhs.GetSize();
   T* x = result.ReadWrite();
@@ -236,7 +236,7 @@ inline Tensor operator/(const Tensor& lhs, Scalar rhs) {
 
 template <ScalarLike Scalar, TensorLike Tensor>
 inline Tensor operator/(Scalar lhs, const Tensor& rhs) {
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   Tensor result(rhs.GetShape());
   const int N = rhs.GetSize();
   T* x = result.ReadWrite();
@@ -259,7 +259,7 @@ inline Tensor operator/(Scalar lhs, const Tensor& rhs) {
 /// @return True if arrays have same shape and all elements are equal
 template <TensorLike Tensor>
 inline bool operator==(const Tensor& lhs, const Tensor& rhs) {
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   if (lhs.GetSize() != rhs.GetSize()) return false;
   if (lhs.GetShape().GetSize() != rhs.GetShape().GetSize()) return false;
 
@@ -307,7 +307,7 @@ template <TensorLike Tensor>
 inline void Abs(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -324,7 +324,7 @@ template <TensorLike Tensor>
 inline void Sqrt(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -337,7 +337,7 @@ template <TensorLike Tensor>
 inline void Exp(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -350,7 +350,7 @@ template <TensorLike Tensor>
 inline void Log(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -363,7 +363,7 @@ template <TensorLike Tensor>
 inline void Log10(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -376,7 +376,7 @@ template <TensorLike Tensor>
 inline void Sin(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -389,7 +389,7 @@ template <TensorLike Tensor>
 inline void Cos(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -402,7 +402,7 @@ template <TensorLike Tensor>
 inline void Tan(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -415,7 +415,7 @@ template <TensorLike Tensor>
 inline void Asin(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -428,7 +428,7 @@ template <TensorLike Tensor>
 inline void Acos(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -441,7 +441,7 @@ template <TensorLike Tensor>
 inline void Atan(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -454,7 +454,7 @@ template <TensorLike Tensor>
 inline void Sinh(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -467,7 +467,7 @@ template <TensorLike Tensor>
 inline void Cosh(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -480,7 +480,7 @@ template <TensorLike Tensor>
 inline void Tanh(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -493,7 +493,7 @@ template <TensorLike Tensor>
 inline void Floor(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -506,7 +506,7 @@ template <TensorLike Tensor>
 inline void Ceil(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -519,7 +519,7 @@ template <TensorLike Tensor>
 inline void Square(const Tensor& x, Tensor& y) {
   MDECPP_ASSERT(x.GetSize() == y.GetSize(), "array size mismatch");
   const int N = x.GetSize();
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   T* ydata = y.ReadWrite();
   const T* xdata = x.Read();
   const bool use_dev = x.UseDevice();
@@ -542,7 +542,7 @@ inline void Max(const Tensor& a, const Tensor& b, Tensor& c) {
   MDECPP_ASSERT(a.GetSize() == b.GetSize(), "array size mismatch");
   MDECPP_ASSERT(a.GetSize() == c.GetSize(), "array size mismatch");
   const int N = a.GetSize();
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   T* cdata = c.ReadWrite();
   const T* adata = a.Read();
   const T* bdata = b.Read();
@@ -560,7 +560,7 @@ inline void Max(const Tensor& a, const Tensor& b, Tensor& c) {
 /// @param c Output array: min(a[i], b[i])
 template <TensorLike Tensor>
 inline void Min(const Tensor& a, const Tensor& b, Tensor& c) {
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   MDECPP_ASSERT(a.GetSize() == b.GetSize(), "array size mismatch");
   MDECPP_ASSERT(a.GetSize() == c.GetSize(), "array size mismatch");
   const int N = a.GetSize();
@@ -579,7 +579,7 @@ inline void Min(const Tensor& a, const Tensor& b, Tensor& c) {
 /// @param result Output array: pow(base[i], exp[i])
 template <TensorLike Tensor>
 inline void Pow(const Tensor& base, const Tensor& exp, Tensor& result) {
-  using T = typename Tensor::ElementType;
+  using T = typename Tensor::ValueType;
   MDECPP_ASSERT(base.GetSize() == exp.GetSize(), "array size mismatch");
   MDECPP_ASSERT(base.GetSize() == result.GetSize(), "array size mismatch");
   const int N = base.GetSize();
@@ -592,7 +592,7 @@ inline void Pow(const Tensor& base, const Tensor& exp, Tensor& result) {
 }
 
 /// @brief Element-wise power with scalar exponent (in-place)
-template <TensorLike Tensor, typename T = typename Tensor::ElementType>
+template <TensorLike Tensor, typename T = typename Tensor::ValueType>
 inline void Pow(const Tensor& base, const T& exp, Tensor& result) {
   MDECPP_ASSERT(base.GetSize() == result.GetSize(), "array size mismatch");
   const int N = base.GetSize();
@@ -612,7 +612,7 @@ inline void Pow(const Tensor& base, const T& exp, Tensor& result) {
 /// @tparam Shape Shape type
 /// @param x Input array
 /// @return Sum of all elements
-template <TensorLike Tensor, typename T = typename Tensor::ElementType>
+template <TensorLike Tensor, typename T = typename Tensor::ValueType>
 inline T Sum(const Tensor& x) {
   const int N = x.GetSize();
   const T* data = x.Read();
@@ -628,7 +628,7 @@ inline T Sum(const Tensor& x) {
 /// @tparam Shape Shape type
 /// @param x Input array
 /// @return Product of all elements
-template <TensorLike Tensor, typename T = typename Tensor::ElementType>
+template <TensorLike Tensor, typename T = typename Tensor::ValueType>
 inline T Product(const Tensor& x) {
   const int N = x.GetSize();
   const T* data = x.Read();
@@ -644,7 +644,7 @@ inline T Product(const Tensor& x) {
 /// @tparam Shape Shape type
 /// @param x Input array
 /// @return Mean value
-template <TensorLike Tensor, typename T = typename Tensor::ElementType>
+template <TensorLike Tensor, typename T = typename Tensor::ValueType>
 inline T Mean(const Tensor& x) {
   return Sum(x) / T(x.GetSize());
 }
@@ -654,7 +654,7 @@ inline T Mean(const Tensor& x) {
 /// @tparam Shape Shape type
 /// @param x Input array
 /// @return Maximum value in the array
-template <TensorLike Tensor, typename T = typename Tensor::ElementType>
+template <TensorLike Tensor, typename T = typename Tensor::ValueType>
 inline T Max(const Tensor& x) {
   MDECPP_ASSERT(x.GetSize() > 0, "array is empty");
   const int N = x.GetSize();
@@ -671,7 +671,7 @@ inline T Max(const Tensor& x) {
 /// @tparam Shape Shape type
 /// @param x Input array
 /// @return Minimum value in the array
-template <TensorLike Tensor, typename T = typename Tensor::ElementType>
+template <TensorLike Tensor, typename T = typename Tensor::ValueType>
 inline T Min(const Tensor& x) {
   MDECPP_ASSERT(x.GetSize() > 0, "array is empty");
   const int N = x.GetSize();
@@ -693,7 +693,7 @@ inline T Min(const Tensor& x) {
 /// @param a First input array
 /// @param b Second input array
 /// @return Dot product: sum(a[i] * b[i])
-template <typename Tensor, typename T = typename Tensor::ElementType>
+template <typename Tensor, typename T = typename Tensor::ValueType>
 inline T Dot(const Tensor& a, const Tensor& b) {
   MDECPP_ASSERT(a.GetSize() == b.GetSize(), "array size mismatch");
   const int N = a.GetSize();
@@ -732,7 +732,7 @@ inline void MatMul(const Matrix& A, const Matrix& B, Matrix& C) {
   MDECPP_ASSERT(C.GetExtent(0) == M && C.GetExtent(1) == N,
                 "output matrix has wrong dimensions");
 
-  using T = typename Matrix::ElementType;
+  using T = typename Matrix::ValueType;
   const T* Adata = A.Read();
   const T* Bdata = B.Read();
   T* Cdata = C.ReadWrite();
@@ -805,7 +805,7 @@ inline void MatMul(const Matrix& A, const Vector& x, Vector& y) {
   MDECPP_ASSERT(x.GetSize() == N, "vector dimension mismatch");
   MDECPP_ASSERT(y.GetSize() == M, "output vector has wrong dimension");
 
-  using T = typename Matrix::ElementType;
+  using T = typename Matrix::ValueType;
   const T* Adata = A.Read();
   const T* xdata = x.Read();
   T* ydata = y.ReadWrite();

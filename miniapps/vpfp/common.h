@@ -16,8 +16,8 @@
 #include "mdecpp.h"
 
 using mdecpp::Delete;
-using mdecpp::FuzzyEQ;
-using mdecpp::FuzzyLT;
+using mdecpp::FuzzyEqual;
+using mdecpp::FuzzyLt;
 using mdecpp::LUP;
 using mdecpp::LUPSolve;
 using mdecpp::merr;
