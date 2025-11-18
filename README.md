@@ -22,7 +22,7 @@ The project is under development.
 
 2025/11/17: Add expression template system.
 
-2025/11/18: Suppress Eigen warnings with CUDA.
+2025/11/18: Suppress Eigen warnings with CUDA; Add SparseMArray support.
 
 ## Team
 
