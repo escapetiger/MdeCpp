@@ -322,6 +322,7 @@ void SpDirect<T>::SetType() {
   bool spd = (!this->CheckSymmetric()) ? false : this->CheckPostiveDefinite();
   this->type_ = (spd) ? kLDLT : kLU;
 }
+
 template <typename T>
 void SpDirect<T>::Init() {
   if (this->IsInitialized()) return;
@@ -341,6 +342,7 @@ void SpDirect<T>::Init() {
   }
   this->status_ |= kInitialized;
 }
+
 template <typename T>
 void SpDirect<T>::Compute() {
   if (this->IsComputed()) return;
@@ -419,11 +421,13 @@ class SpKrylov : public SpLinearSolver<T> {
   void ComputeCG();
   void ComputeBiCGStab();
 };
+
 template <typename T>
 void SpKrylov<T>::SetType() {
   bool spd = (!this->CheckSymmetric()) ? false : this->CheckPostiveDefinite();
   this->type_ = (spd) ? kCG : kBiCGStab;
 }
+
 template <typename T>
 void SpKrylov<T>::Init() {
   if (this->IsInitialized()) return;
@@ -440,6 +444,7 @@ void SpKrylov<T>::Init() {
   }
   this->status_ |= kInitialized;
 }
+
 template <typename T>
 void SpKrylov<T>::Compute() {
   if (this->IsComputed()) return;

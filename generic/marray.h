@@ -118,6 +118,12 @@
 
 namespace mdecpp {
 
+/// @brief Swap the contents of two MArray instances
+/// @tparam T Element type
+/// @tparam Shape Shape type
+/// @tparam Layout Layout type
+/// @param a First array
+/// @param b Second array
 template <typename T, typename Shape, typename Layout>
 void Swap(MArray<T, Shape, Layout>&, MArray<T, Shape, Layout>&);
 
@@ -900,11 +906,11 @@ namespace mdecpp {
 
 /// Macro for generating static-size vector type aliases
 #define MDECPP_MAKE_STATIC_VECTOR(Type, Suffix, Size) \
-  extern template class MArray<Type, MShape<Size>>; \
+  extern template class MArray<Type, MShape<Size>>;   \
   using Vector##Size##Suffix = MArray<Type, MShape<Size>>;
 
 /// Macro for generating static-size matrix type aliases
-#define MDECPP_MAKE_STATIC_MATRIX(Type, Suffix, Size) \
+#define MDECPP_MAKE_STATIC_MATRIX(Type, Suffix, Size)     \
   extern template class MArray<Type, MShape<Size, Size>>; \
   using Matrix##Size##Suffix = MArray<Type, MShape<Size, Size>>;
 

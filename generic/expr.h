@@ -113,27 +113,9 @@ class Expr {
   /// @return Reference to derived expression
   inline const E& self() const { return static_cast<const E&>(*this); }
 
-  /// @brief Evaluate expression into a new MArray
-  /// @return New MArray containing evaluated result
-  ///
-  /// @par Usage:
-  /// @code
-  /// VectorXr a(10), b(10);
-  /// a = 1.0; b = 2.0;
-  /// VectorXr c = (a + b * 2.0).Eval();  // Member function style
-  /// @endcode
-  inline auto Eval() const {
-    using ValueType = typename E::ValueType;
-    const E& derived = self();
-    const int N = derived.GetSize();
-    const bool use_dev = derived.UseDevice();
-    MArray<ValueType, MShape<-1>> result(N);
-    result.UseDevice(use_dev);
-    ValueType* dest_data = result.ReadWrite(use_dev);
-    MDECPP_FORALL_SWITCH(use_dev, i, N, dest_data[i] = derived[i];);
-    return result;
-  }
-
+  /// @brief Evaluate expression into destination tensor
+  /// @tparam Dest Destination tensor type
+  /// @param dest Destination tensor
   template <TensorLike Dest>
   inline void EvalTo(Dest& dest) const {
     using ValueType = typename E::ValueType;
@@ -183,7 +165,7 @@ class TensorExpr : public Expr<TensorExpr<Tensor>> {
   /// @brief Construct from tensor reference
   /// @param tensor Tensor to wrap
   explicit TensorExpr(const Tensor& tensor)
-      : data_(tensor.Read(false)),
+      : data_(tensor.Read(tensor.UseDevice())),
         size_(tensor.GetSize()),
         use_dev_(tensor.UseDevice()) {}
 

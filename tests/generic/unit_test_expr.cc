@@ -28,15 +28,17 @@ TYPED_TEST_SUITE(ExprTest, AllMemoryTypes);
 // ============================================================================
 
 TYPED_TEST(ExprTest, TensorExpr) {
+  const bool use_dev = this->kMemType == MemoryType::kDevice;
   DVector<real_t> a(this->kMemType, 5);
   a << 1.0, 2.0, 3.0, 4.0, 5.0;
+  a.UseDevice(use_dev);
 
   TensorExpr<DVector<real_t>> expr(a);
 
   EXPECT_EQ(expr.GetSize(), 5);
-  EXPECT_EQ(expr.UseDevice(), this->kMemType == MemoryType::kDevice);
+  EXPECT_EQ(expr.UseDevice(), use_dev);
 
-  const real_t* a_ptr = a.Read(false);
+  const real_t* a_ptr = a.Read(use_dev);
   for (int i = 0; i < 5; ++i) {
     EXPECT_REAL_EQ(expr[i], a_ptr[i]);
   }
@@ -399,37 +401,37 @@ TYPED_TEST(ExprTest, NoTemporariesCreated) {
   }
 }
 
-TYPED_TEST(ExprTest, EvalMemberFunction) {
-  // Test the Expr::Eval() member function for creating new MArray from
-  // expression
-  DVector<real_t> a(this->kMemType, 100);
-  DVector<real_t> b(this->kMemType, 100);
+// TYPED_TEST(ExprTest, EvalMemberFunction) {
+//   // Test the Expr::Eval() member function for creating new MArray from
+//   // expression
+//   DVector<real_t> a(this->kMemType, 100);
+//   DVector<real_t> b(this->kMemType, 100);
 
-  a = 1.0;
-  b = 2.0;
+//   a = 1.0;
+//   b = 2.0;
 
-  // Test 1: Simple binary operation with member function Eval()
-  auto c = (a + b * 2.0).Eval();
-  const real_t* c_ptr = c.Read(false);
-  for (int i = 0; i < 100; ++i) {
-    EXPECT_REAL_EQ(c_ptr[i], 5.0);  // 1 + 2*2 = 5
-  }
+//   // Test 1: Simple binary operation with member function Eval()
+//   auto c = (a + b * 2.0).Eval();
+//   const real_t* c_ptr = c.Read(false);
+//   for (int i = 0; i < 100; ++i) {
+//     EXPECT_REAL_EQ(c_ptr[i], 5.0);  // 1 + 2*2 = 5
+//   }
 
-  // Test 2: Complex expression with member function Eval()
-  auto d = (2.0 * a + (b - a) / (a + 1.0)).Eval();
-  const real_t* d_ptr = d.Read(false);
-  for (int i = 0; i < 100; ++i) {
-    // 2*1 + (2-1)/(1+1) = 2 + 1/2 = 2.5
-    EXPECT_REAL_EQ(d_ptr[i], 2.5);
-  }
+//   // Test 2: Complex expression with member function Eval()
+//   auto d = (2.0 * a + (b - a) / (a + 1.0)).Eval();
+//   const real_t* d_ptr = d.Read(false);
+//   for (int i = 0; i < 100; ++i) {
+//     // 2*1 + (2-1)/(1+1) = 2 + 1/2 = 2.5
+//     EXPECT_REAL_EQ(d_ptr[i], 2.5);
+//   }
 
-  // Test 4: Both methods should produce identical results
-  auto member_result = (a - b).Eval();
-  const real_t* member_ptr = member_result.Read(false);
-  for (int i = 0; i < 100; ++i) {
-    EXPECT_REAL_EQ(member_ptr[i], -1.0);  // 1 - 2 = -1
-  }
-}
+//   // Test 4: Both methods should produce identical results
+//   auto member_result = (a - b).Eval();
+//   const real_t* member_ptr = member_result.Read(false);
+//   for (int i = 0; i < 100; ++i) {
+//     EXPECT_REAL_EQ(member_ptr[i], -1.0);  // 1 - 2 = -1
+//   }
+// }
 
 // ============================================================================
 // Unary Operator Tests
@@ -456,10 +458,11 @@ TYPED_TEST(ExprTest, UnaryMinus) {
 TYPED_TEST(ExprTest, Addition_TensorTensor) {
   DVector<real_t> a(this->kMemType, 4);
   DVector<real_t> b(this->kMemType, 4);
+  DVector<real_t> c(this->kMemType, 4);
   a << 1.0, 2.0, 3.0, 4.0;
   b << 5.0, 6.0, 7.0, 8.0;
 
-  auto c = (a + b).Eval();
+  c <<= (a + b);
 
   const real_t* c_ptr = c.Read(false);
   EXPECT_REAL_EQ(c_ptr[0], 6.0);
@@ -470,9 +473,10 @@ TYPED_TEST(ExprTest, Addition_TensorTensor) {
 
 TYPED_TEST(ExprTest, Addition_TensorScalar) {
   DVector<real_t> a(this->kMemType, 4);
+  DVector<real_t> c(this->kMemType, 4);
   a << 1.0, 2.0, 3.0, 4.0;
 
-  auto c = (a + 10.0).Eval();
+  c <<= (a + 10.0);
 
   const real_t* c_ptr = c.Read(false);
   EXPECT_REAL_EQ(c_ptr[0], 11.0);
@@ -483,9 +487,10 @@ TYPED_TEST(ExprTest, Addition_TensorScalar) {
 
 TYPED_TEST(ExprTest, Addition_ScalarTensor) {
   DVector<real_t> a(this->kMemType, 4);
+  DVector<real_t> c(this->kMemType, 4);
   a << 1.0, 2.0, 3.0, 4.0;
 
-  auto c = (10.0 + a).Eval();
+  c <<= (10.0 + a);
 
   const real_t* c_ptr = c.Read(false);
   EXPECT_REAL_EQ(c_ptr[0], 11.0);
@@ -497,10 +502,11 @@ TYPED_TEST(ExprTest, Addition_ScalarTensor) {
 TYPED_TEST(ExprTest, Subtraction_TensorTensor) {
   DVector<real_t> a(this->kMemType, 4);
   DVector<real_t> b(this->kMemType, 4);
+  DVector<real_t> c(this->kMemType, 4);
   a << 10.0, 20.0, 30.0, 40.0;
   b << 5.0, 6.0, 7.0, 8.0;
 
-  auto c = (a - b).Eval();
+  c <<= (a - b);
 
   const real_t* c_ptr = c.Read(false);
   EXPECT_REAL_EQ(c_ptr[0], 5.0);
@@ -511,9 +517,10 @@ TYPED_TEST(ExprTest, Subtraction_TensorTensor) {
 
 TYPED_TEST(ExprTest, Subtraction_TensorScalar) {
   DVector<real_t> a(this->kMemType, 4);
+  DVector<real_t> c(this->kMemType, 4);
   a << 10.0, 20.0, 30.0, 40.0;
 
-  auto c = (a - 5.0).Eval();
+  c <<= (a - 5.0);
 
   const real_t* c_ptr = c.Read(false);
   EXPECT_REAL_EQ(c_ptr[0], 5.0);
@@ -524,9 +531,10 @@ TYPED_TEST(ExprTest, Subtraction_TensorScalar) {
 
 TYPED_TEST(ExprTest, Subtraction_ScalarTensor) {
   DVector<real_t> a(this->kMemType, 4);
+  DVector<real_t> c(this->kMemType, 4);
   a << 1.0, 2.0, 3.0, 4.0;
 
-  auto c = (10.0 - a).Eval();
+  c <<= (10.0 - a);
 
   const real_t* c_ptr = c.Read(false);
   EXPECT_REAL_EQ(c_ptr[0], 9.0);
@@ -538,10 +546,11 @@ TYPED_TEST(ExprTest, Subtraction_ScalarTensor) {
 TYPED_TEST(ExprTest, Multiplication_TensorTensor) {
   DVector<real_t> a(this->kMemType, 4);
   DVector<real_t> b(this->kMemType, 4);
+  DVector<real_t> c(this->kMemType, 4);
   a << 2.0, 3.0, 4.0, 5.0;
   b << 3.0, 4.0, 5.0, 6.0;
 
-  auto c = (a * b).Eval();
+  c <<= (a * b);
 
   const real_t* c_ptr = c.Read(false);
   EXPECT_REAL_EQ(c_ptr[0], 6.0);
@@ -552,9 +561,10 @@ TYPED_TEST(ExprTest, Multiplication_TensorTensor) {
 
 TYPED_TEST(ExprTest, Multiplication_TensorScalar) {
   DVector<real_t> a(this->kMemType, 4);
+  DVector<real_t> c(this->kMemType, 4);
   a << 2.0, 3.0, 4.0, 5.0;
 
-  auto c = (a * 3.0).Eval();
+  c <<= (a * 3.0);
 
   const real_t* c_ptr = c.Read(false);
   EXPECT_REAL_EQ(c_ptr[0], 6.0);
@@ -565,9 +575,10 @@ TYPED_TEST(ExprTest, Multiplication_TensorScalar) {
 
 TYPED_TEST(ExprTest, Multiplication_ScalarTensor) {
   DVector<real_t> a(this->kMemType, 4);
+  DVector<real_t> c(this->kMemType, 4);
   a << 2.0, 3.0, 4.0, 5.0;
 
-  auto c = (3.0 * a).Eval();
+  c <<= (3.0 * a);
 
   const real_t* c_ptr = c.Read(false);
   EXPECT_REAL_EQ(c_ptr[0], 6.0);
@@ -579,10 +590,11 @@ TYPED_TEST(ExprTest, Multiplication_ScalarTensor) {
 TYPED_TEST(ExprTest, Division_TensorTensor) {
   DVector<real_t> a(this->kMemType, 4);
   DVector<real_t> b(this->kMemType, 4);
+  DVector<real_t> c(this->kMemType, 4);
   a << 12.0, 15.0, 20.0, 30.0;
   b << 3.0, 5.0, 4.0, 6.0;
 
-  auto c = (a / b).Eval();
+  c <<= (a / b);
 
   const real_t* c_ptr = c.Read(false);
   EXPECT_REAL_EQ(c_ptr[0], 4.0);
@@ -593,9 +605,10 @@ TYPED_TEST(ExprTest, Division_TensorTensor) {
 
 TYPED_TEST(ExprTest, Division_TensorScalar) {
   DVector<real_t> a(this->kMemType, 4);
+  DVector<real_t> c(this->kMemType, 4);
   a << 12.0, 15.0, 20.0, 30.0;
 
-  auto c = (a / 5.0).Eval();
+  c <<= (a / 5.0);
 
   const real_t* c_ptr = c.Read(false);
   EXPECT_REAL_EQ(c_ptr[0], 2.4);
@@ -606,9 +619,10 @@ TYPED_TEST(ExprTest, Division_TensorScalar) {
 
 TYPED_TEST(ExprTest, Division_ScalarTensor) {
   DVector<real_t> a(this->kMemType, 4);
+  DVector<real_t> c(this->kMemType, 4);
   a << 2.0, 4.0, 5.0, 10.0;
 
-  auto c = (20.0 / a).Eval();
+  c <<= (20.0 / a);
 
   const real_t* c_ptr = c.Read(false);
   EXPECT_REAL_EQ(c_ptr[0], 10.0);
