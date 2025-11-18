@@ -883,50 +883,6 @@ class MArray {
 #include "generic/marray_impl.h"
 
 // ============================================================================
-// Comparison Operators
-// ============================================================================
-
-namespace mdecpp {
-
-/// @brief Equality comparison for MArray
-/// @tparam Tensor Tensor type (must be MArray)
-/// @tparam T Element type
-/// @param lhs Left-hand side array
-/// @param rhs Right-hand side array
-/// @return True if arrays have same shape and all elements are equal
-template <TensorLike Tensor>
-inline bool operator==(const Tensor& lhs, const Tensor& rhs) {
-  using T = typename Tensor::ValueType;
-  if (lhs.GetSize() != rhs.GetSize()) return false;
-  if (lhs.GetShape().GetSize() != rhs.GetShape().GetSize()) return false;
-
-  const int rank = lhs.GetShape().GetRank();
-  for (int i = 0; i < rank; ++i) {
-    if (lhs.GetExtent(i) != rhs.GetExtent(i)) return false;
-  }
-
-  const T* lhs_data = lhs.Read();
-  const T* rhs_data = rhs.Read();
-  for (int i = 0; i < lhs.GetSize(); ++i) {
-    if (lhs_data[i] != rhs_data[i]) return false;
-  }
-  return true;
-}
-
-/// @brief Inequality comparison for MArray
-/// @tparam Tensor Tensor type (must be MArray)
-/// @tparam T Element type
-/// @param lhs Left-hand side array
-/// @param rhs Right-hand side array
-/// @return True if arrays differ in shape or any element
-template <TensorLike Tensor>
-inline bool operator!=(const Tensor& lhs, const Tensor& rhs) {
-  return !(lhs == rhs);
-}
-
-}  // namespace mdecpp
-
-// ============================================================================
 // Common type aliases for MArray
 // ============================================================================
 

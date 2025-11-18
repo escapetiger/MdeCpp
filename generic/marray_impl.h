@@ -16,9 +16,46 @@
 
 namespace mdecpp {
 
-// Forward declaration for expression template support
-template <typename E>
-class Expr;
+// ============================================================================
+// Comparison Operators
+// ============================================================================
+
+/// @brief Equality comparison for MArray
+/// @tparam Tensor Tensor type (must be MArray)
+/// @tparam T Element type
+/// @param lhs Left-hand side array
+/// @param rhs Right-hand side array
+/// @return True if arrays have same shape and all elements are equal
+template <typename T, typename Shape, typename Layout>
+inline bool operator==(const MArray<T, Shape, Layout>& lhs,
+                       const MArray<T, Shape, Layout>& rhs) {
+  if (lhs.GetSize() != rhs.GetSize()) return false;
+  if (lhs.GetShape().GetSize() != rhs.GetShape().GetSize()) return false;
+
+  const int rank = lhs.GetShape().GetRank();
+  for (int i = 0; i < rank; ++i) {
+    if (lhs.GetExtent(i) != rhs.GetExtent(i)) return false;
+  }
+
+  const T* lhs_data = lhs.Read();
+  const T* rhs_data = rhs.Read();
+  for (int i = 0; i < lhs.GetSize(); ++i) {
+    if (lhs_data[i] != rhs_data[i]) return false;
+  }
+  return true;
+}
+
+/// @brief Inequality comparison for MArray
+/// @tparam Tensor Tensor type (must be MArray)
+/// @tparam T Element type
+/// @param lhs Left-hand side array
+/// @param rhs Right-hand side array
+/// @return True if arrays differ in shape or any element
+template <typename T, typename Shape, typename Layout>
+inline bool operator!=(const MArray<T, Shape, Layout>& lhs,
+                       const MArray<T, Shape, Layout>& rhs) {
+  return !(lhs == rhs);
+}
 
 template <typename T, typename Shape, typename Layout>
 inline void Swap(MArray<T, Shape, Layout>& lhs, MArray<T, Shape, Layout>& rhs) {
