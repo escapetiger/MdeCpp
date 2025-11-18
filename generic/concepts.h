@@ -152,6 +152,14 @@ template <typename T>
 concept StaticMatrixLike =
     IsSMatrix<std::decay_t<T>>::value || StaticVectorLike<T>;
 
+/// @brief Concept for expression types
+template <typename T>
+concept ExprLike = IsExpr<std::decay_t<T>>::value;
+
+/// @brief Concept for tensor or expression types
+template <typename T>
+concept TensorOrExpr = TensorLike<T> || ExprLike<T>;
+
 }  // namespace mdecpp
 
 #endif  // MDECPP_GENERIC_CONCEPTS_H_

@@ -49,9 +49,12 @@
 /// // Works with any complexity
 /// d = 2.0 * a + (b - c) / (a + 1.0);  // Still zero temps
 ///
-/// // Explicit evaluation with Eval()
-/// auto expr = a + b * c;  // Builds expression tree
-/// Eval(expr, d);          // Evaluates into d
+/// // Explicit evaluation with Eval() member function
+/// VectorXr e = (a + b * c).Eval();  // Creates new tensor
+///
+/// // In-place evaluation with <<= operator
+/// VectorXr f(1000);
+/// f <<= a + b * c;  // Evaluates into existing f
 /// @endcode
 ///
 /// @par Performance Notes:
@@ -61,45 +64,18 @@
 /// - Best for element-wise operations; use specialized routines for BLAS
 ///
 /// @see algops.h for eager evaluation functions
-/// @see mtensor.h for underlying tensor type
+/// @see marray.h for underlying tensor type
 
 #include <type_traits>
 #include <utility>
 
+#include "generic/typedefs.h"
 #include "generic/concepts.h"
 #include "generic/forall.h"
 #include "generic/marray.h"
 #include "generic/operators.h"
 
 namespace mdecpp {
-
-// Forward declarations
-template <typename E>
-class Expr;
-
-// ============================================================================
-// Expression Type Traits
-// ============================================================================
-
-/// @brief Check if a type is an expression
-/// @tparam T Type to check
-template <typename T>
-struct IsExpr : std::false_type {};
-
-template <typename E>
-struct IsExpr<Expr<E>> : std::true_type {};
-
-/// @brief Helper variable template for IsExpr
-template <typename T>
-inline constexpr bool IsExpr_v = IsExpr<std::decay_t<T>>::value;
-
-/// @brief Concept for expression types
-template <typename T>
-concept ExprLike = IsExpr_v<T>;
-
-/// @brief Concept for tensor or expression types
-template <typename T>
-concept TensorOrExpr = TensorLike<T> || ExprLike<T>;
 
 // ============================================================================
 // Base Expression Class (CRTP)
@@ -136,6 +112,57 @@ class Expr {
   /// @brief Cast to derived type
   /// @return Reference to derived expression
   inline const E& self() const { return static_cast<const E&>(*this); }
+
+  /// @brief Evaluate expression into a new MArray
+  /// @return New MArray containing evaluated result
+  ///
+  /// @par Usage:
+  /// @code
+  /// VectorXr a(10), b(10);
+  /// a = 1.0; b = 2.0;
+  /// VectorXr c = (a + b * 2.0).Eval();  // Member function style
+  /// @endcode
+  inline auto Eval() const {
+    using ValueType = typename E::ValueType;
+    const E& derived = self();
+    const int N = derived.GetSize();
+    const bool use_dev = derived.UseDevice();
+    MArray<ValueType, MShape<-1>> result(N);
+    result.UseDevice(use_dev);
+    ValueType* dest_data = result.ReadWrite(use_dev);
+    MDECPP_FORALL_SWITCH(use_dev, i, N, dest_data[i] = derived[i];);
+    return result;
+  }
+
+  template <TensorLike Dest>
+  inline void EvalTo(Dest& dest) const {
+    using ValueType = typename E::ValueType;
+    const E& derived = self();
+    const int N = derived.GetSize();
+    const bool use_dev = dest.UseDevice();
+    ValueType* dest_data = dest.ReadWrite(use_dev);
+    MDECPP_FORALL_SWITCH(use_dev, i, N, dest_data[i] = derived[i];);
+  }
+
+  /// @brief In-place evaluation operator (friend function)
+  /// @tparam Dest Destination tensor type
+  /// @param dest Destination tensor
+  /// @param expr Expression to evaluate
+  /// @return Reference to destination tensor
+  ///
+  /// @par Usage:
+  /// @code
+  /// VectorXr a(10), b(10), c(10);
+  /// a = 1.0; b = 2.0;
+  /// c <<= a + b * 2.0;  // In-place evaluation
+  /// @endcode
+  template <TensorLike Dest>
+  friend inline Dest& operator<<=(Dest& dest, const Expr<E>& expr) {
+    MDECPP_ASSERT(expr.GetSize() == dest.GetSize(),
+                  "expression and destination size mismatch");
+    expr.self().EvalTo(dest);
+    return dest;
+  }
 };
 
 // ============================================================================
@@ -428,41 +455,92 @@ inline auto operator-(const Expr<E>& expr) {
 }
 
 // ============================================================================
-// Expression Evaluation
+// MArray Bridging Operators
+// ============================================================================
+//
+// These operators bridge MArray (TensorLike types) to the expression template
+// system by wrapping operands in TensorExpr. This enables lazy evaluation:
+//   VectorXr c = a + b * 2.0;  // Zero temporaries!
+//
+// Without these, users would need to manually wrap: TensorExpr<T>(a) + ...
 // ============================================================================
 
-/// @brief Evaluate expression into destination tensor
-/// @tparam E Expression type
-/// @tparam Tensor Destination tensor type
-/// @param expr Expression to evaluate
-/// @param dest Destination tensor
-///
-/// @note We explicitly evaluate element-by-element to avoid issues with
-/// cached pointers in TensorExpr being invalidated
-template <typename E, TensorLike Tensor>
-inline void Eval(const Expr<E>& expr, Tensor& dest) {
-  MDECPP_ASSERT(expr.GetSize() == dest.GetSize(),
-                "expression and destination size mismatch");
-
-  const int N = dest.GetSize();
-  using T = typename Tensor::ValueType;
-
-  // Evaluate element-by-element
-  for (int i = 0; i < N; ++i) {
-    dest[i] = static_cast<T>(expr[i]);
-  }
+/// @brief Addition: Tensor + Tensor (lazy evaluation)
+template <TensorLike Lhs, TensorLike Rhs>
+inline auto operator+(const Lhs& lhs, const Rhs& rhs) {
+  return TensorExpr<Lhs>(lhs) + TensorExpr<Rhs>(rhs);
 }
 
-/// @brief Assignment from expression to tensor
-/// @tparam Tensor Tensor type
-/// @tparam E Expression type
-/// @param dest Destination tensor
-/// @param expr Expression to evaluate
-/// @return Reference to destination tensor
-template <TensorLike Tensor, typename E>
-inline Tensor& operator<<=(Tensor& dest, const Expr<E>& expr) {
-  Eval(expr, dest);
-  return dest;
+/// @brief Addition: Tensor + Scalar (lazy evaluation)
+template <TensorLike Tensor, ScalarLike Scalar>
+inline auto operator+(const Tensor& tensor, Scalar scalar) {
+  return TensorExpr<Tensor>(tensor) + scalar;
+}
+
+/// @brief Addition: Scalar + Tensor (lazy evaluation)
+template <ScalarLike Scalar, TensorLike Tensor>
+inline auto operator+(Scalar scalar, const Tensor& tensor) {
+  return scalar + TensorExpr<Tensor>(tensor);
+}
+
+/// @brief Subtraction: Tensor - Tensor (lazy evaluation)
+template <TensorLike Lhs, TensorLike Rhs>
+inline auto operator-(const Lhs& lhs, const Rhs& rhs) {
+  return TensorExpr<Lhs>(lhs) - TensorExpr<Rhs>(rhs);
+}
+
+/// @brief Subtraction: Tensor - Scalar (lazy evaluation)
+template <TensorLike Tensor, ScalarLike Scalar>
+inline auto operator-(const Tensor& tensor, Scalar scalar) {
+  return TensorExpr<Tensor>(tensor) - scalar;
+}
+
+/// @brief Subtraction: Scalar - Tensor (lazy evaluation)
+template <ScalarLike Scalar, TensorLike Tensor>
+inline auto operator-(Scalar scalar, const Tensor& tensor) {
+  return scalar - TensorExpr<Tensor>(tensor);
+}
+
+/// @brief Multiplication: Tensor * Tensor (lazy evaluation)
+template <TensorLike Lhs, TensorLike Rhs>
+inline auto operator*(const Lhs& lhs, const Rhs& rhs) {
+  return TensorExpr<Lhs>(lhs) * TensorExpr<Rhs>(rhs);
+}
+
+/// @brief Multiplication: Tensor * Scalar (lazy evaluation)
+template <TensorLike Tensor, ScalarLike Scalar>
+inline auto operator*(const Tensor& tensor, Scalar scalar) {
+  return TensorExpr<Tensor>(tensor) * scalar;
+}
+
+/// @brief Multiplication: Scalar * Tensor (lazy evaluation)
+template <ScalarLike Scalar, TensorLike Tensor>
+inline auto operator*(Scalar scalar, const Tensor& tensor) {
+  return scalar * TensorExpr<Tensor>(tensor);
+}
+
+/// @brief Division: Tensor / Tensor (lazy evaluation)
+template <TensorLike Lhs, TensorLike Rhs>
+inline auto operator/(const Lhs& lhs, const Rhs& rhs) {
+  return TensorExpr<Lhs>(lhs) / TensorExpr<Rhs>(rhs);
+}
+
+/// @brief Division: Tensor / Scalar (lazy evaluation)
+template <TensorLike Tensor, ScalarLike Scalar>
+inline auto operator/(const Tensor& tensor, Scalar scalar) {
+  return TensorExpr<Tensor>(tensor) / scalar;
+}
+
+/// @brief Division: Scalar / Tensor (lazy evaluation)
+template <ScalarLike Scalar, TensorLike Tensor>
+inline auto operator/(Scalar scalar, const Tensor& tensor) {
+  return scalar / TensorExpr<Tensor>(tensor);
+}
+
+/// @brief Unary negation: -Tensor (lazy evaluation)
+template <TensorLike Tensor>
+inline auto operator-(const Tensor& tensor) {
+  return -TensorExpr<Tensor>(tensor);
 }
 
 }  // namespace mdecpp

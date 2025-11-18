@@ -14,63 +14,63 @@
 /// @brief Element-wise mathematical operations for MArray
 ///
 /// This module provides element-wise mathematical operations on MArray objects:
-/// - Layer 1: Unary operators (operator-)
-/// - Layer 2: Binary arithmetic operators (+, -, *, /)
-/// - Layer 3: Comparison operators (==, !=)
-/// - Layer 4: Unary mathematical functions (Abs, Sqrt, Exp, Log, Sin, Cos,
-/// etc.)
-/// - Layer 5: Binary operations (Max, Min, Pow)
-/// - Layer 6: Reduction operations (Sum, Mean, Norm, Dot)
+/// - Unary mathematical functions (Abs, Sqrt, Exp, Log, Sin, Cos, etc.)
+/// - Element-wise binary operations (Max, Min, Pow)
+/// - Matrix operations (Dot product, MatMul)
+///
+/// Operations moved to generic/marray.h:
+/// - Unary operator (operator-): MArray member function
+/// - Binary arithmetic operators (+, -, *, /): Expression templates in expr.h
+/// - Comparison operators (==, !=): MArray operators
+/// - Reduction operations (Sum, Product, Mean, Max, Min, Norm): MArray member
+/// functions
 ///
 /// All operations support efficient in-place computation via output parameters
 /// and heterogeneous computing (CPU/GPU execution).
 ///
 /// @par Design Principles:
-/// - Eager evaluation by default (predictable, debuggable)
-/// - Consistent API: in-place void  Function(in, out) + functional Tensor
-/// Function(in)
-/// - Binary operators leverage compound assignment (operator+= from MArray)
+/// - Lazy evaluation for arithmetic via expression templates (see expr.h)
+/// - Eager evaluation for mathematical functions (predictable, debuggable)
+/// - Consistent API: in-place void Function(in, out)
 /// - Generic template parameters work with arbitrary MArray types
 ///
 /// @par Usage Examples:
 /// @code
 /// using namespace mdecpp;
 ///
-/// // ScalarLike operators (uses MArray's operator+=, etc.)
-/// VectorXr a(100), b(100);
+/// // Arithmetic operators (lazy evaluation via expression templates)
+/// VectorXr a(100), b(100), c(100);
 /// a = 1.0; b = 2.0;
-/// VectorXr c = a + b;       // Element-wise addition
-/// c = a * 2.0;              // Scalar multiplication
+/// c = a + b * 2.0;          // Zero temporaries, single-pass evaluation
+///
+/// // Unary operator (member function)
+/// VectorXr d = -a;           // Negation via MArray::operator-()
 ///
 /// // Unary mathematical functions (in-place style)
 /// VectorXr x(100), y(100);
 /// x = 2.0;
-/// Sqrt(x, y);               // y = sqrt(x), no allocation
-///
-/// // Functional style (allocates result)
-/// VectorXr z = Exp(x);      // z = exp(x)
+/// Sqrt(x, y);                // y = sqrt(x), no allocation
 ///
 /// // Binary operations
-/// VectorXr d(100), e(100), f(100);
-/// d = 1.0; e = 2.0;
-/// Max(d, e, f);             // f = max(d, e), element-wise
+/// VectorXr e(100), f(100), g(100);
+/// e = 1.0; f = 2.0;
+/// Max(e, f, g);              // g = max(e, f), element-wise
 ///
 /// // Reduction operations
 /// double sum = Sum(x);
 /// double mean = Mean(x);
-/// double l2 = Norm(x, 2);   // L2 norm (Euclidean)
-/// double dot = Dot(a, b);   // Dot product
+/// double dot = Dot(a, b);    // Dot product
 /// @endcode
 ///
 /// @par Performance Notes:
-/// - In-place operations (with output parameter) avoid  memory allocation
+/// - Expression templates eliminate temporaries for compound arithmetic
+/// - In-place operations (with output parameter) avoid memory allocation
 /// - All operations use MDECPP_FORALL for automatic CPU/GPU execution
 /// - Operations respect the UseDevice() setting of input arrays
-/// - Binary operators copy lhs then use compound assignment (optimal for most
-/// cases)
 ///
+/// @see expr.h for expression template system (lazy arithmetic)
 /// @see numeric.h for scalar mathematical functions
-/// @see marray.h for compound assignment operators (+=, -=, *=, /=)
+/// @see marray.h for member functions and compound assignment operators
 
 #include <cmath>
 #include <limits>
@@ -78,214 +78,20 @@
 #include "generic/marray.h"
 #include "generic/forall.h"
 #include "generic/numeric.h"
+#include "generic/expr.h"
 
 namespace mdecpp {
-
-// TODO(generic/marray.h): Implement negation operator as member function
-// TODO(algebra): lazy IR system for better performance. Lightweight expression
-// templates is preferable.
-
-// ============================================================================
-// Layer 1: Unary Operators
-// ============================================================================
-
-/// @brief Unary minus (negation) operator
-/// @tparam Tensor Tensor type (must be MArray)
-/// @param x Input array
-/// @return New array with -x[i] for each element
-///
-/// @par Example:
-/// @code
-/// VectorXr a({1.0, 2.0, 3.0});
-/// VectorXr b = -a;  // b = {-1.0, -2.0, -3.0}
-/// @endcode
-template <TensorLike Tensor>
-inline Tensor operator-(const Tensor& x) {
-  using T = typename Tensor::ValueType;
-  Tensor result(x.GetShape());
-  const int N = x.GetSize();
-  T* rdata = result.ReadWrite();
-  const T* xdata = x.Read();
-  const bool use_dev = x.UseDevice();
-  result.UseDevice(use_dev);
-  MDECPP_FORALL_SWITCH(use_dev, i, N, rdata[i] = -xdata[i];);
-  return result;
-}
-
-// ============================================================================
-// Binary ScalarLike Operators
-// ============================================================================
-
-/// @brief Element-wise addition of two arrays
-/// @tparam Tensor Tensor type (must be MArray)
-/// @param lhs Left-hand side array
-/// @param rhs Right-hand side array (must be MArray or scalar)
-/// @return New array with lhs[i] + rhs[i] for each element
-///
-/// @par Example:
-/// @code
-/// VectorXr a({1.0, 2.0, 3.0});
-/// VectorXr b({4.0, 5.0, 6.0});
-/// VectorXr c = a + b;  // c = {5.0, 7.0, 9.0}
-/// VectorXr d = a + 10.0;  // d = {11.0, 12.0, 13.0}
-/// VectorXr e = 10.0 + a;  // e = {11.0, 12.0, 13.0}
-/// @endcode
-template <TensorLike Tensor>
-inline Tensor operator+(const Tensor& lhs, const Tensor& rhs) {
-  Tensor result(lhs);
-  result += rhs;
-  return result;
-}
-
-template <TensorLike Tensor, ScalarLike Scalar>
-inline Tensor operator+(const Tensor& lhs, Scalar rhs) {
-  Tensor result(lhs);
-  result += rhs;
-  return result;
-}
-
-template <ScalarLike Scalar, TensorLike Tensor>
-inline Tensor operator+(Scalar lhs, const Tensor& rhs) {
-  Tensor result(rhs);
-  result += lhs;
-  return result;
-}
-
-/// @brief Element-wise subtraction of two arrays
-/// @tparam Tensor Tensor type (must be MArray)
-/// @param lhs Left-hand side array
-/// @param rhs Right-hand side array (must be MArray or scalar)
-/// @return New array with lhs[i] - rhs[i] for each element
-template <TensorLike Tensor>
-inline Tensor operator-(const Tensor& lhs, const Tensor& rhs) {
-  Tensor result(lhs);
-  result -= rhs;
-  return result;
-}
-
-template <TensorLike Tensor, ScalarLike Scalar>
-inline Tensor operator-(const Tensor& lhs, Scalar rhs) {
-  Tensor result(lhs);
-  result -= rhs;
-  return result;
-}
-
-template <ScalarLike Scalar, TensorLike Tensor>
-inline Tensor operator-(Scalar lhs, const Tensor& rhs) {
-  using T = typename Tensor::ValueType;
-  Tensor result(rhs.GetShape());
-  const int N = rhs.GetSize();
-  T* x = result.ReadWrite();
-  const T* y = rhs.Read();
-  const bool use_dev = rhs.UseDevice();
-  result.UseDevice(use_dev);
-  MDECPP_FORALL_SWITCH(use_dev, i, N, x[i] = T(lhs) - y[i];);
-  return result;
-}
-
-/// @brief Element-wise multiplication of two arrays (Hadamard product)
-/// @tparam Tensor Tensor type (must be MArray)
-/// @param lhs Left-hand side array
-/// @param rhs Right-hand side array (must be MArray or scalar)
-/// @return New array with lhs[i] * rhs[i] for each element
-template <TensorLike Tensor>
-inline Tensor operator*(const Tensor& lhs, const Tensor& rhs) {
-  Tensor result(lhs);
-  result *= rhs;
-  return result;
-}
-
-template <TensorLike Tensor, ScalarLike Scalar>
-inline Tensor operator*(const Tensor& lhs, Scalar rhs) {
-  Tensor result(lhs);
-  result *= rhs;
-  return result;
-}
-
-template <ScalarLike Scalar, TensorLike Tensor>
-inline Tensor operator*(Scalar lhs, const Tensor& rhs) {
-  using T = typename Tensor::ValueType;
-  Tensor result(rhs.GetShape());
-  const int N = rhs.GetSize();
-  T* x = result.ReadWrite();
-  const T* y = rhs.Read();
-  const bool use_dev = rhs.UseDevice();
-  result.UseDevice(use_dev);
-  MDECPP_FORALL_SWITCH(use_dev, i, N, x[i] = T(lhs) * y[i];);
-  return result;
-}
-
-/// @brief Element-wise division of two arrays
-/// @tparam Tensor Tensor type (must be MArray)
-/// @param lhs Left-hand side array
-/// @param rhs Right-hand side array (must be MArray or scalar)
-/// @return New array with lhs[i] / rhs[i] for each element
-template <TensorLike Tensor>
-inline Tensor operator/(const Tensor& lhs, const Tensor& rhs) {
-  Tensor result(lhs);
-  result /= rhs;
-  return result;
-}
-
-template <TensorLike Tensor, ScalarLike Scalar>
-inline Tensor operator/(const Tensor& lhs, Scalar rhs) {
-  Tensor result(lhs);
-  result /= rhs;
-  return result;
-}
-
-template <ScalarLike Scalar, TensorLike Tensor>
-inline Tensor operator/(Scalar lhs, const Tensor& rhs) {
-  using T = typename Tensor::ValueType;
-  Tensor result(rhs.GetShape());
-  const int N = rhs.GetSize();
-  T* x = result.ReadWrite();
-  const T* y = rhs.Read();
-  const bool use_dev = rhs.UseDevice();
-  result.UseDevice(use_dev);
-  MDECPP_FORALL_SWITCH(use_dev, i, N, x[i] = T(lhs) / y[i];);
-  return result;
-}
 
 // ============================================================================
 // Comparison Operators
 // ============================================================================
-
-/// @brief Equality comparison for MArray
-/// @tparam Tensor Tensor type (must be MArray)
-/// @tparam T Element type
-/// @param lhs Left-hand side array
-/// @param rhs Right-hand side array
-/// @return True if arrays have same shape and all elements are equal
-template <TensorLike Tensor>
-inline bool operator==(const Tensor& lhs, const Tensor& rhs) {
-  using T = typename Tensor::ValueType;
-  if (lhs.GetSize() != rhs.GetSize()) return false;
-  if (lhs.GetShape().GetSize() != rhs.GetShape().GetSize()) return false;
-
-  const int rank = lhs.GetShape().GetRank();
-  for (int i = 0; i < rank; ++i) {
-    if (lhs.GetExtent(i) != rhs.GetExtent(i)) return false;
-  }
-
-  const T* lhs_data = lhs.Read();
-  const T* rhs_data = rhs.Read();
-  for (int i = 0; i < lhs.GetSize(); ++i) {
-    if (lhs_data[i] != rhs_data[i]) return false;
-  }
-  return true;
-}
-
-/// @brief Inequality comparison for MArray
-/// @tparam Tensor Tensor type (must be MArray)
-/// @tparam T Element type
-/// @param lhs Left-hand side array
-/// @param rhs Right-hand side array
-/// @return True if arrays differ in shape or any element
-template <TensorLike Tensor>
-inline bool operator!=(const Tensor& lhs, const Tensor& rhs) {
-  return !(lhs == rhs);
-}
+//
+// Comparison operators (operator==, operator!=) have been moved to
+// generic/marray.h as they are part of the MArray interface in the
+// foundation layer (Layer 0).
+//
+// See generic/marray.h for operator== and operator!= implementations.
+// ============================================================================
 
 // ============================================================================
 // Unary Operations - Element-wise mathematical functions
@@ -604,84 +410,31 @@ inline void Pow(const Tensor& base, const T& exp, Tensor& result) {
 }
 
 // ============================================================================
-// Reduction Operations - Reduce array to scalar
+// Reduction Operations
 // ============================================================================
-
-/// @brief Sum of all elements
-/// @tparam T Element type
-/// @tparam Shape Shape type
-/// @param x Input array
-/// @return Sum of all elements
-template <TensorLike Tensor, typename T = typename Tensor::ValueType>
-inline T Sum(const Tensor& x) {
-  const int N = x.GetSize();
-  const T* data = x.Read();
-  T result = T(0);
-  for (int i = 0; i < N; ++i) {
-    result += data[i];
-  }
-  return result;
-}
-
-/// @brief Product of all elements
-/// @tparam T Element type
-/// @tparam Shape Shape type
-/// @param x Input array
-/// @return Product of all elements
-template <TensorLike Tensor, typename T = typename Tensor::ValueType>
-inline T Product(const Tensor& x) {
-  const int N = x.GetSize();
-  const T* data = x.Read();
-  T result = T(1);
-  for (int i = 0; i < N; ++i) {
-    result *= data[i];
-  }
-  return result;
-}
-
-/// @brief Mean (average) of all elements
-/// @tparam T Element type
-/// @tparam Shape Shape type
-/// @param x Input array
-/// @return Mean value
-template <TensorLike Tensor, typename T = typename Tensor::ValueType>
-inline T Mean(const Tensor& x) {
-  return Sum(x) / T(x.GetSize());
-}
-
-/// @brief Maximum element value
-/// @tparam T Element type
-/// @tparam Shape Shape type
-/// @param x Input array
-/// @return Maximum value in the array
-template <TensorLike Tensor, typename T = typename Tensor::ValueType>
-inline T Max(const Tensor& x) {
-  MDECPP_ASSERT(x.GetSize() > 0, "array is empty");
-  const int N = x.GetSize();
-  const T* data = x.Read();
-  T result = data[0];
-  for (int i = 1; i < N; ++i) {
-    if (data[i] > result) result = data[i];
-  }
-  return result;
-}
-
-/// @brief Minimum element value
-/// @tparam T Element type
-/// @tparam Shape Shape type
-/// @param x Input array
-/// @return Minimum value in the array
-template <TensorLike Tensor, typename T = typename Tensor::ValueType>
-inline T Min(const Tensor& x) {
-  MDECPP_ASSERT(x.GetSize() > 0, "array is empty");
-  const int N = x.GetSize();
-  const T* data = x.Read();
-  T result = data[0];
-  for (int i = 1; i < N; ++i) {
-    if (data[i] < result) result = data[i];
-  }
-  return result;
-}
+//
+// Reduction operations (Sum, Product, Mean, Max, Min) have been moved to
+// generic/marray.h as member functions of the MArray class.
+//
+// Old standalone function syntax:
+//   real_t sum = Sum(x);
+//   real_t max_val = Max(x);
+//
+// New member function syntax:
+//   real_t sum = x.Sum();
+//   real_t max_val = x.Max();
+//
+// These operations reduce an array to a single value and are now part of
+// the MArray interface in the foundation layer (Layer 0).
+//
+// See generic/marray.h for implementations of:
+//   - MArray::Sum()     - sum of all elements
+//   - MArray::Product() - product of all elements
+//   - MArray::Mean()    - mean (average) of all elements
+//   - MArray::Max()     - maximum element value
+//   - MArray::Min()     - minimum element value
+//   - MArray::Norm(p)   - p-norm of the array
+// ============================================================================
 
 // ============================================================================
 // Matrix Operations

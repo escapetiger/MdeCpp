@@ -41,6 +41,7 @@ list(APPEND HDRS
     mindex.h
     miterator.h
     marray.h
+    expr.h
 )
 
 convert_filenames_to_full_paths(SRCS)

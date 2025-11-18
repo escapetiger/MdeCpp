@@ -533,6 +533,20 @@ struct IsScalar : std::false_type {};
 template <typename T, typename Layout>
 struct IsScalar<MArray<T, DShape<0>, Layout>> : std::true_type {};
 
+// ============================================================================
+// Expression declarations and type aliases
+// ============================================================================
+template <typename E>
+class Expr;
+
+/// @brief Check if a type is an expression
+/// @tparam T Type to check
+template <typename T>
+struct IsExpr : std::false_type {};
+
+template <typename E>
+struct IsExpr<Expr<E>> : std::true_type {};
+
 }  // namespace mdecpp
 
 #endif  // MDECPP_TYPEDEFS_H_

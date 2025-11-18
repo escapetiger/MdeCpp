@@ -12,8 +12,13 @@
 
 #include <algorithm>
 #include <utility>
+// Note: expr.h is included in marray.h before this file
 
 namespace mdecpp {
+
+// Forward declaration for expression template support
+template <typename E>
+class Expr;
 
 template <typename T, typename Shape, typename Layout>
 inline void Swap(MArray<T, Shape, Layout>& lhs, MArray<T, Shape, Layout>& rhs) {
@@ -89,12 +94,22 @@ inline MArray<T, Shape, Layout>::MArray(const MArray& other)
   }
 }
 
-// Assignment operator with broadcasting
+// Assignment operator with broadcasting and expression template support
 template <typename T, typename Shape, typename Layout>
 template <typename Other>
 inline MArray<T, Shape, Layout>& MArray<T, Shape, Layout>::operator=(
     const Other& other) {
-  Broadcast(other, AssignOp<T>());
+  // Check if Other is an expression type (CRTP pattern)
+  if constexpr (std::is_base_of_v<Expr<Other>, Other>) {
+    // Expression template path: evaluate element-wise
+    const int N = GetSize();
+    const bool use_dev = UseDevice();
+    T* dest_data = ReadWrite(use_dev);
+    MDECPP_FORALL_SWITCH(use_dev, i, N, dest_data[i] = other[i];);
+  } else {
+    // Regular broadcast path for MArray and scalars
+    Broadcast(other, AssignOp<T>());
+  }
   return *this;
 }
 
@@ -198,52 +213,6 @@ inline MArray<T, Shape, Layout> MArray<T, Shape, Layout>::operator-() const {
     y[offset] = -x[offset];
   }
   return result;
-}
-
-// Element-wise Maximum with another array
-template <typename T, typename Shape, typename Layout>
-template <typename Other>
-inline MArray<T, Shape, Layout>& MArray<T, Shape, Layout>::Maximum(
-    const Other& other) {
-  Broadcast(other, MaxOp<T>());
-  return *this;
-}
-
-// Element-wise Maximum with scalar
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout>& MArray<T, Shape, Layout>::Maximum(
-    const T& value) {
-  const bool use_dev = data_.UseDevice();
-  T* x = ReadWrite(use_dev);
-  MIterator<Shape, Layout> iter = GetIterator();
-  for (; !iter.IsExhausted(); ++iter) {
-    int offset = iter.GetOffset();
-    x[offset] = MaxOp<T>()(x[offset], value);
-  }
-  return *this;
-}
-
-// Element-wise Minimum with another array
-template <typename T, typename Shape, typename Layout>
-template <typename Other>
-inline MArray<T, Shape, Layout>& MArray<T, Shape, Layout>::Minimum(
-    const Other& other) {
-  Broadcast(other, MinOp<T>());
-  return *this;
-}
-
-// Element-wise Minimum with scalar
-template <typename T, typename Shape, typename Layout>
-inline MArray<T, Shape, Layout>& MArray<T, Shape, Layout>::Minimum(
-    const T& value) {
-  const bool use_dev = data_.UseDevice();
-  T* x = ReadWrite(use_dev);
-  MIterator<Shape, Layout> iter = GetIterator();
-  for (; !iter.IsExhausted(); ++iter) {
-    int offset = iter.GetOffset();
-    x[offset] = MinOp<T>()(x[offset], value);
-  }
-  return *this;
 }
 
 template <typename T, typename Shape, typename Layout>
@@ -569,7 +538,8 @@ inline void MArray<T, Shape, Layout>::SetIdentity() {
 
   // Create iterator based on whether shape is static or dynamic
   MIterator<Shape, Layout> iter = GetIterator();
-  for (; !iter.IsExhausted(); ++iter) {
+  for (int i = iter.GetOffset(); !iter.IsExhausted();
+       i = (++iter).GetOffset()) {
     // Check if all indices are equal (diagonal element)
     bool is_diagonal = true;
     const int first_idx = iter[0];
@@ -579,14 +549,14 @@ inline void MArray<T, Shape, Layout>::SetIdentity() {
         break;
       }
     }
-    x[iter.GetOffset()] = is_diagonal ? T(1) : T(0);
+    x[i] = is_diagonal ? T(1) : T(0);
   }
 }
 
 template <typename T, typename Shape, typename Layout>
 inline T MArray<T, Shape, Layout>::Norm(int p) const {
-  MDECPP_ASSERT(GetSize() > 0, "array is empty");
   const int N = GetSize();
+  MDECPP_ASSERT(N > 0, "array is empty");
   if (p == 0) {
     // L0 "norm": total number of elements
     return T(N);
@@ -596,8 +566,8 @@ inline T MArray<T, Shape, Layout>::Norm(int p) const {
   const T* x = Read(use_dev);
   MIterator<Shape, Layout> iter = GetIterator();
   T result = T(0);
-  for (; !iter.IsExhausted(); ++iter) {
-    int i = iter.GetOffset();
+  for (int i = iter.GetOffset(); !iter.IsExhausted();
+       i = (++iter).GetOffset()) {
     if (p == 1) {
       // L1 norm: sum of absolute values
       result += std::abs(x[i]);
@@ -620,6 +590,71 @@ inline T MArray<T, Shape, Layout>::Norm(int p) const {
   } else {
     return result;
   }
+}
+
+template <typename T, typename Shape, typename Layout>
+inline T MArray<T, Shape, Layout>::Sum() const {
+  const int N = GetSize();
+  MDECPP_ASSERT(N > 0, "array is empty");
+  const bool use_dev = data_.UseDevice();
+  const T* x = Read(use_dev);
+  MIterator<Shape, Layout> iter = GetIterator();
+  int i = iter.GetOffset();
+  T result = T(0);
+  for (; !iter.IsExhausted(); i = (++iter).GetOffset()) {
+    result += x[i];
+  }
+  return result;
+}
+
+template <typename T, typename Shape, typename Layout>
+inline T MArray<T, Shape, Layout>::Product() const {
+  const int N = GetSize();
+  MDECPP_ASSERT(N > 0, "array is empty");
+  const bool use_dev = data_.UseDevice();
+  const T* x = Read(use_dev);
+  MIterator<Shape, Layout> iter = GetIterator();
+  int i = iter.GetOffset();
+  T result = T(1);
+  for (; !iter.IsExhausted(); i = (++iter).GetOffset()) {
+    result *= x[i];
+  }
+  return result;
+}
+
+template <typename T, typename Shape, typename Layout>
+inline T MArray<T, Shape, Layout>::Mean() const {
+  return Sum() / T(GetSize());
+}
+
+template <typename T, typename Shape, typename Layout>
+inline T MArray<T, Shape, Layout>::Maximum() const {
+  const int N = GetSize();
+  MDECPP_ASSERT(N > 0, "array is empty");
+  const bool use_dev = data_.UseDevice();
+  const T* x = Read(use_dev);
+  MIterator<Shape, Layout> iter = GetIterator();
+  int i = iter.GetOffset();
+  T result = x[i];
+  for (; !iter.IsExhausted(); i = (++iter).GetOffset()) {
+    if (x[i] > result) result = x[i];
+  }
+  return result;
+}
+
+template <typename T, typename Shape, typename Layout>
+inline T MArray<T, Shape, Layout>::Minimum() const {
+  const int N = GetSize();
+  MDECPP_ASSERT(N > 0, "array is empty");
+  const bool use_dev = data_.UseDevice();
+  const T* x = Read(use_dev);
+  MIterator<Shape, Layout> iter = GetIterator();
+  int i = iter.GetOffset();
+  T result = x[i];
+  for (; !iter.IsExhausted(); i = (++iter).GetOffset()) {
+    if (x[i] < result) result = x[i];
+  }
+  return result;
 }
 
 template <typename T, typename Shape, typename Layout>

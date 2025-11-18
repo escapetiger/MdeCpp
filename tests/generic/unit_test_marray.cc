@@ -1347,7 +1347,7 @@ TYPED_TEST(MArrayTest, NestedViewBroadcast) {
 // operator+= signature is: MArray<T,Shape,Layout>& operator+=(const MArray<T,Shape,Layout>&)
 
 // ============================================================================
-// MArray Norm Tests
+// MArray Reduction Operation Tests
 // ============================================================================
 
 TYPED_TEST(MArrayTest, NormL0) {
@@ -1444,6 +1444,46 @@ TYPED_TEST(MArrayTest, NormLayoutRowAware) {
   // Column 0 contains: mat(0, 0)=1, mat(0, 1)=4
   real_t expected_col0 = std::sqrt(1.0 + 16.0);
   EXPECT_NEAR(col0_norm, expected_col0, 1e-10);
+}
+
+TYPED_TEST(MArrayTest, Sum) {
+  DVector<real_t> x(this->kMemType, 5);
+  x << 1.0, 2.0, 3.0, 4.0, 5.0;
+
+  real_t sum = x.Sum();
+  EXPECT_REAL_EQ(sum, 15.0);
+}
+
+TYPED_TEST(MArrayTest, Product) {
+  DVector<real_t> x(this->kMemType, 5);
+  x << 1.0, 2.0, 3.0, 4.0, 5.0;
+
+  real_t prod = x.Product();
+  EXPECT_REAL_EQ(prod, 120.0);
+}
+
+TYPED_TEST(MArrayTest, Mean) {
+  DVector<real_t> x(this->kMemType, 5);
+  x << 1.0, 2.0, 3.0, 4.0, 5.0;
+
+  real_t mean = x.Mean();
+  EXPECT_REAL_EQ(mean, 3.0);
+}
+
+TYPED_TEST(MArrayTest, MaximumReduction) {
+  DVector<real_t> x(this->kMemType, 5);
+  x << 3.0, 7.0, 2.0, 9.0, 4.0;
+
+  real_t max_val = x.Maximum();
+  EXPECT_REAL_EQ(max_val, 9.0);
+}
+
+TYPED_TEST(MArrayTest, MinimumReduction) {
+  DVector<real_t> x(this->kMemType, 5);
+  x << 3.0, 7.0, 2.0, 9.0, 4.0;
+
+  real_t min_val = x.Minimum();
+  EXPECT_REAL_EQ(min_val, 2.0);
 }
 
 // ============================================================================
@@ -1578,6 +1618,34 @@ TYPED_TEST(MArrayTest, ScalarTypeMemoryOperations) {
   // Test ReadWrite access
   s.HostReadWrite()[0] += 1.0;
   EXPECT_NEAR(s.HostRead()[0], 8.89, 1e-10);
+}
+
+// ============================================================================
+// Comparison Operators
+// ============================================================================
+
+TYPED_TEST(MArrayTest, Equality) {
+  DVector<real_t> a(this->kMemType, 4);
+  DVector<real_t> b(this->kMemType, 4);
+  DVector<real_t> c(this->kMemType, 4);
+  a << 1.0, 2.0, 3.0, 4.0;
+  b << 1.0, 2.0, 3.0, 4.0;
+  c << 1.0, 2.0, 3.0, 5.0;
+
+  EXPECT_TRUE(a == b);
+  EXPECT_FALSE(a == c);
+}
+
+TYPED_TEST(MArrayTest, Inequality) {
+  DVector<real_t> a(this->kMemType, 4);
+  DVector<real_t> b(this->kMemType, 4);
+  DVector<real_t> c(this->kMemType, 4);
+  a << 1.0, 2.0, 3.0, 4.0;
+  b << 1.0, 2.0, 3.0, 4.0;
+  c << 1.0, 2.0, 3.0, 5.0;
+
+  EXPECT_FALSE(a != b);
+  EXPECT_TRUE(a != c);
 }
 
 }  // namespace mdecpp

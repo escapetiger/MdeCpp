@@ -283,30 +283,6 @@ class MArray {
   /// @return New array with negated elements
   inline MArray operator-() const;
 
-  // ========== Element-wise Min/Max Operations ==========
-
-  /// @brief Element-wise maximum with another array
-  /// @param other Other array
-  /// @return Reference to this array after maximum operation
-  template <typename Other>
-  inline MArray& Maximum(const Other& other);
-
-  /// @brief Element-wise maximum with scalar
-  /// @param value Scalar value
-  /// @return Reference to this array after maximum operation
-  inline MArray& Maximum(const T& value);
-
-  /// @brief Element-wise minimum with another array
-  /// @param other Other array
-  /// @return Reference to this array after minimum operation
-  template <typename Other>
-  inline MArray& Minimum(const Other& other);
-
-  /// @brief Element-wise minimum with scalar
-  /// @param value Scalar value
-  /// @return Reference to this array after minimum operation
-  inline MArray& Minimum(const T& value);
-
   // ========== Shape and Size Accessors ==========
 
   /// @brief Get the shape object
@@ -780,6 +756,26 @@ class MArray {
   /// stride when accessing elements.
   inline T Norm(int p = 2) const;
 
+  /// @brief Compute sum of all elements
+  /// @return Sum of all elements
+  inline T Sum() const;
+
+  /// @brief Compute product of all elements
+  /// @return Product of all elements
+  inline T Product() const;
+
+  /// @brief Compute mean (average) of all elements
+  /// @return Mean value
+  inline T Mean() const;
+
+  /// @brief Find maximum element value
+  /// @return Maximum value in the array
+  inline T Maximum() const;
+
+  /// @brief Find minimum element value
+  /// @return Minimum value in the array
+  inline T Minimum() const;
+
   // ========== Comma Initialization ==========
 
   /// @brief Helper class for comma-separated initialization
@@ -880,7 +876,55 @@ class MArray {
 
 }  // namespace mdecpp
 
+// Include expression template system before implementation
+// This allows MArray::operator= to detect and evaluate expressions
+#include "generic/expr.h"
+
 #include "generic/marray_impl.h"
+
+// ============================================================================
+// Comparison Operators
+// ============================================================================
+
+namespace mdecpp {
+
+/// @brief Equality comparison for MArray
+/// @tparam Tensor Tensor type (must be MArray)
+/// @tparam T Element type
+/// @param lhs Left-hand side array
+/// @param rhs Right-hand side array
+/// @return True if arrays have same shape and all elements are equal
+template <TensorLike Tensor>
+inline bool operator==(const Tensor& lhs, const Tensor& rhs) {
+  using T = typename Tensor::ValueType;
+  if (lhs.GetSize() != rhs.GetSize()) return false;
+  if (lhs.GetShape().GetSize() != rhs.GetShape().GetSize()) return false;
+
+  const int rank = lhs.GetShape().GetRank();
+  for (int i = 0; i < rank; ++i) {
+    if (lhs.GetExtent(i) != rhs.GetExtent(i)) return false;
+  }
+
+  const T* lhs_data = lhs.Read();
+  const T* rhs_data = rhs.Read();
+  for (int i = 0; i < lhs.GetSize(); ++i) {
+    if (lhs_data[i] != rhs_data[i]) return false;
+  }
+  return true;
+}
+
+/// @brief Inequality comparison for MArray
+/// @tparam Tensor Tensor type (must be MArray)
+/// @tparam T Element type
+/// @param lhs Left-hand side array
+/// @param rhs Right-hand side array
+/// @return True if arrays differ in shape or any element
+template <TensorLike Tensor>
+inline bool operator!=(const Tensor& lhs, const Tensor& rhs) {
+  return !(lhs == rhs);
+}
+
+}  // namespace mdecpp
 
 // ============================================================================
 // Common type aliases for MArray
