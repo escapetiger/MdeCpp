@@ -16,6 +16,10 @@
 /// This file contains the implementations of SparseMArray member functions.
 /// It should be included at the end of spmarray.h.
 
+#include <algorithm>
+#include <vector>
+#include <map>
+
 #include "generic/spmarray.h"
 
 namespace mdecpp {
@@ -212,9 +216,10 @@ void SparseMArray<T, Shape, Layout>::Finalize() {
     const int rank = GetRank();
 
     // Create index array for sorting
-    std::vector<int> sort_indices(nnz);
+    UArray<int> sort_indices(nnz);
+    int* sort_data = sort_indices.HostWrite();
     for (int i = 0; i < nnz; ++i) {
-      sort_indices[i] = i;
+      sort_data[i] = i;
     }
 
     // Get references to index arrays
@@ -224,7 +229,7 @@ void SparseMArray<T, Shape, Layout>::Finalize() {
     }
 
     // Sort indices based on lexicographic ordering of all dimensions
-    std::sort(sort_indices.begin(), sort_indices.end(), [&](int i, int j) {
+    std::sort(sort_data, sort_data + nnz, [&](int i, int j) {
       for (int d = 0; d < rank; ++d) {
         const int idx_i = (*index_refs[d])[i];
         const int idx_j = (*index_refs[d])[j];
@@ -242,21 +247,79 @@ void SparseMArray<T, Shape, Layout>::Finalize() {
     }
     UArray<T> new_values(nnz);
 
+    const int* sort_read = sort_indices.HostRead();
     for (int i = 0; i < nnz; ++i) {
-      const int old_idx = sort_indices[i];
+      const int old_idx = sort_read[i];
       for (int d = 0; d < rank; ++d) {
         new_indices[d][i] = map_.GetIndices(d)[old_idx];
       }
       new_values[i] = values_[old_idx];
     }
 
+    // Sum duplicates
+    std::vector<UArray<int>> merged_indices(rank);
+    UArray<T> merged_values;
+
+    int write_pos = 0;
+    for (int read_pos = 0; read_pos < nnz; ++read_pos) {
+      // Check if this entry has same indices as previous entry
+      bool is_duplicate = false;
+      if (read_pos > 0) {
+        is_duplicate = true;
+        for (int d = 0; d < rank; ++d) {
+          if (new_indices[d][read_pos] != new_indices[d][read_pos - 1]) {
+            is_duplicate = false;
+            break;
+          }
+        }
+      }
+
+      if (is_duplicate) {
+        // Sum with previous entry
+        merged_values[write_pos - 1] += new_values[read_pos];
+      } else {
+        // New unique entry
+        if (write_pos >= merged_values.GetSize()) {
+          // Resize arrays if needed
+          for (int d = 0; d < rank; ++d) {
+            merged_indices[d].SetSize(write_pos + 1);
+          }
+          merged_values.SetSize(write_pos + 1);
+        }
+        for (int d = 0; d < rank; ++d) {
+          merged_indices[d][write_pos] = new_indices[d][read_pos];
+        }
+        merged_values[write_pos] = new_values[read_pos];
+        write_pos++;
+      }
+    }
+
+    // Remove zeros
+    int final_pos = 0;
+    for (int i = 0; i < write_pos; ++i) {
+      if (merged_values[i] != T(0)) {
+        if (final_pos != i) {
+          for (int d = 0; d < rank; ++d) {
+            merged_indices[d][final_pos] = merged_indices[d][i];
+          }
+          merged_values[final_pos] = merged_values[i];
+        }
+        final_pos++;
+      }
+    }
+
+    // Resize to final size
+    for (int d = 0; d < rank; ++d) {
+      merged_indices[d].SetSize(final_pos);
+    }
+    merged_values.SetSize(final_pos);
+
     // Update map and values
     for (int d = 0; d < rank; ++d) {
-      map_.GetIndices(d) = new_indices[d];
+      map_.GetIndices(d) = merged_indices[d];
     }
-    values_ = new_values;
-
-    // TODO: Sum duplicates if needed
+    values_ = merged_values;
+    map_.SetNNZ(final_pos);
 
     map_.SetCompressed(true);
   }
@@ -282,7 +345,7 @@ SparseMArray<T, Shape, TargetLayout> SparseMArray<T, Shape, Layout>::ToLayout()
   std::vector<SparseTuple<T>> tuples;
   tuples.reserve(nnz);
 
-  if constexpr (std::is_same<Layout, SparseLayoutStride>::value) {
+  if constexpr (std::is_same_v<Layout, SparseLayoutStride>) {
     // From COO - extract indices
     for (int k = 0; k < nnz; ++k) {
       UArray<int> indices(rank);
@@ -292,7 +355,7 @@ SparseMArray<T, Shape, TargetLayout> SparseMArray<T, Shape, Layout>::ToLayout()
       }
       tuples.emplace_back(indices, values_[k]);
     }
-  } else if constexpr (std::is_same<Layout, SparseLayoutRight>::value) {
+  } else if constexpr (std::is_same_v<Layout, SparseLayoutRight>) {
     // From compressed first dimension
     const auto& outer_ptr = map_.GetOuterPtr();
     const int outer_extent = GetExtent(0);
@@ -308,7 +371,7 @@ SparseMArray<T, Shape, TargetLayout> SparseMArray<T, Shape, Layout>::ToLayout()
         tuples.emplace_back(indices, values_[k]);
       }
     }
-  } else if constexpr (std::is_same<Layout, SparseLayoutLeft>::value) {
+  } else if constexpr (std::is_same_v<Layout, SparseLayoutLeft>) {
     // From compressed last dimension
     const auto& outer_ptr = map_.GetOuterPtr();
     const int outer_extent = GetExtent(rank - 1);
@@ -329,6 +392,1312 @@ SparseMArray<T, Shape, TargetLayout> SparseMArray<T, Shape, Layout>::ToLayout()
   // Build target format
   SparseMArray<T, Shape, TargetLayout> result(GetShape());
   result.SetFromTuples(tuples.begin(), tuples.end());
+  return result;
+}
+
+// ==========================================================================
+// Sparse Operations Implementation
+// ==========================================================================
+
+template <typename T, typename Shape, typename Layout>
+SparseMArray<T, Shape, typename Layout::TransposeLayout>
+SparseMArray<T, Shape, Layout>::Transpose() const {
+  MDECPP_ASSERT(GetRank() == 2, "Transpose only supports 2D matrices");
+
+  const int nrows = GetExtent(0);
+  const int ncols = GetExtent(1);
+  const int nnz = GetNNZ();
+
+  // Create transposed shape (swap dimensions)
+  Shape transposed_shape(ncols, nrows);
+
+  // Convert to COO, swap indices, then convert to target layout
+  std::vector<SparseTuple<T>> tuples;
+  tuples.reserve(nnz);
+
+  if constexpr (std::is_same<Layout, SparseLayoutStride>::value) {
+    // COO format: directly swap row and column indices
+    const auto& row_indices = map_.GetIndices(0);
+    const auto& col_indices = map_.GetIndices(1);
+
+    for (int k = 0; k < nnz; ++k) {
+      // Swap: (i,j) → (j,i)
+      UArray<int> indices(2);
+      indices[0] = col_indices[k];
+      indices[1] = row_indices[k];
+      tuples.emplace_back(indices, values_[k]);
+    }
+  } else if constexpr (std::is_same<Layout, SparseLayoutRight>::value) {
+    // CSR format
+    const auto& row_ptr = map_.GetRowPtr();
+    const auto& col_indices = map_.GetColIndices();
+
+    for (int i = 0; i < nrows; ++i) {
+      for (int k = row_ptr[i]; k < row_ptr[i + 1]; ++k) {
+        const int j = col_indices[k];
+        // Swap: (i,j) → (j,i)
+        UArray<int> indices(2);
+        indices[0] = j;
+        indices[1] = i;
+        tuples.emplace_back(indices, values_[k]);
+      }
+    }
+  } else if constexpr (std::is_same<Layout, SparseLayoutLeft>::value) {
+    // CSC format
+    const auto& col_ptr = map_.GetColPtr();
+    const auto& row_indices = map_.GetRowIndices();
+
+    for (int j = 0; j < ncols; ++j) {
+      for (int k = col_ptr[j]; k < col_ptr[j + 1]; ++k) {
+        const int i = row_indices[k];
+        // Swap: (i,j) → (j,i)
+        UArray<int> indices(2);
+        indices[0] = j;
+        indices[1] = i;
+        tuples.emplace_back(indices, values_[k]);
+      }
+    }
+  }
+
+  // Build result in transposed layout
+  SparseMArray<T, Shape, typename Layout::TransposeLayout> result(
+      transposed_shape);
+  result.SetFromTuples(tuples.begin(), tuples.end());
+  return result;
+}
+
+template <typename T, typename Shape, typename Layout>
+SparseMArray<T, DShape<2>, SparseLayoutStride>
+SparseMArray<T, Shape, Layout>::GetOuter(int idx) const {
+  MDECPP_ASSERT(GetRank() == 2, "GetOuter only supports 2D matrices");
+
+  if constexpr (std::is_same<Layout, SparseLayoutRight>::value) {
+    // CSR format - extract row (outer dimension = rows)
+    MDECPP_ASSERT(idx >= 0 && idx < GetExtent(0), "Row index out of bounds");
+
+    const int ncols = GetExtent(1);
+    DShape<2> vec_shape({1, ncols});  // Row vector shape
+    SparseMArray<T, DShape<2>, SparseLayoutStride> result(vec_shape);
+
+    const auto& row_ptr = map_.GetRowPtr();
+    const auto& col_indices = map_.GetColIndices();
+    const int start = row_ptr[idx];
+    const int end = row_ptr[idx + 1];
+    const int row_nnz = end - start;
+
+    if (row_nnz > 0) {
+      result.Reserve(row_nnz);
+      for (int k = start; k < end; ++k) {
+        const int col = col_indices[k];
+        result.Insert(0, col, values_[k]);
+      }
+      result.Finalize();
+    }
+
+    return result;
+  } else if constexpr (std::is_same<Layout, SparseLayoutLeft>::value) {
+    // CSC format - extract column (outer dimension = columns)
+    MDECPP_ASSERT(idx >= 0 && idx < GetExtent(1), "Column index out of bounds");
+
+    const int nrows = GetExtent(0);
+    DShape<2> vec_shape({nrows, 1});  // Column vector shape
+    SparseMArray<T, DShape<2>, SparseLayoutStride> result(vec_shape);
+
+    const auto& col_ptr = map_.GetColPtr();
+    const auto& row_indices = map_.GetRowIndices();
+    const int start = col_ptr[idx];
+    const int end = col_ptr[idx + 1];
+    const int col_nnz = end - start;
+
+    if (col_nnz > 0) {
+      result.Reserve(col_nnz);
+      for (int k = start; k < end; ++k) {
+        const int row = row_indices[k];
+        result.Insert(row, 0, values_[k]);
+      }
+      result.Finalize();
+    }
+
+    return result;
+  } else {
+    // COO format - extract row by default
+    MDECPP_ASSERT(idx >= 0 && idx < GetExtent(0), "Row index out of bounds");
+
+    const int ncols = GetExtent(1);
+    DShape<2> vec_shape({1, ncols});
+    SparseMArray<T, DShape<2>, SparseLayoutStride> result(vec_shape);
+
+    const auto& row_indices = map_.GetIndices(0);
+    const auto& col_indices = map_.GetIndices(1);
+    const int nnz = GetNNZ();
+
+    for (int k = 0; k < nnz; ++k) {
+      if (row_indices[k] == idx) {
+        result.Insert(0, col_indices[k], values_[k]);
+      }
+    }
+    result.Finalize();
+
+    return result;
+  }
+}
+
+template <typename T, typename Shape, typename Layout>
+SparseMArray<T, Shape, SparseLayoutStride>
+SparseMArray<T, Shape, Layout>::SliceOuter(int start, int end) const {
+  const int rank = GetRank();
+
+  if constexpr (std::is_same<Layout, SparseLayoutRight>::value) {
+    // CSR format - slice rows
+    MDECPP_ASSERT(start >= 0 && start <= GetExtent(0),
+                  "Start index out of bounds");
+    MDECPP_ASSERT(end >= start && end <= GetExtent(0),
+                  "End index out of bounds");
+
+    // Create new shape with sliced outer dimension
+    Shape new_shape = GetShape();
+    if constexpr (Shape::IsDynamic()) {
+      std::vector<int> new_extents(rank);
+      for (int d = 0; d < rank; ++d) {
+        new_extents[d] = GetExtent(d);
+      }
+      new_extents[0] = end - start;
+      new_shape = Shape(new_extents.data());
+    } else {
+      // Static shape - reconstruct with new first dimension
+      new_shape = GetShape();
+      // Note: For static shapes, this is a limitation
+    }
+
+    SparseMArray<T, Shape, SparseLayoutStride> result(new_shape);
+
+    const auto& row_ptr = map_.GetRowPtr();
+    const auto& inner_indices = map_.GetInnerIndices();
+    const T* val_data = values_.HostRead();
+
+    // Extract elements from rows [start, end)
+    for (int i = start; i < end; ++i) {
+      for (int k = row_ptr[i]; k < row_ptr[i + 1]; ++k) {
+        UArray<int> indices(rank);
+        int* idx_data = indices.HostWrite();
+        idx_data[0] = i - start;  // Adjust row index
+        for (int d = 1; d < rank; ++d) {
+          idx_data[d] = inner_indices[d - 1][k];
+        }
+        result.Insert(indices, val_data[k]);
+      }
+    }
+    result.Finalize();
+    return result;
+
+  } else if constexpr (std::is_same<Layout, SparseLayoutLeft>::value) {
+    // CSC format - slice columns
+    MDECPP_ASSERT(start >= 0 && start <= GetExtent(rank - 1),
+                  "Start index out of bounds");
+    MDECPP_ASSERT(end >= start && end <= GetExtent(rank - 1),
+                  "End index out of bounds");
+
+    // Create new shape with sliced outer dimension (last dimension)
+    Shape new_shape = GetShape();
+    if constexpr (Shape::IsDynamic()) {
+      std::vector<int> new_extents(rank);
+      for (int d = 0; d < rank; ++d) {
+        new_extents[d] = GetExtent(d);
+      }
+      new_extents[rank - 1] = end - start;
+      new_shape = Shape(new_extents.data());
+    }
+
+    SparseMArray<T, Shape, SparseLayoutStride> result(new_shape);
+
+    const auto& col_ptr = map_.GetOuterPtr();
+    const auto& inner_indices = map_.GetInnerIndices();
+    const T* val_data = values_.HostRead();
+
+    // Extract elements from columns [start, end)
+    for (int j = start; j < end; ++j) {
+      for (int k = col_ptr[j]; k < col_ptr[j + 1]; ++k) {
+        UArray<int> indices(rank);
+        int* idx_data = indices.HostWrite();
+        for (int d = 0; d < rank - 1; ++d) {
+          idx_data[d] = inner_indices[d][k];
+        }
+        idx_data[rank - 1] = j - start;  // Adjust column index
+        result.Insert(indices, val_data[k]);
+      }
+    }
+    result.Finalize();
+    return result;
+
+  } else {
+    // COO format - slice first dimension by default
+    MDECPP_ASSERT(start >= 0 && start <= GetExtent(0),
+                  "Start index out of bounds");
+    MDECPP_ASSERT(end >= start && end <= GetExtent(0),
+                  "End index out of bounds");
+
+    Shape new_shape = GetShape();
+    if constexpr (Shape::IsDynamic()) {
+      std::vector<int> new_extents(rank);
+      for (int d = 0; d < rank; ++d) {
+        new_extents[d] = GetExtent(d);
+      }
+      new_extents[0] = end - start;
+      new_shape = Shape(new_extents.data());
+    }
+
+    SparseMArray<T, Shape, SparseLayoutStride> result(new_shape);
+
+    const auto& indices_arrays = map_.GetIndices();
+    const T* val_data = values_.HostRead();
+    const int nnz = GetNNZ();
+
+    // Filter elements by first dimension
+    for (int k = 0; k < nnz; ++k) {
+      const int idx0 = indices_arrays[0][k];
+      if (idx0 >= start && idx0 < end) {
+        UArray<int> indices(rank);
+        int* idx_data = indices.HostWrite();
+        idx_data[0] = idx0 - start;  // Adjust index
+        for (int d = 1; d < rank; ++d) {
+          idx_data[d] = indices_arrays[d][k];
+        }
+        result.Insert(indices, val_data[k]);
+      }
+    }
+    result.Finalize();
+    return result;
+  }
+}
+
+template <typename T, typename Shape, typename Layout>
+SparseMArray<T, Shape, SparseLayoutStride>
+SparseMArray<T, Shape, Layout>::Slice(const UArray<int>& ranges) const {
+  const int rank = GetRank();
+  MDECPP_ASSERT(ranges.GetSize() == 2 * rank,
+                "Ranges must contain start and end for each dimension");
+
+  const int* range_data = ranges.HostRead();
+
+  // Build new shape and validate ranges
+  std::vector<int> new_extents(rank);
+  for (int d = 0; d < rank; ++d) {
+    const int start = range_data[2 * d];
+    const int end = range_data[2 * d + 1];
+    MDECPP_ASSERT(start >= 0 && start <= GetExtent(d),
+                  "Start index out of bounds for dimension");
+    MDECPP_ASSERT(end >= start && end <= GetExtent(d),
+                  "End index out of bounds for dimension");
+    new_extents[d] = end - start;
+  }
+
+  Shape new_shape;
+  if constexpr (Shape::IsDynamic()) {
+    new_shape = Shape(new_extents.data());
+  } else {
+    new_shape = GetShape();
+  }
+
+  SparseMArray<T, Shape, SparseLayoutStride> result(new_shape);
+
+  // Convert to COO for easy filtering
+  auto coo = ToLayout<SparseLayoutStride>();
+  const int nnz = coo.GetNNZ();
+  const T* val_data = coo.GetValues().HostRead();
+
+  // Filter elements that fall within all dimension ranges
+  for (int k = 0; k < nnz; ++k) {
+    bool in_range = true;
+    UArray<int> new_indices(rank);
+    int* new_idx_data = new_indices.HostWrite();
+
+    for (int d = 0; d < rank; ++d) {
+      const int idx = coo.GetMap().GetIndices(d)[k];
+      const int start = range_data[2 * d];
+      const int end = range_data[2 * d + 1];
+
+      if (idx < start || idx >= end) {
+        in_range = false;
+        break;
+      }
+      new_idx_data[d] = idx - start;  // Adjust index to new coordinate system
+    }
+
+    if (in_range) {
+      result.Insert(new_indices, val_data[k]);
+    }
+  }
+
+  result.Finalize();
+  return result;
+}
+
+template <typename T, typename Shape, typename Layout>
+UArray<T> SparseMArray<T, Shape, Layout>::GetDiagonal() const {
+  MDECPP_ASSERT(GetRank() == 2, "GetDiagonal only supports 2D matrices");
+
+  const int nrows = GetExtent(0);
+  const int ncols = GetExtent(1);
+  const int diag_size = (nrows < ncols) ? nrows : ncols;
+
+  UArray<T> diag(diag_size);
+  T* diag_data = diag.HostWrite();
+
+  // Initialize to zero
+  for (int i = 0; i < diag_size; ++i) {
+    diag_data[i] = T(0);
+  }
+
+  const int nnz = GetNNZ();
+
+  if constexpr (std::is_same<Layout, SparseLayoutRight>::value) {
+    // CSR format
+    const auto& row_ptr = map_.GetRowPtr();
+    const auto& col_indices = map_.GetColIndices();
+    const T* val_data = values_.HostRead();
+
+    for (int i = 0; i < diag_size; ++i) {
+      for (int k = row_ptr[i]; k < row_ptr[i + 1]; ++k) {
+        if (col_indices[k] == i) {
+          diag_data[i] = val_data[k];
+          break;
+        }
+      }
+    }
+  } else if constexpr (std::is_same<Layout, SparseLayoutLeft>::value) {
+    // CSC format
+    const auto& col_ptr = map_.GetColPtr();
+    const auto& row_indices = map_.GetRowIndices();
+    const T* val_data = values_.HostRead();
+
+    for (int j = 0; j < diag_size; ++j) {
+      for (int k = col_ptr[j]; k < col_ptr[j + 1]; ++k) {
+        if (row_indices[k] == j) {
+          diag_data[j] = val_data[k];
+          break;
+        }
+      }
+    }
+  } else if constexpr (std::is_same<Layout, SparseLayoutStride>::value) {
+    // COO format
+    const auto& row_indices = map_.GetIndices(0);
+    const auto& col_indices = map_.GetIndices(1);
+    const T* val_data = values_.HostRead();
+
+    for (int k = 0; k < nnz; ++k) {
+      const int i = row_indices[k];
+      const int j = col_indices[k];
+      if (i == j && i < diag_size) {
+        diag_data[i] = val_data[k];
+      }
+    }
+  }
+
+  return diag;
+}
+
+template <typename T, typename Shape, typename Layout>
+void SparseMArray<T, Shape, Layout>::SetDiagonal(const UArray<T>& diag) {
+  MDECPP_ASSERT(GetRank() == 2, "SetDiagonal only supports 2D matrices");
+
+  const int nrows = GetExtent(0);
+  const int ncols = GetExtent(1);
+  const int diag_size = (nrows < ncols) ? nrows : ncols;
+
+  MDECPP_ASSERT(diag.GetSize() == diag_size,
+                "Diagonal size must match min(nrows, ncols)");
+
+  const T* diag_data = diag.HostRead();
+  const int nnz = GetNNZ();
+
+  if constexpr (std::is_same<Layout, SparseLayoutRight>::value) {
+    // CSR format
+    const auto& row_ptr = map_.GetRowPtr();
+    const auto& col_indices = map_.GetColIndices();
+    T* val_data = values_.HostWrite();
+
+    for (int i = 0; i < diag_size; ++i) {
+      bool found = false;
+      for (int k = row_ptr[i]; k < row_ptr[i + 1]; ++k) {
+        if (col_indices[k] == i) {
+          val_data[k] = diag_data[i];
+          found = true;
+          break;
+        }
+      }
+      MDECPP_VERIFY(found || diag_data[i] == T(0),
+                    "Cannot set non-zero diagonal element in non-existing "
+                    "sparse position");
+    }
+  } else if constexpr (std::is_same<Layout, SparseLayoutLeft>::value) {
+    // CSC format
+    const auto& col_ptr = map_.GetColPtr();
+    const auto& row_indices = map_.GetRowIndices();
+    T* val_data = values_.HostWrite();
+
+    for (int j = 0; j < diag_size; ++j) {
+      bool found = false;
+      for (int k = col_ptr[j]; k < col_ptr[j + 1]; ++k) {
+        if (row_indices[k] == j) {
+          val_data[k] = diag_data[j];
+          found = true;
+          break;
+        }
+      }
+      MDECPP_VERIFY(found || diag_data[j] == T(0),
+                    "Cannot set non-zero diagonal element in non-existing "
+                    "sparse position");
+    }
+  } else if constexpr (std::is_same<Layout, SparseLayoutStride>::value) {
+    // COO format
+    const auto& row_indices = map_.GetIndices(0);
+    const auto& col_indices = map_.GetIndices(1);
+    T* val_data = values_.HostWrite();
+
+    UArray<bool> found(diag_size);
+    bool* found_data = found.HostWrite();
+    for (int i = 0; i < diag_size; ++i) {
+      found_data[i] = false;
+    }
+
+    for (int k = 0; k < nnz; ++k) {
+      const int i = row_indices[k];
+      const int j = col_indices[k];
+      if (i == j && i < diag_size) {
+        val_data[k] = diag_data[i];
+        found_data[i] = true;
+      }
+    }
+
+    const bool* found_read = found.HostRead();
+    for (int i = 0; i < diag_size; ++i) {
+      MDECPP_VERIFY(found_read[i] || diag_data[i] == T(0),
+                    "Cannot set non-zero diagonal element in non-existing "
+                    "sparse position");
+    }
+  }
+}
+
+// ==========================================================================
+// Element Access Implementation
+// ==========================================================================
+
+template <typename T, typename Shape, typename Layout>
+T SparseMArray<T, Shape, Layout>::At(const UArray<int>& indices) const {
+  MDECPP_ASSERT(indices.GetSize() == GetRank(),
+                "Number of indices must match array rank");
+  for (int d = 0; d < GetRank(); ++d) {
+    MDECPP_ASSERT(indices[d] >= 0 && indices[d] < GetExtent(d),
+                  "Index out of bounds");
+  }
+
+  const int nnz = GetNNZ();
+  if (nnz == 0) {
+    return T(0);
+  }
+
+  const bool use_dev = values_.UseDevice();
+  const T* val_data = values_.Read(use_dev);
+  const int* idx_data = indices.Read(use_dev);
+
+  if constexpr (std::is_same<Layout, SparseLayoutRight>::value) {
+    // CSR format: search in row
+    const auto& row_ptr = map_.GetRowPtr();
+    const auto& col_indices = map_.GetColIndices();
+    const int* row_ptr_data = row_ptr.Read(use_dev);
+    const int* col_data = col_indices.Read(use_dev);
+
+    const int row = idx_data[0];
+    const int col = idx_data[1];
+
+    for (int k = row_ptr_data[row]; k < row_ptr_data[row + 1]; ++k) {
+      if (col_data[k] == col) {
+        return val_data[k];
+      }
+    }
+    return T(0);
+
+  } else if constexpr (std::is_same<Layout, SparseLayoutLeft>::value) {
+    // CSC format: search in column
+    const auto& col_ptr = map_.GetColPtr();
+    const auto& row_indices = map_.GetRowIndices();
+    const int* col_ptr_data = col_ptr.Read(use_dev);
+    const int* row_data = row_indices.Read(use_dev);
+
+    const int row = idx_data[0];
+    const int col = idx_data[1];
+
+    for (int k = col_ptr_data[col]; k < col_ptr_data[col + 1]; ++k) {
+      if (row_data[k] == row) {
+        return val_data[k];
+      }
+    }
+    return T(0);
+
+  } else if constexpr (std::is_same<Layout, SparseLayoutStride>::value) {
+    // COO format: linear search
+    const int rank = GetRank();
+
+    for (int k = 0; k < nnz; ++k) {
+      bool match = true;
+      for (int d = 0; d < rank; ++d) {
+        const auto& dim_indices = map_.GetIndices(d);
+        const int* dim_data = dim_indices.Read(use_dev);
+        if (dim_data[k] != idx_data[d]) {
+          match = false;
+          break;
+        }
+      }
+      if (match) {
+        return val_data[k];
+      }
+    }
+    return T(0);
+  }
+}
+
+template <typename T, typename Shape, typename Layout>
+template <Integral... Indices>
+T SparseMArray<T, Shape, Layout>::At(Indices... indices) const {
+  constexpr int num_indices = sizeof...(Indices);
+  MDECPP_STATIC_ASSERT(num_indices == GetRank(),
+                       "Number of indices must match array rank");
+
+  UArray<int> index_array(num_indices);
+  int* idx_data = index_array.HostWrite();
+  int pos = 0;
+  ((idx_data[pos++] = static_cast<int>(indices)), ...);
+
+  return At(index_array);
+}
+
+template <typename T, typename Shape, typename Layout>
+bool SparseMArray<T, Shape, Layout>::Contains(const UArray<int>& indices) const {
+  MDECPP_ASSERT(indices.GetSize() == GetRank(),
+                "Number of indices must match array rank");
+  for (int d = 0; d < GetRank(); ++d) {
+    MDECPP_ASSERT(indices[d] >= 0 && indices[d] < GetExtent(d),
+                  "Index out of bounds");
+  }
+
+  const int nnz = GetNNZ();
+  if (nnz == 0) {
+    return false;
+  }
+
+  const bool use_dev = values_.UseDevice();
+  const int* idx_data = indices.Read(use_dev);
+
+  if constexpr (std::is_same<Layout, SparseLayoutRight>::value) {
+    // CSR format
+    const auto& row_ptr = map_.GetRowPtr();
+    const auto& col_indices = map_.GetColIndices();
+    const int* row_ptr_data = row_ptr.Read(use_dev);
+    const int* col_data = col_indices.Read(use_dev);
+
+    const int row = idx_data[0];
+    const int col = idx_data[1];
+
+    for (int k = row_ptr_data[row]; k < row_ptr_data[row + 1]; ++k) {
+      if (col_data[k] == col) {
+        return true;
+      }
+    }
+    return false;
+
+  } else if constexpr (std::is_same<Layout, SparseLayoutLeft>::value) {
+    // CSC format
+    const auto& col_ptr = map_.GetColPtr();
+    const auto& row_indices = map_.GetRowIndices();
+    const int* col_ptr_data = col_ptr.Read(use_dev);
+    const int* row_data = row_indices.Read(use_dev);
+
+    const int row = idx_data[0];
+    const int col = idx_data[1];
+
+    for (int k = col_ptr_data[col]; k < col_ptr_data[col + 1]; ++k) {
+      if (row_data[k] == row) {
+        return true;
+      }
+    }
+    return false;
+
+  } else if constexpr (std::is_same<Layout, SparseLayoutStride>::value) {
+    // COO format
+    const int rank = GetRank();
+
+    for (int k = 0; k < nnz; ++k) {
+      bool match = true;
+      for (int d = 0; d < rank; ++d) {
+        const auto& dim_indices = map_.GetIndices(d);
+        const int* dim_data = dim_indices.Read(use_dev);
+        if (dim_data[k] != idx_data[d]) {
+          match = false;
+          break;
+        }
+      }
+      if (match) {
+        return true;
+      }
+    }
+    return false;
+  }
+}
+
+template <typename T, typename Shape, typename Layout>
+template <Integral... Indices>
+bool SparseMArray<T, Shape, Layout>::Contains(Indices... indices) const {
+  constexpr int num_indices = sizeof...(Indices);
+  MDECPP_STATIC_ASSERT(num_indices == GetRank(),
+                       "Number of indices must match array rank");
+
+  UArray<int> index_array(num_indices);
+  int* idx_data = index_array.HostWrite();
+  int pos = 0;
+  ((idx_data[pos++] = static_cast<int>(indices)), ...);
+
+  return Contains(index_array);
+}
+
+// ==========================================================================
+// Reduction Operations Implementation
+// ==========================================================================
+
+template <typename T, typename Shape, typename Layout>
+T SparseMArray<T, Shape, Layout>::Sum() const {
+  const int nnz = GetNNZ();
+  if (nnz == 0) {
+    return T(0);
+  }
+
+  const bool use_dev = values_.UseDevice();
+  const T* val_data = values_.Read(use_dev);
+
+  T sum = T(0);
+  for (int k = 0; k < nnz; ++k) {
+    sum += val_data[k];
+  }
+  return sum;
+}
+
+template <typename T, typename Shape, typename Layout>
+T SparseMArray<T, Shape, Layout>::Max() const {
+  const int nnz = GetNNZ();
+  MDECPP_VERIFY(nnz > 0, "Cannot compute max of empty sparse array");
+
+  const bool use_dev = values_.UseDevice();
+  const T* val_data = values_.Read(use_dev);
+
+  T max_val = std::abs(val_data[0]);
+  for (int k = 1; k < nnz; ++k) {
+    const T abs_val = std::abs(val_data[k]);
+    if (abs_val > max_val) {
+      max_val = abs_val;
+    }
+  }
+  return max_val;
+}
+
+template <typename T, typename Shape, typename Layout>
+T SparseMArray<T, Shape, Layout>::Min() const {
+  const int nnz = GetNNZ();
+  MDECPP_VERIFY(nnz > 0, "Cannot compute min of empty sparse array");
+
+  const bool use_dev = values_.UseDevice();
+  const T* val_data = values_.Read(use_dev);
+
+  T min_val = std::abs(val_data[0]);
+  for (int k = 1; k < nnz; ++k) {
+    const T abs_val = std::abs(val_data[k]);
+    if (abs_val < min_val) {
+      min_val = abs_val;
+    }
+  }
+  return min_val;
+}
+
+template <typename T, typename Shape, typename Layout>
+T SparseMArray<T, Shape, Layout>::Norm(int p) const {
+  const int nnz = GetNNZ();
+  if (nnz == 0) {
+    return T(0);
+  }
+
+  MDECPP_ASSERT(p > 0, "Norm parameter p must be positive");
+
+  const bool use_dev = values_.UseDevice();
+  const T* val_data = values_.Read(use_dev);
+
+  if (p == 1) {
+    T sum = T(0);
+    for (int k = 0; k < nnz; ++k) {
+      sum += std::abs(val_data[k]);
+    }
+    return sum;
+  } else if (p == 2) {
+    T sum_sq = T(0);
+    for (int k = 0; k < nnz; ++k) {
+      sum_sq += val_data[k] * val_data[k];
+    }
+    return std::sqrt(sum_sq);
+  } else {
+    T sum = T(0);
+    for (int k = 0; k < nnz; ++k) {
+      sum += std::pow(std::abs(val_data[k]), static_cast<T>(p));
+    }
+    return std::pow(sum, T(1) / static_cast<T>(p));
+  }
+}
+
+// ==========================================================================
+// Utility Functions Implementation
+// ==========================================================================
+
+template <typename T, typename Shape, typename Layout>
+void SparseMArray<T, Shape, Layout>::Compact() {
+  const int nnz = GetNNZ();
+  if (nnz == 0) {
+    return;
+  }
+
+  if constexpr (std::is_same<Layout, SparseLayoutRight>::value) {
+    // CSR format
+    auto& row_ptr = const_cast<UArray<int>&>(map_.GetRowPtr());
+    auto& col_indices = const_cast<UArray<int>&>(map_.GetColIndices());
+
+    const int* row_ptr_read = row_ptr.HostRead();
+    int* col_data = col_indices.HostWrite();
+    T* val_data = values_.HostWrite();
+
+    const int nrows = GetExtent(0);
+
+    // Save old row_ptr values before modifying
+    UArray<int> new_row_ptr(nrows + 1);
+    int* new_row_ptr_data = new_row_ptr.HostWrite();
+
+    int write_pos = 0;
+
+    for (int i = 0; i < nrows; ++i) {
+      const int row_start = row_ptr_read[i];
+      const int row_end = row_ptr_read[i + 1];
+      new_row_ptr_data[i] = write_pos;
+
+      for (int k = row_start; k < row_end; ++k) {
+        if (val_data[k] != T(0)) {
+          if (write_pos != k) {
+            col_data[write_pos] = col_data[k];
+            val_data[write_pos] = val_data[k];
+          }
+          write_pos++;
+        }
+      }
+    }
+    new_row_ptr_data[nrows] = write_pos;
+
+    // Copy new row_ptr back
+    int* row_ptr_write = row_ptr.HostWrite();
+    for (int i = 0; i <= nrows; ++i) {
+      row_ptr_write[i] = new_row_ptr_data[i];
+    }
+
+    col_indices.SetSize(write_pos);
+    values_.SetSize(write_pos);
+
+  } else if constexpr (std::is_same<Layout, SparseLayoutLeft>::value) {
+    // CSC format
+    auto& col_ptr = const_cast<UArray<int>&>(map_.GetColPtr());
+    auto& row_indices = const_cast<UArray<int>&>(map_.GetRowIndices());
+
+    const int* col_ptr_read = col_ptr.HostRead();
+    int* row_data = row_indices.HostWrite();
+    T* val_data = values_.HostWrite();
+
+    const int ncols = GetExtent(1);
+
+    // Save old col_ptr values before modifying
+    UArray<int> new_col_ptr(ncols + 1);
+    int* new_col_ptr_data = new_col_ptr.HostWrite();
+
+    int write_pos = 0;
+
+    for (int j = 0; j < ncols; ++j) {
+      const int col_start = col_ptr_read[j];
+      const int col_end = col_ptr_read[j + 1];
+      new_col_ptr_data[j] = write_pos;
+
+      for (int k = col_start; k < col_end; ++k) {
+        if (val_data[k] != T(0)) {
+          if (write_pos != k) {
+            row_data[write_pos] = row_data[k];
+            val_data[write_pos] = val_data[k];
+          }
+          write_pos++;
+        }
+      }
+    }
+    new_col_ptr_data[ncols] = write_pos;
+
+    // Copy new col_ptr back
+    int* col_ptr_write = col_ptr.HostWrite();
+    for (int j = 0; j <= ncols; ++j) {
+      col_ptr_write[j] = new_col_ptr_data[j];
+    }
+
+    row_indices.SetSize(write_pos);
+    values_.SetSize(write_pos);
+
+  } else if constexpr (std::is_same<Layout, SparseLayoutStride>::value) {
+    // COO format
+    const int rank = GetRank();
+    std::vector<UArray<int>*> indices_ptrs(rank);
+    std::vector<int*> indices_data(rank);
+
+    for (int d = 0; d < rank; ++d) {
+      indices_ptrs[d] = const_cast<UArray<int>*>(&map_.GetIndices(d));
+      indices_data[d] = indices_ptrs[d]->HostWrite();
+    }
+
+    T* val_data = values_.HostWrite();
+
+    int write_pos = 0;
+    for (int k = 0; k < nnz; ++k) {
+      if (val_data[k] != T(0)) {
+        if (write_pos != k) {
+          for (int d = 0; d < rank; ++d) {
+            indices_data[d][write_pos] = indices_data[d][k];
+          }
+          val_data[write_pos] = val_data[k];
+        }
+        write_pos++;
+      }
+    }
+
+    for (int d = 0; d < rank; ++d) {
+      indices_ptrs[d]->SetSize(write_pos);
+    }
+    values_.SetSize(write_pos);
+
+    // Update NNZ in the map
+    const_cast<MapType&>(map_).SetNNZ(write_pos);
+  }
+}
+
+template <typename T, typename Shape, typename Layout>
+void SparseMArray<T, Shape, Layout>::Fill(T value) {
+  const int nnz = GetNNZ();
+  if (nnz == 0) {
+    return;
+  }
+
+  const bool use_dev = values_.UseDevice();
+  T* val_data = values_.Write(use_dev);
+  const T fill_value = value;
+
+  MDECPP_FORALL_SWITCH(use_dev, k, nnz, {
+    val_data[k] = fill_value;
+  });
+}
+
+template <typename T, typename Shape, typename Layout>
+void SparseMArray<T, Shape, Layout>::ShrinkToFit() {
+  const int nnz = GetNNZ();
+
+  if constexpr (std::is_same<Layout, SparseLayoutRight>::value) {
+    // CSR format
+    auto& col_indices = const_cast<UArray<int>&>(map_.GetColIndices());
+    col_indices.SetSize(nnz);
+
+  } else if constexpr (std::is_same<Layout, SparseLayoutLeft>::value) {
+    // CSC format
+    auto& row_indices = const_cast<UArray<int>&>(map_.GetRowIndices());
+    row_indices.SetSize(nnz);
+
+  } else if constexpr (std::is_same<Layout, SparseLayoutStride>::value) {
+    // COO format
+    const int rank = GetRank();
+    for (int d = 0; d < rank; ++d) {
+      auto& indices = const_cast<UArray<int>&>(map_.GetIndices(d));
+      indices.SetSize(nnz);
+    }
+  }
+
+  values_.SetSize(nnz);
+}
+
+// ==========================================================================
+// Compound Assignment Operators Implementation
+// ==========================================================================
+
+template <typename T, typename Shape, typename Layout>
+SparseMArray<T, Shape, Layout>& SparseMArray<T, Shape, Layout>::operator+=(
+    const SparseMArray<T, Shape, Layout>& other) {
+  // Check shapes match
+  MDECPP_ASSERT(GetRank() == other.GetRank(), "Ranks must match");
+  for (int d = 0; d < GetRank(); ++d) {
+    MDECPP_ASSERT(GetExtent(d) == other.GetExtent(d),
+                  "Shapes must match for element-wise addition");
+  }
+
+  // Convert both to COO format for easy merging
+  auto coo1 = ToLayout<SparseLayoutStride>();
+  auto coo2 = other.ToLayout<SparseLayoutStride>();
+
+  const int nnz1 = coo1.GetNNZ();
+  const int nnz2 = coo2.GetNNZ();
+  const int rank = GetRank();
+
+  // Create tuples for merge
+  std::vector<SparseTuple<T>> tuples;
+  tuples.reserve(nnz1 + nnz2);
+
+  // Add first matrix tuples
+  for (int k = 0; k < nnz1; ++k) {
+    UArray<int> indices(rank);
+    int* idx_data = indices.HostWrite();
+    for (int d = 0; d < rank; ++d) {
+      idx_data[d] = coo1.GetMap().GetIndices(d)[k];
+    }
+    tuples.emplace_back(indices, coo1.GetValues()[k]);
+  }
+
+  // Add second matrix tuples
+  for (int k = 0; k < nnz2; ++k) {
+    UArray<int> indices(rank);
+    int* idx_data = indices.HostWrite();
+    for (int d = 0; d < rank; ++d) {
+      idx_data[d] = coo2.GetMap().GetIndices(d)[k];
+    }
+    tuples.emplace_back(indices, coo2.GetValues()[k]);
+  }
+
+  // Sort and merge duplicates
+  std::sort(tuples.begin(), tuples.end());
+
+  std::vector<SparseTuple<T>> merged;
+  merged.reserve(tuples.size());
+
+  for (size_t i = 0; i < tuples.size(); ++i) {
+    if (i == 0 || !(tuples[i].indices == tuples[i - 1].indices)) {
+      merged.push_back(tuples[i]);
+    } else {
+      // Duplicate index - add values
+      merged.back().value += tuples[i].value;
+    }
+  }
+
+  // Remove zeros
+  merged.erase(
+      std::remove_if(merged.begin(), merged.end(),
+                     [](const SparseTuple<T>& t) { return t.value == T(0); }),
+      merged.end());
+
+  // Rebuild this array with merged data
+  if constexpr (std::is_same<Layout, SparseLayoutStride>::value) {
+    Clear();
+    SetFromTuples(merged.begin(), merged.end());
+  } else {
+    // Convert back to original layout
+    SparseMArray<T, Shape, SparseLayoutStride> coo_result(GetShape());
+    coo_result.SetFromTuples(merged.begin(), merged.end());
+    *this = coo_result.template ToLayout<Layout>();
+  }
+
+  return *this;
+}
+
+template <typename T, typename Shape, typename Layout>
+SparseMArray<T, Shape, Layout>& SparseMArray<T, Shape, Layout>::operator-=(
+    const SparseMArray<T, Shape, Layout>& other) {
+  // Check shapes match
+  MDECPP_ASSERT(GetRank() == other.GetRank(), "Ranks must match");
+  for (int d = 0; d < GetRank(); ++d) {
+    MDECPP_ASSERT(GetExtent(d) == other.GetExtent(d),
+                  "Shapes must match for element-wise subtraction");
+  }
+
+  // Convert both to COO format for easy merging
+  auto coo1 = ToLayout<SparseLayoutStride>();
+  auto coo2 = other.ToLayout<SparseLayoutStride>();
+
+  const int nnz1 = coo1.GetNNZ();
+  const int nnz2 = coo2.GetNNZ();
+  const int rank = GetRank();
+
+  // Create tuples for merge
+  std::vector<SparseTuple<T>> tuples;
+  tuples.reserve(nnz1 + nnz2);
+
+  // Add first matrix tuples
+  for (int k = 0; k < nnz1; ++k) {
+    UArray<int> indices(rank);
+    int* idx_data = indices.HostWrite();
+    for (int d = 0; d < rank; ++d) {
+      idx_data[d] = coo1.GetMap().GetIndices(d)[k];
+    }
+    tuples.emplace_back(indices, coo1.GetValues()[k]);
+  }
+
+  // Add second matrix tuples (negated)
+  for (int k = 0; k < nnz2; ++k) {
+    UArray<int> indices(rank);
+    int* idx_data = indices.HostWrite();
+    for (int d = 0; d < rank; ++d) {
+      idx_data[d] = coo2.GetMap().GetIndices(d)[k];
+    }
+    tuples.emplace_back(indices, -coo2.GetValues()[k]);
+  }
+
+  // Sort and merge duplicates
+  std::sort(tuples.begin(), tuples.end());
+
+  std::vector<SparseTuple<T>> merged;
+  merged.reserve(tuples.size());
+
+  for (size_t i = 0; i < tuples.size(); ++i) {
+    if (i == 0 || !(tuples[i].indices == tuples[i - 1].indices)) {
+      merged.push_back(tuples[i]);
+    } else {
+      // Duplicate index - add values (second is already negated)
+      merged.back().value += tuples[i].value;
+    }
+  }
+
+  // Remove zeros
+  merged.erase(
+      std::remove_if(merged.begin(), merged.end(),
+                     [](const SparseTuple<T>& t) { return t.value == T(0); }),
+      merged.end());
+
+  // Rebuild this array with merged data
+  if constexpr (std::is_same<Layout, SparseLayoutStride>::value) {
+    Clear();
+    SetFromTuples(merged.begin(), merged.end());
+  } else {
+    // Convert back to original layout
+    SparseMArray<T, Shape, SparseLayoutStride> coo_result(GetShape());
+    coo_result.SetFromTuples(merged.begin(), merged.end());
+    *this = coo_result.template ToLayout<Layout>();
+  }
+
+  return *this;
+}
+
+template <typename T, typename Shape, typename Layout>
+SparseMArray<T, Shape, Layout>& SparseMArray<T, Shape, Layout>::operator*=(
+    const SparseMArray<T, Shape, Layout>& other) {
+  // Check shapes match
+  MDECPP_ASSERT(GetRank() == other.GetRank(), "Ranks must match");
+  for (int d = 0; d < GetRank(); ++d) {
+    MDECPP_ASSERT(GetExtent(d) == other.GetExtent(d),
+                  "Shapes must match for element-wise multiplication");
+  }
+
+  // Convert both to COO format
+  auto coo1 = ToLayout<SparseLayoutStride>();
+  auto coo2 = other.ToLayout<SparseLayoutStride>();
+
+  const int nnz1 = coo1.GetNNZ();
+  const int nnz2 = coo2.GetNNZ();
+  const int rank = GetRank();
+
+  // Build index map for second matrix for fast lookup
+  std::map<std::vector<int>, T> value_map;
+
+  for (int k = 0; k < nnz2; ++k) {
+    std::vector<int> key(rank);
+    for (int d = 0; d < rank; ++d) {
+      key[d] = coo2.GetMap().GetIndices(d)[k];
+    }
+    value_map[key] = coo2.GetValues()[k];
+  }
+
+  // Multiply matching elements
+  std::vector<SparseTuple<T>> tuples;
+  tuples.reserve((nnz1 < nnz2) ? nnz1 : nnz2);
+
+  for (int k = 0; k < nnz1; ++k) {
+    std::vector<int> key(rank);
+    for (int d = 0; d < rank; ++d) {
+      key[d] = coo1.GetMap().GetIndices(d)[k];
+    }
+
+    auto it = value_map.find(key);
+    if (it != value_map.end()) {
+      const T product = coo1.GetValues()[k] * it->second;
+      if (product != T(0)) {
+        UArray<int> indices(rank);
+        int* idx_data = indices.HostWrite();
+        for (int d = 0; d < rank; ++d) {
+          idx_data[d] = key[d];
+        }
+        tuples.emplace_back(indices, product);
+      }
+    }
+  }
+
+  // Rebuild this array with result
+  if constexpr (std::is_same<Layout, SparseLayoutStride>::value) {
+    Clear();
+    SetFromTuples(tuples.begin(), tuples.end());
+  } else {
+    // Convert back to original layout
+    SparseMArray<T, Shape, SparseLayoutStride> coo_result(GetShape());
+    coo_result.SetFromTuples(tuples.begin(), tuples.end());
+    *this = coo_result.template ToLayout<Layout>();
+  }
+
+  return *this;
+}
+
+template <typename T, typename Shape, typename Layout>
+SparseMArray<T, Shape, Layout>& SparseMArray<T, Shape, Layout>::operator/=(
+    const SparseMArray<T, Shape, Layout>& other) {
+  // Check shapes match
+  MDECPP_ASSERT(GetRank() == other.GetRank(), "Ranks must match");
+  for (int d = 0; d < GetRank(); ++d) {
+    MDECPP_ASSERT(GetExtent(d) == other.GetExtent(d),
+                  "Shapes must match for element-wise division");
+  }
+
+  // Convert both to COO format
+  auto coo1 = ToLayout<SparseLayoutStride>();
+  auto coo2 = other.ToLayout<SparseLayoutStride>();
+
+  const int nnz1 = coo1.GetNNZ();
+  const int nnz2 = coo2.GetNNZ();
+  const int rank = GetRank();
+
+  // Build index map for second matrix for fast lookup
+  std::map<std::vector<int>, T> value_map;
+
+  for (int k = 0; k < nnz2; ++k) {
+    std::vector<int> key(rank);
+    for (int d = 0; d < rank; ++d) {
+      key[d] = coo2.GetMap().GetIndices(d)[k];
+    }
+    MDECPP_VERIFY(coo2.GetValues()[k] != T(0),
+                  "Division by zero in sparse element-wise division");
+    value_map[key] = coo2.GetValues()[k];
+  }
+
+  // Divide matching elements
+  std::vector<SparseTuple<T>> tuples;
+  tuples.reserve(nnz1);
+
+  for (int k = 0; k < nnz1; ++k) {
+    std::vector<int> key(rank);
+    for (int d = 0; d < rank; ++d) {
+      key[d] = coo1.GetMap().GetIndices(d)[k];
+    }
+
+    auto it = value_map.find(key);
+    if (it != value_map.end()) {
+      const T quotient = coo1.GetValues()[k] / it->second;
+      if (quotient != T(0)) {
+        UArray<int> indices(rank);
+        int* idx_data = indices.HostWrite();
+        for (int d = 0; d < rank; ++d) {
+          idx_data[d] = key[d];
+        }
+        tuples.emplace_back(indices, quotient);
+      }
+    }
+    // Note: division by implicit zero is treated as zero result (removed)
+  }
+
+  // Rebuild this array with result
+  if constexpr (std::is_same<Layout, SparseLayoutStride>::value) {
+    Clear();
+    SetFromTuples(tuples.begin(), tuples.end());
+  } else {
+    // Convert back to original layout
+    SparseMArray<T, Shape, SparseLayoutStride> coo_result(GetShape());
+    coo_result.SetFromTuples(tuples.begin(), tuples.end());
+    *this = coo_result.template ToLayout<Layout>();
+  }
+
+  return *this;
+}
+
+// Scalar compound assignment operators
+template <typename T, typename Shape, typename Layout>
+template <Arithmetic U>
+SparseMArray<T, Shape, Layout>& SparseMArray<T, Shape, Layout>::operator+=(
+    const U& scalar) {
+  const int nnz = GetNNZ();
+  const bool use_dev = values_.UseDevice();
+  T* val_data = values_.Write(use_dev);
+  const T scalar_t = static_cast<T>(scalar);
+
+  MDECPP_FORALL_SWITCH(use_dev, k, nnz, {
+    val_data[k] += scalar_t;
+  });
+
+  return *this;
+}
+
+template <typename T, typename Shape, typename Layout>
+template <Arithmetic U>
+SparseMArray<T, Shape, Layout>& SparseMArray<T, Shape, Layout>::operator-=(
+    const U& scalar) {
+  const int nnz = GetNNZ();
+  const bool use_dev = values_.UseDevice();
+  T* val_data = values_.Write(use_dev);
+  const T scalar_t = static_cast<T>(scalar);
+
+  MDECPP_FORALL_SWITCH(use_dev, k, nnz, {
+    val_data[k] -= scalar_t;
+  });
+
+  return *this;
+}
+
+template <typename T, typename Shape, typename Layout>
+template <Arithmetic U>
+SparseMArray<T, Shape, Layout>& SparseMArray<T, Shape, Layout>::operator*=(
+    const U& scalar) {
+  const int nnz = GetNNZ();
+  const bool use_dev = values_.UseDevice();
+  T* val_data = values_.Write(use_dev);
+  const T scalar_t = static_cast<T>(scalar);
+
+  MDECPP_FORALL_SWITCH(use_dev, k, nnz, {
+    val_data[k] *= scalar_t;
+  });
+
+  return *this;
+}
+
+template <typename T, typename Shape, typename Layout>
+template <Arithmetic U>
+SparseMArray<T, Shape, Layout>& SparseMArray<T, Shape, Layout>::operator/=(
+    const U& scalar) {
+  MDECPP_VERIFY(scalar != U(0), "Division by zero");
+  const int nnz = GetNNZ();
+  const bool use_dev = values_.UseDevice();
+  T* val_data = values_.Write(use_dev);
+  const T scalar_t = static_cast<T>(scalar);
+
+  MDECPP_FORALL_SWITCH(use_dev, k, nnz, {
+    val_data[k] /= scalar_t;
+  });
+
+  return *this;
+}
+
+// Unary negation operator
+template <typename T, typename Shape, typename Layout>
+SparseMArray<T, Shape, Layout> SparseMArray<T, Shape, Layout>::operator-()
+    const {
+  SparseMArray<T, Shape, Layout> result(*this);
+  const int nnz = result.GetNNZ();
+  const bool use_dev = result.values_.UseDevice();
+  T* val_data = result.values_.Write(use_dev);
+
+  MDECPP_FORALL_SWITCH(use_dev, k, nnz, {
+    val_data[k] = -val_data[k];
+  });
+
   return result;
 }
 

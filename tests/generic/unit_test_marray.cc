@@ -69,19 +69,19 @@ TYPED_TEST(MArrayTest, CopyConstructor) {
   DVector<int> vec2 = vec1;
   EXPECT_EQ(vec2.GetSize(), vec1.GetSize());
 
-  const int* vec1_ptr = vec1.HostRead();
-  const int* vec2_ptr = vec2.HostRead();
+  const int* vec1_ptr = vec1.Read(vec1.UseDevice());
+  const int* vec2_ptr = vec2.Read(vec2.UseDevice());
 
   for (int i = 0; i < 5; ++i) {
     EXPECT_EQ(vec2_ptr[i], vec1_ptr[i]);
   }
 
   // Modify vec2 and verify vec1 is not affected (deep copy)
-  int* vec2_write = vec2.HostWrite();
+  int* vec2_write = vec2.Write(vec2.UseDevice());
   vec2_write[0] = 999;
 
-  vec1_ptr = vec1.HostRead();
-  vec2_ptr = vec2.HostRead();
+  vec1_ptr = vec1.Read(vec1.UseDevice());
+  vec2_ptr = vec2.Read(vec2.UseDevice());
   EXPECT_NE(vec1_ptr[0], vec2_ptr[0]);
 }
 
@@ -92,7 +92,7 @@ TYPED_TEST(MArrayTest, MoveConstructor) {
   DVector<int> vec2 = std::move(vec1);
   EXPECT_EQ(vec2.GetSize(), 5);
 
-  const int* vec2_ptr = vec2.HostRead();
+  const int* vec2_ptr = vec2.Read(vec2.UseDevice());
   for (int i = 0; i < 5; ++i) {
     EXPECT_EQ(vec2_ptr[i], i * 10);
   }
@@ -107,8 +107,8 @@ TYPED_TEST(MArrayTest, CopyAssignment) {
 
   EXPECT_EQ(vec2.GetSize(), vec1.GetSize());
 
-  const int* vec1_ptr = vec1.HostRead();
-  const int* vec2_ptr = vec2.HostRead();
+  const int* vec1_ptr = vec1.Read(vec1.UseDevice());
+  const int* vec2_ptr = vec2.Read(vec2.UseDevice());
   for (int i = 0; i < 5; ++i) {
     EXPECT_EQ(vec2_ptr[i], vec1_ptr[i]);
   }
@@ -122,7 +122,7 @@ TYPED_TEST(MArrayTest, MoveAssignment) {
 
   EXPECT_EQ(vec2.GetSize(), 5);
 
-  const int* vec2_ptr = vec2.HostRead();
+  const int* vec2_ptr = vec2.Read(vec2.UseDevice());
   for (int i = 0; i < 5; ++i) {
     EXPECT_EQ(vec2_ptr[i], i);
   }
@@ -132,7 +132,7 @@ TYPED_TEST(MArrayTest, ScalarAssignment) {
   DVector<int> vec(this->kMemType, 10);
   vec = 42;
 
-  const int* vec_ptr = vec.HostRead();
+  const int* vec_ptr = vec.Read(vec.UseDevice());
   for (int i = 0; i < 10; ++i) {
     EXPECT_EQ(vec_ptr[i], 42);
   }
@@ -145,7 +145,7 @@ TYPED_TEST(MArrayTest, ScalarAssignment) {
 TYPED_TEST(MArrayTest, ElementAccess1D_LinearIndex) {
   DVector<int> vec(this->kMemType, 5);
   vec << 0, 2, 4, 6, 8;
-  const int* vec_ptr = vec.HostRead();
+  const int* vec_ptr = vec.Read(vec.UseDevice());
   for (int i = 0; i < 5; ++i) {
     EXPECT_EQ(vec_ptr[i], i * 2);
     EXPECT_EQ(vec[i], i * 2);  // Operator[] access
@@ -154,7 +154,7 @@ TYPED_TEST(MArrayTest, ElementAccess1D_LinearIndex) {
 
 TYPED_TEST(MArrayTest, ElementAccess1D_FunctionCall) {
   DVector<int> vec(this->kMemType, 5);
-  int* vec_ptr = vec.HostWrite();
+  int* vec_ptr = vec.Write(vec.UseDevice());
   for (int i = 0; i < 5; ++i) {
     vec_ptr[i] = i * 3;
   }
@@ -187,7 +187,7 @@ TYPED_TEST(MArrayTest, ElementAccess2D) {
 
 TYPED_TEST(MArrayTest, ElementAccessMIndex) {
   DMatrix<int> mat(this->kMemType, 3, 4);
-  int* mat_ptr = mat.HostWrite();
+  int* mat_ptr = mat.Write(mat.UseDevice());
 
   // Initialize using MIndex
   MIndex<DShape<2>> idx(3, 4);
@@ -224,7 +224,7 @@ TYPED_TEST(MArrayTest, SetShape_SameSize) {
   EXPECT_EQ(mat.GetSize(), 6);
 
   // Data should remain unchanged
-  const int* vec_ptr = mat.HostRead();
+  const int* vec_ptr = mat.Read(mat.UseDevice());
   for (int i = 0; i < 6; ++i) {
     EXPECT_EQ(vec_ptr[i], i + 1);
   }
@@ -248,7 +248,7 @@ TYPED_TEST(MArrayTest, SetZeros) {
   DVector<real_t> vec(this->kMemType, 10);
   vec.SetZeros();
 
-  const real_t* vec_ptr = vec.HostRead();
+  const real_t* vec_ptr = vec.Read(vec.UseDevice());
   for (int i = 0; i < 10; ++i) {
     EXPECT_EQ(vec_ptr[i], 0.0_r);
   }
@@ -258,7 +258,7 @@ TYPED_TEST(MArrayTest, SetOnes) {
   DVector<real_t> vec(this->kMemType, 10);
   vec.SetOnes();
 
-  const real_t* vec_ptr = vec.HostRead();
+  const real_t* vec_ptr = vec.Read(vec.UseDevice());
   for (int i = 0; i < 10; ++i) {
     EXPECT_EQ(vec_ptr[i], 1.0_r);
   }
@@ -268,7 +268,7 @@ TYPED_TEST(MArrayTest, SetConstants) {
   DVector<real_t> vec(this->kMemType, 10);
   vec.SetConstants(3.14_r);
 
-  const real_t* vec_ptr = vec.HostRead();
+  const real_t* vec_ptr = vec.Read(vec.UseDevice());
   for (int i = 0; i < 10; ++i) {
     EXPECT_EQ(vec_ptr[i], 3.14_r);
   }
@@ -339,7 +339,7 @@ TYPED_TEST(MArrayTest, CopyFromPointer) {
 
   vec.CopyFrom(data);
 
-  const int* vec_ptr = vec.HostRead();
+  const int* vec_ptr = vec.Read(vec.UseDevice());
   for (int i = 0; i < 5; ++i) {
     EXPECT_EQ(vec_ptr[i], data[i]);
   }
@@ -358,8 +358,8 @@ TYPED_TEST(MArrayTest, Swap) {
 
   Swap(vec1, vec2);
 
-  const int* vec1_ptr = vec1.HostRead();
-  const int* vec2_ptr = vec2.HostRead();
+  const int* vec1_ptr = vec1.Read(vec1.UseDevice());
+  const int* vec2_ptr = vec2.Read(vec2.UseDevice());
 
   for (int i = 0; i < 5; ++i) {
     EXPECT_EQ(vec1_ptr[i], 10 * (i + 1));
@@ -377,10 +377,10 @@ TYPED_TEST(MArrayTest, MakeRef) {
   EXPECT_EQ(vec2.GetSize(), vec1.GetSize());
 
   // Modify vec2 and verify vec1 is affected (reference)
-  int* vec2_ptr = vec2.HostWrite();
+  int* vec2_ptr = vec2.Write(vec2.UseDevice());
   vec2_ptr[0] = 999;
 
-  const int* vec1_ptr = vec1.HostRead();
+  const int* vec1_ptr = vec1.Read(vec1.UseDevice());
   EXPECT_EQ(vec1_ptr[0], 999);
 }
 
@@ -390,7 +390,7 @@ TYPED_TEST(MArrayTest, MakeRef) {
 
 TYPED_TEST(MArrayTest, SaveAndLoad) {
   DVector<int> vec(this->kMemType, 5);
-  int* vec_ptr = vec.HostWrite();
+  int* vec_ptr = vec.Write(vec.UseDevice());
   for (int i = 0; i < 5; ++i) {
     vec_ptr[i] = i * 10;
   }
@@ -404,7 +404,7 @@ TYPED_TEST(MArrayTest, SaveAndLoad) {
   vec2.Load(ss);
 
   EXPECT_EQ(vec2.GetSize(), 5);
-  const int* vec2_ptr = vec2.HostRead();
+  const int* vec2_ptr = vec2.Read(vec2.UseDevice());
   for (int i = 0; i < 5; ++i) {
     EXPECT_EQ(vec2_ptr[i], i * 10);
   }
@@ -412,7 +412,7 @@ TYPED_TEST(MArrayTest, SaveAndLoad) {
 
 TYPED_TEST(MArrayTest, SaveAndLoadMatrix) {
   DMatrix<int> mat(this->kMemType, 2, 3);
-  int* mat_ptr = mat.HostWrite();
+  int* mat_ptr = mat.Write(mat.UseDevice());
   for (int i = 0; i < 6; ++i) {
     mat_ptr[i] = i;
   }
@@ -426,7 +426,7 @@ TYPED_TEST(MArrayTest, SaveAndLoadMatrix) {
   EXPECT_EQ(mat2.GetExtent(0), 2);
   EXPECT_EQ(mat2.GetExtent(1), 3);
 
-  const int* mat2_ptr = mat2.HostRead();
+  const int* mat2_ptr = mat2.Read(mat2.UseDevice());
   for (int i = 0; i < 6; ++i) {
     EXPECT_EQ(mat2_ptr[i], i);
   }
@@ -461,7 +461,7 @@ TYPED_TEST(MArrayTest, UseDevice) {
 
 TYPED_TEST(MArrayTest, Iterator1D) {
   SVector<int, 5> vec(this->kMemType);
-  int* data = vec.HostWrite();
+  int* data = vec.Write(vec.UseDevice());
   for (int i = 0; i < 5; ++i) {
     data[i] = i * 2;
   }
@@ -477,7 +477,7 @@ TYPED_TEST(MArrayTest, Iterator1D) {
 
 TYPED_TEST(MArrayTest, Iterator2D) {
   SMatrix<int, 3, 4> mat(this->kMemType);
-  int* data = mat.HostWrite();
+  int* data = mat.Write(mat.UseDevice());
 
   MIterator<MShape<3, 4>> it;
   int idx = 0;
@@ -572,7 +572,7 @@ TYPED_TEST(MArrayTest, Vector1DTo3D) {
 
 TYPED_TEST(MArrayTest, Matrix2DTo1D) {
   DMatrix<int> mat(this->kMemType, 3, 4);
-  int* data = mat.HostWrite();
+  int* data = mat.Write(mat.UseDevice());
   for (int i = 0; i < 12; ++i) {
     data[i] = i * 10;
   }
@@ -585,7 +585,7 @@ TYPED_TEST(MArrayTest, Matrix2DTo1D) {
 
   // Verify data is shared
   vec[5] = 777;
-  EXPECT_EQ(mat.HostRead()[5], 777);
+  EXPECT_EQ(mat.Read(mat.UseDevice())[5], 777);
 
   // Verify all elements
   for (int i = 0; i < 12; ++i) {
@@ -598,7 +598,7 @@ TYPED_TEST(MArrayTest, Matrix2DTo1D) {
 TYPED_TEST(MArrayTest, Matrix2DTo3D) {
   DMatrix<real_t> mat(this->kMemType, 6, 2);
   for (int i = 0; i < 12; ++i) {
-    mat.HostWrite()[i] = static_cast<real_t>(i);
+    mat.Write(mat.UseDevice())[i] = static_cast<real_t>(i);
   }
 
   // Reshape 2D (6x2) to 3D (2x2x3)
@@ -610,7 +610,7 @@ TYPED_TEST(MArrayTest, Matrix2DTo3D) {
   // Verify data sharing
   tensor(0, 1, 2) = 12.34_r;
   int idx = 0 + 1 * 2 + 2 * 2 * 2;  // Column-major
-  EXPECT_EQ(mat.HostRead()[idx], 12.34_r);
+  EXPECT_EQ(mat.Read(mat.UseDevice())[idx], 12.34_r);
 }
 
 TYPED_TEST(MArrayTest, ViewAsWithShapeObject) {
@@ -801,7 +801,7 @@ TYPED_TEST(MArrayTest, Permute3D_Swap01) {
   DTensor<int, 3> tensor(this->kMemType, 2, 3, 4);
 
   // Initialize with recognizable pattern
-  int* data = tensor.HostWrite();
+  int* data = tensor.Write(tensor.UseDevice());
   for (int k = 0; k < 4; ++k) {
     for (int j = 0; j < 3; ++j) {
       for (int i = 0; i < 2; ++i) {
@@ -831,7 +831,7 @@ TYPED_TEST(MArrayTest, Permute3D_Swap01) {
 TYPED_TEST(MArrayTest, Permute3D_CyclicRotation) {
   DTensor<int, 3> tensor(this->kMemType, 2, 3, 4);
 
-  int* data = tensor.HostWrite();
+  int* data = tensor.Write(tensor.UseDevice());
   for (int k = 0; k < 4; ++k) {
     for (int j = 0; j < 3; ++j) {
       for (int i = 0; i < 2; ++i) {
@@ -861,7 +861,7 @@ TYPED_TEST(MArrayTest, Permute3D_CyclicRotation) {
 TYPED_TEST(MArrayTest, Permute3D_Reverse) {
   DTensor<int, 3> tensor(this->kMemType, 2, 3, 4);
 
-  int* data = tensor.HostWrite();
+  int* data = tensor.Write(tensor.UseDevice());
   for (int k = 0; k < 4; ++k) {
     for (int j = 0; j < 3; ++j) {
       for (int i = 0; i < 2; ++i) {
@@ -936,7 +936,7 @@ TYPED_TEST(MArrayTest, SliceMatrixColumn) {
   EXPECT_EQ(col.GetRank(), 1);
   EXPECT_EQ(col.GetSize(), 3);
 
-  const int* col_data = col.HostRead();
+  const int* col_data = col.Read(col.UseDevice());
   EXPECT_EQ(col(0), 6);
   EXPECT_EQ(col(1), 7);
   EXPECT_EQ(col(2), 8);
@@ -969,22 +969,22 @@ TYPED_TEST(MArrayTest, SliceZeroCopy) {
   auto col = mat.Slice(1, 3);
 
   // Verify zero-copy: col[2] should be mat(2, 3)
-  const int* col_data = col.HostRead();
+  const int* col_data = col.Read(col.UseDevice());
   EXPECT_EQ(col_data[2], 42);
 
   // Modify through slice
-  int* col_write = col.HostWrite();
+  int* col_write = col.Write(col.UseDevice());
   col_write[0] = 999;
 
   // Should affect original matrix
-  const int* mat_data = mat.HostRead();
+  const int* mat_data = mat.Read(mat.UseDevice());
   EXPECT_EQ(mat(0, 3), 999);
 }
 
 TYPED_TEST(MArrayTest, Slice3DTensor) {
   DTensor<int, 3> tensor(this->kMemType, 2, 3, 4);
   // Initialize tensor with unique values
-  int* data = tensor.HostWrite();
+  int* data = tensor.Write(tensor.UseDevice());
   for (int i = 0; i < 24; ++i) {
     data[i] = i;
   }
@@ -997,7 +997,7 @@ TYPED_TEST(MArrayTest, Slice3DTensor) {
   EXPECT_EQ(slice.GetExtent(1), 3);
 
   // Verify values: slice(i, j) should be tensor(i, j, 1)
-  const int* slice_data = slice.HostRead();
+  const int* slice_data = slice.Read(slice.UseDevice());
   for (int j = 0; j < 3; ++j) {
     for (int i = 0; i < 2; ++i) {
       EXPECT_EQ(slice(i, j), tensor(i, j, 1));
@@ -1170,7 +1170,7 @@ TYPED_TEST(MArrayTest, BroadcastAddSameSize) {
 
   a += b;
 
-  const int* result = a.HostRead();
+  const int* result = a.Read(a.UseDevice());
   EXPECT_EQ(result[0], 11);
   EXPECT_EQ(result[1], 22);
   EXPECT_EQ(result[2], 33);
@@ -1341,11 +1341,6 @@ TYPED_TEST(MArrayTest, NestedViewBroadcast) {
   EXPECT_EQ(tensor(1, 0, 1), 1);
 }
 
-// Note: Broadcasting between different template types (e.g., DVector to DMatrix)
-// is not currently supported because compound operators require exact type match.
-// The BroadcastBinaryOp method supports broadcasting logic internally, but the
-// operator+= signature is: DenseMArray<T,Shape,Layout>& operator+=(const DenseMArray<T,Shape,Layout>&)
-
 // ============================================================================
 // DenseMArray Reduction Operation Tests
 // ============================================================================
@@ -1506,7 +1501,7 @@ TYPED_TEST(MArrayTest, ScalarTypeValueAssignment) {
   s = 3.14;
 
   // Read value back
-  EXPECT_NEAR(s.HostRead()[0], 3.14, 1e-10);
+  EXPECT_NEAR(s.Read(s.UseDevice())[0], 3.14, 1e-10);
 }
 
 TYPED_TEST(MArrayTest, ScalarTypeElementAccess) {
@@ -1517,7 +1512,7 @@ TYPED_TEST(MArrayTest, ScalarTypeElementAccess) {
 
   // Read value back
   EXPECT_EQ(s[0], 42);
-  EXPECT_EQ(s.HostRead()[0], 42);
+  EXPECT_EQ(s.Read(s.UseDevice())[0], 42);
 }
 
 TYPED_TEST(MArrayTest, ScalarTypeInPlaceOps) {
@@ -1526,19 +1521,19 @@ TYPED_TEST(MArrayTest, ScalarTypeInPlaceOps) {
 
   // In-place addition with scalar value
   s += 2.0;
-  EXPECT_NEAR(s.HostRead()[0], 10.0, 1e-10);
+  EXPECT_NEAR(s.Read(s.UseDevice())[0], 10.0, 1e-10);
 
   // In-place subtraction
   s -= 3.0;
-  EXPECT_NEAR(s.HostRead()[0], 7.0, 1e-10);
+  EXPECT_NEAR(s.Read(s.UseDevice())[0], 7.0, 1e-10);
 
   // In-place multiplication
   s *= 2.0;
-  EXPECT_NEAR(s.HostRead()[0], 14.0, 1e-10);
+  EXPECT_NEAR(s.Read(s.UseDevice())[0], 14.0, 1e-10);
 
   // In-place division
   s /= 2.0;
-  EXPECT_NEAR(s.HostRead()[0], 7.0, 1e-10);
+  EXPECT_NEAR(s.Read(s.UseDevice())[0], 7.0, 1e-10);
 }
 
 TYPED_TEST(MArrayTest, ScalarTypeCopyAndMove) {
@@ -1612,12 +1607,12 @@ TYPED_TEST(MArrayTest, ScalarTypeMemoryOperations) {
   Scalar<real_t> s(this->kMemType);
 
   // Test Write access
-  s.HostWrite()[0] = 7.89;
-  EXPECT_NEAR(s.HostRead()[0], 7.89, 1e-10);
+  s.Write(s.UseDevice())[0] = 7.89;
+  EXPECT_NEAR(s.Read(s.UseDevice())[0], 7.89, 1e-10);
 
   // Test ReadWrite access
-  s.HostReadWrite()[0] += 1.0;
-  EXPECT_NEAR(s.HostRead()[0], 8.89, 1e-10);
+  s.ReadWrite(s.UseDevice())[0] += 1.0;
+  EXPECT_NEAR(s.Read(s.UseDevice())[0], 8.89, 1e-10);
 }
 
 // ============================================================================

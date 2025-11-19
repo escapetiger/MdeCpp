@@ -392,10 +392,10 @@ struct DTensorAlias<T, std::integer_sequence<int, Extents...>> {
 /// s = 3.14;                  // Assign value
 /// double val = s();          // Access value
 /// @endcode
-template <typename T>
-using Scalar = DenseMArray<T, DShape<0>>;
-template <typename T>
-using SpScalar = SparseMArray<T, DShape<0>>;
+template <typename T, typename Layout = DefaultLayout>
+using Scalar = DenseMArray<T, DShape<0>, Layout>;
+template <typename T, typename Layout = DefaultSparseLayout>
+using SpScalar = SparseMArray<T, DShape<0>, Layout>;
 
 /// @brief Generic dynamic-size dense/sparse tensor type with arbitrary rank
 /// @tparam T Element type
@@ -406,10 +406,10 @@ using SpScalar = SparseMArray<T, DShape<0>>;
 /// DTensor<double, 3> t3(10, 20, 30);           // 3D dense tensor
 /// SpDTensor<double, 3> t3(10, 20, 30);         // 3D sparse tensor
 /// @endcode
-template <typename T, int Rank>
-using DTensor = DenseMArray<T, DShape<Rank>>;
-template <typename T, int Rank>
-using SpDTensor = SparseMArray<T, DShape<Rank>>;
+template <typename T, int Rank, typename Layout = DefaultLayout>
+using DTensor = DenseMArray<T, DShape<Rank>, Layout>;
+template <typename T, int Rank, typename Layout = DefaultSparseLayout>
+using SpDTensor = SparseMArray<T, DShape<Rank>, Layout>;
 
 /// @brief Generic dynamic-size dense/sparse vector type
 /// @tparam T Element type
@@ -419,10 +419,10 @@ using SpDTensor = SparseMArray<T, DShape<Rank>>;
 /// DVector<double> v(100);     // Dynamic dense vector
 /// SpDVector<double> v(100);   // Dynamic sparse vector
 /// @endcode
-template <typename T>
-using DVector = DTensor<T, 1>;
-template <typename T>
-using SpDVector = SpDTensor<T, 1>;
+template <typename T, typename Layout = DefaultLayout>
+using DVector = DTensor<T, 1, Layout>;
+template <typename T, typename Layout = DefaultSparseLayout>
+using SpDVector = SpDTensor<T, 1, Layout>;
 
 /// @brief Generic dynamic-size dense/sparse matrix type
 /// @tparam T Element type
@@ -432,10 +432,10 @@ using SpDVector = SpDTensor<T, 1>;
 /// DMatrix<double> m(10, 20);  // Dynamic dense matrix
 /// SpDMatrix<double> m(10, 20); // Dynamic sparse matrix
 /// @endcode
-template <typename T>
-using DMatrix = DTensor<T, 2>;
-template <typename T>
-using SpDMatrix = SpDTensor<T, 2>;
+template <typename T, typename Layout = DefaultLayout>
+using DMatrix = DTensor<T, 2, Layout>;
+template <typename T, typename Layout = DefaultSparseLayout>
+using SpDMatrix = SpDTensor<T, 2, Layout>;
 
 /// @brief Generic static-size dense/sparse tensor type with arbitrary extents
 /// @tparam T Element type
@@ -445,10 +445,10 @@ using SpDMatrix = SpDTensor<T, 2>;
 /// STensor<double, 2, 3, 4> t3;    // 3D dense tensor
 /// SpSTensor<double, 2, 3, 4> t3;  // 3D sparse tensor
 /// @endcode
-template <typename T, int... Extents>
-using STensor = DenseMArray<T, MShape<Extents...>>;
-template <typename T, int... Extents>
-using SpSTensor = SparseMArray<T, MShape<Extents...>>;
+template <typename T, typename Layout = DefaultLayout, int... Extents>
+using STensor = DenseMArray<T, MShape<Extents...>, Layout>;
+template <typename T, typename Layout = DefaultSparseLayout, int... Extents>
+using SpSTensor = SparseMArray<T, MShape<Extents...>, Layout>;
 
 /// @brief Generic static-size dense/sparse vector type
 /// @tparam T Element type
@@ -459,25 +459,25 @@ using SpSTensor = SparseMArray<T, MShape<Extents...>>;
 /// SVector<double, 3> v;      // 3D dense vector
 /// SpSVector<double, 3> v;    // 3D sparse vector
 /// @endcode
-template <typename T, int N>
-using SVector = STensor<T, N>;
-template <typename T, int N>
-using SpSVector = SpSTensor<T, N>;
+template <typename T, int N, typename Layout = DefaultLayout>
+using SVector = STensor<T, Layout, N>;
+template <typename T, int N, typename Layout = DefaultSparseLayout>
+using SpSVector = SpSTensor<T, Layout, N>;
 
 /// @brief Generic static-size dense/sparse matrix type
 /// @tparam T Element type
 /// @tparam M Number of rows
 /// @tparam N Number of columns
-///
+/// @tparam Layout Layout type
 /// @par Usage:
 /// @code
 /// SMatrix<double, 3, 3> m;    // 3x3 dense matrix
 /// SpSMatrix<double, 2, 4> im; // 2x4 sparse matrix
 /// @endcode
-template <typename T, int M, int N>
-using SMatrix = STensor<T, M, N>;
-template <typename T, int M, int N>
-using SpSMatrix = SpSTensor<T, M, N>;
+template <typename T, int M, int N, typename Layout = DefaultLayout>
+using SMatrix = STensor<T, Layout, M, N>;
+template <typename T, int M, int N, typename Layout = DefaultSparseLayout>
+using SpSMatrix = SpSTensor<T, Layout, M, N>;
 
 /// @brief Dense/Sparse scalar view type (rank-0 tensor)
 /// @tparam T Element type

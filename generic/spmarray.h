@@ -264,6 +264,156 @@ class SparseMArray : public MObject<SparseMArray<T, Shape, Layout>> {
   /// @brief Get mutable access to values array
   inline UArray<T>& GetValues() { return values_; }
 
+  // ========== Sparse Operations ==========
+
+  /// @brief Transpose the sparse matrix (2D only)
+  /// @return Transposed sparse matrix with swapped layout
+  /// @note For CSR → CSC and vice versa. COO transposes in-place.
+  SparseMArray<T, Shape, typename Layout::TransposeLayout> Transpose() const;
+
+  /// @brief Extract outer dimension slice (layout-dependent)
+  /// @param idx Index of the outer dimension
+  /// @return Sparse slice in COO format
+  /// @note For CSR: extracts row; for CSC: extracts column
+  SparseMArray<T, DShape<2>, SparseLayoutStride> GetOuter(int idx) const;
+
+  /// @brief Extract range of outer dimension slices (layout-dependent)
+  /// @param start Start index (inclusive)
+  /// @param end End index (exclusive)
+  /// @return Sparse subarray in COO format
+  /// @note For CSR: extracts rows [start, end); for CSC: extracts columns
+  /// [start, end)
+  SparseMArray<T, Shape, SparseLayoutStride> SliceOuter(int start,
+                                                         int end) const;
+
+  /// @brief Extract subarray with range slicing along all dimensions
+  /// @param ranges Array of {start, end} pairs for each dimension
+  /// @return Sparse subarray in COO format with adjusted shape
+  /// @note All dimensions must have rank matching ranges.GetSize()
+  SparseMArray<T, Shape, SparseLayoutStride> Slice(
+      const UArray<int>& ranges) const;
+
+  /// @brief Extract diagonal elements
+  /// @return Dense array of diagonal elements
+  UArray<T> GetDiagonal() const;
+
+  /// @brief Set diagonal elements from array
+  /// @param diag Array of diagonal values
+  /// @note Size must match min(nrows, ncols)
+  void SetDiagonal(const UArray<T>& diag);
+
+  // ========== Element Access ==========
+
+  /// @brief Read-only element access with N-dimensional indices
+  /// @param indices Array of indices (size must equal rank)
+  /// @return Element value at given indices (returns 0 if not stored)
+  T At(const UArray<int>& indices) const;
+
+  /// @brief Read-only element access with variadic indices
+  /// @tparam Indices Integral index types
+  /// @param indices Variadic integral indices
+  /// @return Element value at given indices (returns 0 if not stored)
+  template <Integral... Indices>
+  T At(Indices... indices) const;
+
+  /// @brief Check if element exists in sparse structure
+  /// @param indices Array of indices (size must equal rank)
+  /// @return True if element is stored (non-zero), false otherwise
+  bool Contains(const UArray<int>& indices) const;
+
+  /// @brief Check if element exists with variadic indices
+  /// @tparam Indices Integral index types
+  /// @param indices Variadic integral indices
+  /// @return True if element is stored, false otherwise
+  template <Integral... Indices>
+  bool Contains(Indices... indices) const;
+
+  // ========== Reduction Operations ==========
+
+  /// @brief Sum of all non-zero elements
+  /// @return Sum of all stored values
+  T Sum() const;
+
+  /// @brief Maximum absolute value
+  /// @return Maximum absolute value among non-zero elements
+  T Max() const;
+
+  /// @brief Minimum absolute value (among non-zeros)
+  /// @return Minimum absolute value among non-zero elements
+  T Min() const;
+
+  /// @brief Lp norm of sparse array
+  /// @param p Norm parameter (1, 2, or other positive integer)
+  /// @return Lp norm value
+  T Norm(int p = 2) const;
+
+  // ========== Utility Functions ==========
+
+  /// @brief Remove explicit zeros from storage
+  /// @note Compacts the sparse structure by removing stored zeros
+  void Compact();
+
+  /// @brief Fill all non-zero entries with a value
+  /// @param value Value to fill
+  void Fill(T value);
+
+  /// @brief Minimize memory usage
+  /// @note Shrinks capacity to match actual number of non-zeros
+  void ShrinkToFit();
+
+  // ========== Compound Assignment Operators ==========
+
+  /// @brief Element-wise addition with another sparse array
+  /// @param other Sparse array to add
+  /// @return Reference to this array
+  SparseMArray& operator+=(const SparseMArray<T, Shape, Layout>& other);
+
+  /// @brief Element-wise subtraction with another sparse array
+  /// @param other Sparse array to subtract
+  /// @return Reference to this array
+  SparseMArray& operator-=(const SparseMArray<T, Shape, Layout>& other);
+
+  /// @brief Element-wise multiplication (Hadamard product) with another sparse
+  /// array
+  /// @param other Sparse array to multiply
+  /// @return Reference to this array
+  SparseMArray& operator*=(const SparseMArray<T, Shape, Layout>& other);
+
+  /// @brief Element-wise division with another sparse array
+  /// @param other Sparse array to divide by
+  /// @return Reference to this array
+  SparseMArray& operator/=(const SparseMArray<T, Shape, Layout>& other);
+
+  /// @brief Add scalar to all non-zero elements
+  /// @param scalar Scalar value to add
+  /// @return Reference to this array
+  template <Arithmetic U>
+  SparseMArray& operator+=(const U& scalar);
+
+  /// @brief Subtract scalar from all non-zero elements
+  /// @param scalar Scalar value to subtract
+  /// @return Reference to this array
+  template <Arithmetic U>
+  SparseMArray& operator-=(const U& scalar);
+
+  /// @brief Multiply all non-zero elements by scalar
+  /// @param scalar Scalar value to multiply by
+  /// @return Reference to this array
+  template <Arithmetic U>
+  SparseMArray& operator*=(const U& scalar);
+
+  /// @brief Divide all non-zero elements by scalar
+  /// @param scalar Scalar value to divide by
+  /// @return Reference to this array
+  template <Arithmetic U>
+  SparseMArray& operator/=(const U& scalar);
+
+  // ========== Unary Operators ==========
+
+  /// @brief Unary negation operator
+  /// @return New sparse array with negated elements
+  SparseMArray operator-() const;
+
  private:
   MapType map_;       ///< Layout map
   UArray<T> values_;  ///< Non-zero values

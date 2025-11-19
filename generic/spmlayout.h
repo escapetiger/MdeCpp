@@ -133,6 +133,9 @@ class SparseLayoutMapBase {
 /// - Last-dimension-oriented operations
 /// - Column-major storage patterns
 struct SparseLayoutLeft {
+  /// Type alias for transpose layout (CSC → CSR)
+  using TransposeLayout = struct SparseLayoutRight;
+
   template <typename Shape>
   class Map : public SparseLayoutMapBase<Shape, Map<Shape>> {
    private:
@@ -266,6 +269,9 @@ struct SparseLayoutLeft {
 /// - First-dimension-oriented operations
 /// - Row-major storage patterns
 struct SparseLayoutRight {
+  /// Type alias for transpose layout (CSR → CSC)
+  using TransposeLayout = struct SparseLayoutLeft;
+
   template <typename Shape>
   class Map : public SparseLayoutMapBase<Shape, Map<Shape>> {
    private:
@@ -399,6 +405,9 @@ struct SparseLayoutRight {
 /// - Easy format conversion
 /// - Unstructured sparse patterns
 struct SparseLayoutStride {
+  /// Type alias for transpose layout (COO transposes in-place)
+  using TransposeLayout = SparseLayoutStride;
+
   template <typename Shape>
   class Map : public SparseLayoutMapBase<Shape, Map<Shape>> {
    private:
