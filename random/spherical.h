@@ -12,11 +12,11 @@
 
 #include <type_traits>
 
-#include "generic/concepts.h"
-#include "generic/error.h"
-#include "generic/marray.h"
-#include "generic/mlayout.h"
-#include "generic/numeric.h"
+#include "generic/core/concepts.h"
+#include "generic/core/error.h"
+#include "generic/array/marray.h"
+#include "generic/array/mlayout.h"
+#include "generic/core/numeric.h"
 #include "random/generator.h"
 
 namespace mdecpp {

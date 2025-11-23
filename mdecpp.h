@@ -11,26 +11,26 @@
 
 #include "config/config.h"
 
-#include "generic/globals.h"
-#include "generic/error.h"
-#include "generic/casts.h"
-#include "generic/typedefs.h"
-#include "generic/concepts.h"
-#include "generic/carray.h"
-#include "generic/optparser.h"
-#include "generic/timer.h"
-#include "generic/numeric.h"
+#include "generic/core/globals.h"
+#include "generic/core/error.h"
+#include "generic/core/casts.h"
+#include "generic/core/typedefs.h"
+#include "generic/core/concepts.h"
+#include "generic/array/carray.h"
+#include "generic/utility/optparser.h"
+#include "generic/utility/timer.h"
+#include "generic/core/numeric.h"
 #ifdef MDECPP_USE_CUDA
-#include "generic/cuda.h"
+#include "generic/device/cuda.h"
 #endif
-#include "generic/device.h"
-#include "generic/forall.h"
-#include "generic/memory.h"
-#include "generic/mshape.h"
-#include "generic/mlayout.h"
-#include "generic/mindex.h"
-#include "generic/miterator.h"
-#include "generic/marray.h"
+#include "generic/device/device.h"
+#include "generic/device/forall.h"
+#include "generic/device/memory.h"
+#include "generic/array/mshape.h"
+#include "generic/array/mlayout.h"
+#include "generic/array/mindex.h"
+#include "generic/array/miterator.h"
+#include "generic/array/marray.h"
 
 // Note: algebra, random, and functional modules have been removed
 // They will be re-added later with the new architecture
@@ -38,8 +38,9 @@
 #include "random/generator.h"
 #include "random/sampler.h"
 
-#include "algebra/algops.h"
-#include "algebra/lup.h"
+#include "algebra/blas.h"
+#include "algebra/decomp.h"
+#include "algebra/lapack.h"
 #ifdef MDECPP_USE_EIGEN
 #include "algebra/eigen.h"
 #endif

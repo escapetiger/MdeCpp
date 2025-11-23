@@ -7,46 +7,74 @@
 # E-mail: yicaim@stu.xmu.edu.cn
 # ============================================================================
 
+# Core sources and headers
 list(APPEND SRCS
-    globals.cc
-    error.cc
-    casts.cc
-    optparser.cc
-    timer.cc
-    cuda.cc
-    device.cc
-    memory.cc
-    uarray.cc
-    dsmarray.cc
+    core/globals.cc
+    core/error.cc
+    core/casts.cc
+    core/numeric.cc
 )
 
 list(APPEND HDRS
-    globals.h
-    error.h
-    casts.h
-    concepts.h
-    typedefs.h
-    operators.h
-    carray.h
-    optparser.h
-    timer.h
-    numeric.h
-    cuda.h
-    device.h
-    forall.h
-    memory.h
-    uarray.h
-    mshape.h
-    mlayout.h
-    mindex.h
-    miterator.h
-    mobject.h
-    mobject_impl.h
-    dsmarray.h
-    dsmarray_impl.h
-    spmarray.h
-    spmarray_impl.h
-    expr.h
+    core/globals.h
+    core/error.h
+    core/casts.h
+    core/concepts.h
+    core/typedefs.h
+    core/operators.h
+    core/numeric.h
+)
+
+# Device sources and headers
+list(APPEND SRCS
+    device/cuda.cc
+    device/device.cc
+    device/memory.cc
+)
+
+list(APPEND HDRS
+    device/cuda.h
+    device/device.h
+    device/forall.h
+    device/memory.h
+    device/memory_impl.h
+)
+
+# Array sources and headers
+list(APPEND SRCS
+    array/uarray.cc
+    array/dsmarray.cc
+)
+
+list(APPEND HDRS
+    array/carray.h
+    array/uarray.h
+    array/mshape.h
+    array/mlayout.h
+    array/mindex.h
+    array/miterator.h
+    array/mobject.h
+    array/mobject_impl.h
+    array/dsmarray.h
+    array/dsmarray_impl.h
+    array/spmarray.h
+    array/spmarray_impl.h
+    array/spmlayout.h
+    array/spmindex.h
+    array/spmiterator.h
+    array/expr.h
+    array/marray.h
+)
+
+# Utility sources and headers
+list(APPEND SRCS
+    utility/optparser.cc
+    utility/timer.cc
+)
+
+list(APPEND HDRS
+    utility/optparser.h
+    utility/timer.h
 )
 
 convert_filenames_to_full_paths(SRCS)

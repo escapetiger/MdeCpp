@@ -13,8 +13,8 @@
 #include <algorithm>
 #include <cmath>
 
-#include "generic/error.h"
-#include "generic/concepts.h"
+#include "generic/core/error.h"
+#include "generic/core/concepts.h"
 
 namespace mdecpp {
 

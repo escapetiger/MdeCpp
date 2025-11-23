@@ -10,7 +10,7 @@
 #ifndef MDECPP_PSEUDO_H_
 #define MDECPP_PSEUDO_H_
 
-#include "generic/concepts.h"
+#include "generic/core/concepts.h"
 #include "random/generator.h"
 
 namespace mdecpp {

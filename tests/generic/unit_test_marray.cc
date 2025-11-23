@@ -11,7 +11,7 @@
 #include <algorithm>
 #include <sstream>
 #include "common/common.h"
-#include "generic/dsmarray.h"
+#include "generic/array/dsmarray.h"
 
 namespace mdecpp {
 

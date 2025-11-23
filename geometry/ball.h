@@ -48,8 +48,8 @@
 /// @endcode
 
 #include <utility>
-#include "generic/numeric.h"
-#include "generic/marray.h"
+#include "generic/core/numeric.h"
+#include "generic/array/marray.h"
 #include "geometry/geometry.h"
 
 namespace mdecpp {

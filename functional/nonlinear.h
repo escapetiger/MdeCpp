@@ -13,8 +13,8 @@
 #include <cmath>
 
 #include "functional/operator.h"
-#include "generic/error.h"
-#include "generic/marray.h"
+#include "generic/core/error.h"
+#include "generic/array/marray.h"
 
 namespace mdecpp {
 

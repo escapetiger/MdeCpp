@@ -12,8 +12,8 @@
 
 #include <limits>
 
-#include "generic/concepts.h"
-#include "generic/numeric.h"
+#include "generic/core/concepts.h"
+#include "generic/core/numeric.h"
 #include "random/generator.h"
 
 namespace mdecpp {

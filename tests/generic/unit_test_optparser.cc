@@ -12,7 +12,7 @@
 #include <sstream>
 #include <filesystem>
 #include "common/common.h"
-#include "generic/optparser.h"
+#include "generic/utility/optparser.h"
 
 namespace mdecpp {
 

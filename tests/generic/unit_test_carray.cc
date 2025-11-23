@@ -10,7 +10,7 @@
 #include <gtest/gtest.h>
 #include <sstream>
 #include "common/common.h"
-#include "generic/carray.h"
+#include "generic/array/carray.h"
 
 namespace mdecpp {
 

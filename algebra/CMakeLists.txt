@@ -11,8 +11,9 @@ list(APPEND SRCS
 )
 
 list(APPEND HDRS
-    lup.h
-    algops.h
+    decomp.h
+    blas.h
+    lapack.h
 )
 
 if (MDECPP_USE_EIGEN)

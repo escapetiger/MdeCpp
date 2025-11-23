@@ -43,7 +43,7 @@ tests/
 ```cpp
 #include <gtest/gtest.h>
 #include "common.h"              // Include layer-specific common.h
-#include "algebra/lup.h"
+#include "algebra/decomp.h"
 
 namespace mdecpp {
 

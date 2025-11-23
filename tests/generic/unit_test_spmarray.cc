@@ -11,10 +11,10 @@
 #include <algorithm>
 
 #include "common/common.h"
-#include "generic/spmarray.h"
-#include "generic/spmindex.h"
-#include "generic/spmiterator.h"
-#include "generic/typedefs.h"
+#include "generic/array/spmarray.h"
+#include "generic/array/spmindex.h"
+#include "generic/array/spmiterator.h"
+#include "generic/core/typedefs.h"
 
 namespace mdecpp {
 
@@ -28,7 +28,7 @@ using SparseMArrayTest = BaseTest<MemType>;
 TYPED_TEST_SUITE(SparseMArrayTest, AllMemoryTypes);
 
 TYPED_TEST(SparseMArrayTest, COO_DefaultConstruction) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(5, 5));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(5, 5));
 
   EXPECT_EQ(mat.GetRank(), 2);
   EXPECT_EQ(mat.GetExtent(0), 5);
@@ -38,8 +38,42 @@ TYPED_TEST(SparseMArrayTest, COO_DefaultConstruction) {
   EXPECT_FALSE(mat.IsCompressed());
 }
 
+TYPED_TEST(SparseMArrayTest, VariadicConstructor_2D) {
+  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(5, 7);
+
+  EXPECT_EQ(mat.GetRank(), 2);
+  EXPECT_EQ(mat.GetExtent(0), 5);
+  EXPECT_EQ(mat.GetExtent(1), 7);
+  EXPECT_EQ(mat.GetSize(), 35);
+  EXPECT_EQ(mat.GetNNZ(), 0);
+  EXPECT_FALSE(mat.IsCompressed());
+}
+
+TYPED_TEST(SparseMArrayTest, VariadicConstructor_3D) {
+  SparseMArray<real_t, DShape<3>, SparseLayoutStride> tensor(3, 4, 5);
+
+  EXPECT_EQ(tensor.GetRank(), 3);
+  EXPECT_EQ(tensor.GetExtent(0), 3);
+  EXPECT_EQ(tensor.GetExtent(1), 4);
+  EXPECT_EQ(tensor.GetExtent(2), 5);
+  EXPECT_EQ(tensor.GetSize(), 60);
+  EXPECT_EQ(tensor.GetNNZ(), 0);
+  EXPECT_FALSE(tensor.IsCompressed());
+}
+
+TEST(SparseMArrayMemoryTypeTest, VariadicConstructorWithMemoryType_CPU) {
+  // Test variadic constructor with CPU memory type
+  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(MemoryType::kHost, 4, 6);
+
+  EXPECT_EQ(mat.GetRank(), 2);
+  EXPECT_EQ(mat.GetExtent(0), 4);
+  EXPECT_EQ(mat.GetExtent(1), 6);
+  EXPECT_EQ(mat.GetSize(), 24);
+  EXPECT_EQ(mat.GetNNZ(), 0);
+}
+
 TYPED_TEST(SparseMArrayTest, COO_InsertElements) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(3, 3));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(3, 3));
 
   mat.Insert(UArray<int>{0, 0}, 1.0);
   mat.Insert(UArray<int>{1, 1}, 2.0);
@@ -50,7 +84,7 @@ TYPED_TEST(SparseMArrayTest, COO_InsertElements) {
 }
 
 TYPED_TEST(SparseMArrayTest, COO_Insert2DConvenience) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(3, 3));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(3, 3));
 
   mat.Insert(0, 0, 1.0);
   mat.Insert(1, 1, 2.0);
@@ -60,7 +94,7 @@ TYPED_TEST(SparseMArrayTest, COO_Insert2DConvenience) {
 }
 
 TYPED_TEST(SparseMArrayTest, COO_SetFromTuples) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(3, 3));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(3, 3));
 
   std::vector<SparseTuple<real_t>> tuples;
   tuples.emplace_back(UArray<int>{0, 0}, 1.0);
@@ -82,7 +116,7 @@ TYPED_TEST(SparseMArrayTest, COO_SetFromTuples) {
 }
 
 TYPED_TEST(SparseMArrayTest, COO_InitializerListInterface) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(3, 3));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(3, 3));
 
   std::vector<SparseTuple<real_t>> tuples;
   tuples.emplace_back(std::initializer_list<int>{0, 0}, 1.0);
@@ -95,7 +129,7 @@ TYPED_TEST(SparseMArrayTest, COO_InitializerListInterface) {
 }
 
 TYPED_TEST(SparseMArrayTest, COO_Finalize) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(3, 3));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(3, 3));
 
   // Insert in non-sorted order
   mat.Insert(2, 2, 3.0);
@@ -109,7 +143,7 @@ TYPED_TEST(SparseMArrayTest, COO_Finalize) {
 }
 
 TYPED_TEST(SparseMArrayTest, COO_FinalizeSumsDuplicates) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(3, 3));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(3, 3));
 
   // Insert duplicate entries at same location
   mat.Insert(1, 1, 2.0);
@@ -141,7 +175,7 @@ TYPED_TEST(SparseMArrayTest, COO_FinalizeSumsDuplicates) {
 }
 
 TYPED_TEST(SparseMArrayTest, COO_FinalizeRemovesZeros) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(3, 3));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(3, 3));
 
   // Insert entries that sum to zero
   mat.Insert(1, 1, 5.0);
@@ -169,7 +203,7 @@ TYPED_TEST(SparseMArrayTest, COO_FinalizeRemovesZeros) {
 // ============================================================================
 
 TYPED_TEST(SparseMArrayTest, CSR_Construction) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutRight> mat(DShape<2>(3, 4));
+  SpDMatrix<real_t, SparseLayoutRight> mat(DShape<2>(3, 4));
 
   EXPECT_EQ(mat.GetRank(), 2);
   EXPECT_EQ(mat.GetExtent(0), 3);
@@ -178,7 +212,7 @@ TYPED_TEST(SparseMArrayTest, CSR_Construction) {
 }
 
 TYPED_TEST(SparseMArrayTest, CSR_SetFromTuples) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutRight> mat(DShape<2>(3, 4));
+  SpDMatrix<real_t, SparseLayoutRight> mat(DShape<2>(3, 4));
 
   std::vector<SparseTuple<real_t>> tuples;
   tuples.emplace_back(UArray<int>{0, 1}, 1.0);
@@ -193,7 +227,7 @@ TYPED_TEST(SparseMArrayTest, CSR_SetFromTuples) {
 }
 
 TYPED_TEST(SparseMArrayTest, CSR_RowPointers) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutRight> mat(DShape<2>(3, 4));
+  SpDMatrix<real_t, SparseLayoutRight> mat(DShape<2>(3, 4));
 
   std::vector<SparseTuple<real_t>> tuples;
   tuples.emplace_back(UArray<int>{0, 1}, 1.0);
@@ -218,7 +252,7 @@ TYPED_TEST(SparseMArrayTest, CSR_RowPointers) {
 // ============================================================================
 
 TYPED_TEST(SparseMArrayTest, CSC_Construction) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutLeft> mat(DShape<2>(3, 4));
+  SpDMatrix<real_t, SparseLayoutLeft> mat(DShape<2>(3, 4));
 
   EXPECT_EQ(mat.GetRank(), 2);
   EXPECT_EQ(mat.GetExtent(0), 3);
@@ -227,7 +261,7 @@ TYPED_TEST(SparseMArrayTest, CSC_Construction) {
 }
 
 TYPED_TEST(SparseMArrayTest, CSC_SetFromTuples) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutLeft> mat(DShape<2>(3, 4));
+  SpDMatrix<real_t, SparseLayoutLeft> mat(DShape<2>(3, 4));
 
   std::vector<SparseTuple<real_t>> tuples;
   tuples.emplace_back(UArray<int>{0, 1}, 1.0);
@@ -242,7 +276,7 @@ TYPED_TEST(SparseMArrayTest, CSC_SetFromTuples) {
 }
 
 TYPED_TEST(SparseMArrayTest, CSC_ColumnPointers) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutLeft> mat(DShape<2>(3, 4));
+  SpDMatrix<real_t, SparseLayoutLeft> mat(DShape<2>(3, 4));
 
   std::vector<SparseTuple<real_t>> tuples;
   tuples.emplace_back(UArray<int>{0, 1}, 1.0);
@@ -268,7 +302,7 @@ TYPED_TEST(SparseMArrayTest, CSC_ColumnPointers) {
 // ============================================================================
 
 TYPED_TEST(SparseMArrayTest, ConvertCOOtoCSR) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> coo_mat(DShape<2>(3, 3));
+  SpDMatrix<real_t, SparseLayoutStride> coo_mat(DShape<2>(3, 3));
 
   std::vector<SparseTuple<real_t>> tuples;
   tuples.emplace_back(UArray<int>{0, 0}, 1.0);
@@ -290,7 +324,7 @@ TYPED_TEST(SparseMArrayTest, ConvertCOOtoCSR) {
 }
 
 TYPED_TEST(SparseMArrayTest, ConvertCOOtoCSC) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> coo_mat(DShape<2>(3, 3));
+  SpDMatrix<real_t, SparseLayoutStride> coo_mat(DShape<2>(3, 3));
 
   std::vector<SparseTuple<real_t>> tuples;
   tuples.emplace_back(UArray<int>{0, 0}, 1.0);
@@ -312,7 +346,7 @@ TYPED_TEST(SparseMArrayTest, ConvertCOOtoCSC) {
 }
 
 TYPED_TEST(SparseMArrayTest, ConvertCSRtoCSC) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutRight> csr_mat(DShape<2>(3, 3));
+  SpDMatrix<real_t, SparseLayoutRight> csr_mat(DShape<2>(3, 3));
 
   std::vector<SparseTuple<real_t>> tuples;
   tuples.emplace_back(UArray<int>{0, 0}, 1.0);
@@ -516,7 +550,7 @@ TYPED_TEST(SparseMArrayTest, Convert3D_CompressFirstToCompressLast) {
 // ============================================================================
 
 TYPED_TEST(SparseMArrayTest, Sparsity) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(10, 10));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(10, 10));
 
   std::vector<SparseTuple<real_t>> tuples;
   for (int i = 0; i < 5; ++i) {
@@ -528,7 +562,7 @@ TYPED_TEST(SparseMArrayTest, Sparsity) {
 }
 
 TYPED_TEST(SparseMArrayTest, Clear) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(5, 5));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(5, 5));
 
   mat.Insert(0, 0, 1.0);
   mat.Insert(1, 1, 2.0);
@@ -541,7 +575,7 @@ TYPED_TEST(SparseMArrayTest, Clear) {
 }
 
 TYPED_TEST(SparseMArrayTest, Reserve) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(10, 10));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(10, 10));
 
   mat.Reserve(100);
 
@@ -553,7 +587,7 @@ TYPED_TEST(SparseMArrayTest, Reserve) {
 }
 
 TYPED_TEST(SparseMArrayTest, EmptyMatrix) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(5, 5));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(5, 5));
 
   std::vector<SparseTuple<real_t>> tuples;
   mat.SetFromTuples(tuples.begin(), tuples.end());
@@ -579,7 +613,7 @@ TYPED_TEST(SparseMArrayTest, EmptyTensor) {
 
 TYPED_TEST(SparseMArrayTest, Transpose_CSR) {
   // Create CSR matrix
-  SparseMArray<real_t, DShape<2>, SparseLayoutRight> mat(DShape<2>(3, 4));
+  SpDMatrix<real_t, SparseLayoutRight> mat(DShape<2>(3, 4));
   std::vector<SparseTuple<real_t>> tuples;
   tuples.emplace_back(UArray<int>{0, 1}, 1.0);
   tuples.emplace_back(UArray<int>{1, 0}, 2.0);
@@ -624,7 +658,7 @@ TYPED_TEST(SparseMArrayTest, Transpose_CSR) {
 
 TYPED_TEST(SparseMArrayTest, Transpose_COO) {
   // Create COO matrix
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(2, 3));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(2, 3));
   mat.Insert(0, 1, 1.5);
   mat.Insert(1, 2, 2.5);
 
@@ -645,7 +679,7 @@ TYPED_TEST(SparseMArrayTest, Transpose_COO) {
 
 TYPED_TEST(SparseMArrayTest, GetOuter_CSR) {
   // Create CSR matrix - GetOuter extracts rows
-  SparseMArray<real_t, DShape<2>, SparseLayoutRight> mat(DShape<2>(3, 4));
+  SpDMatrix<real_t, SparseLayoutRight> mat(DShape<2>(3, 4));
   std::vector<SparseTuple<real_t>> tuples;
   tuples.emplace_back(UArray<int>{0, 1}, 1.0);
   tuples.emplace_back(UArray<int>{1, 0}, 2.0);
@@ -669,7 +703,7 @@ TYPED_TEST(SparseMArrayTest, GetOuter_CSR) {
 
 TYPED_TEST(SparseMArrayTest, GetOuter_CSC) {
   // Create CSC matrix - GetOuter extracts columns
-  SparseMArray<real_t, DShape<2>, SparseLayoutLeft> mat(DShape<2>(3, 4));
+  SpDMatrix<real_t, SparseLayoutLeft> mat(DShape<2>(3, 4));
   std::vector<SparseTuple<real_t>> tuples;
   tuples.emplace_back(UArray<int>{0, 1}, 1.0);
   tuples.emplace_back(UArray<int>{1, 1}, 2.0);
@@ -692,7 +726,7 @@ TYPED_TEST(SparseMArrayTest, GetOuter_CSC) {
 
 TYPED_TEST(SparseMArrayTest, GetDiagonal_CSR) {
   // Create CSR matrix with diagonal elements
-  SparseMArray<real_t, DShape<2>, SparseLayoutRight> mat(DShape<2>(4, 4));
+  SpDMatrix<real_t, SparseLayoutRight> mat(DShape<2>(4, 4));
   std::vector<SparseTuple<real_t>> tuples;
   tuples.emplace_back(UArray<int>{0, 0}, 1.0);
   tuples.emplace_back(UArray<int>{1, 1}, 2.0);
@@ -712,7 +746,7 @@ TYPED_TEST(SparseMArrayTest, GetDiagonal_CSR) {
 
 TYPED_TEST(SparseMArrayTest, SetDiagonal_CSR) {
   // Create CSR matrix with diagonal elements
-  SparseMArray<real_t, DShape<2>, SparseLayoutRight> mat(DShape<2>(3, 3));
+  SpDMatrix<real_t, SparseLayoutRight> mat(DShape<2>(3, 3));
   std::vector<SparseTuple<real_t>> tuples;
   tuples.emplace_back(UArray<int>{0, 0}, 1.0);
   tuples.emplace_back(UArray<int>{1, 1}, 2.0);
@@ -738,8 +772,8 @@ TYPED_TEST(SparseMArrayTest, SetDiagonal_CSR) {
 
 TYPED_TEST(SparseMArrayTest, OperatorPlusEquals) {
   // Create two CSR matrices
-  SparseMArray<real_t, DShape<2>, SparseLayoutRight> mat1(DShape<2>(3, 3));
-  SparseMArray<real_t, DShape<2>, SparseLayoutRight> mat2(DShape<2>(3, 3));
+  SpDMatrix<real_t, SparseLayoutRight> mat1(DShape<2>(3, 3));
+  SpDMatrix<real_t, SparseLayoutRight> mat2(DShape<2>(3, 3));
 
   std::vector<SparseTuple<real_t>> tuples1;
   tuples1.emplace_back(UArray<int>{0, 0}, 1.0);
@@ -781,8 +815,8 @@ TYPED_TEST(SparseMArrayTest, OperatorPlusEquals) {
 
 TYPED_TEST(SparseMArrayTest, OperatorMinusEquals) {
   // Create two COO matrices
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat1(DShape<2>(3, 3));
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat2(DShape<2>(3, 3));
+  SpDMatrix<real_t, SparseLayoutStride> mat1(DShape<2>(3, 3));
+  SpDMatrix<real_t, SparseLayoutStride> mat2(DShape<2>(3, 3));
 
   mat1.Insert(0, 0, 5.0);
   mat1.Insert(1, 1, 3.0);
@@ -819,8 +853,8 @@ TYPED_TEST(SparseMArrayTest, OperatorMinusEquals) {
 
 TYPED_TEST(SparseMArrayTest, OperatorTimesEquals) {
   // Create two CSR matrices
-  SparseMArray<real_t, DShape<2>, SparseLayoutRight> mat1(DShape<2>(3, 3));
-  SparseMArray<real_t, DShape<2>, SparseLayoutRight> mat2(DShape<2>(3, 3));
+  SpDMatrix<real_t, SparseLayoutRight> mat1(DShape<2>(3, 3));
+  SpDMatrix<real_t, SparseLayoutRight> mat2(DShape<2>(3, 3));
 
   std::vector<SparseTuple<real_t>> tuples1;
   tuples1.emplace_back(UArray<int>{0, 0}, 2.0);
@@ -849,7 +883,7 @@ TYPED_TEST(SparseMArrayTest, OperatorTimesEquals) {
 
 TYPED_TEST(SparseMArrayTest, ScalarOperators) {
   // Test scalar compound assignment operators
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(2, 2));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(2, 2));
   mat.Insert(0, 0, 2.0);
   mat.Insert(1, 1, 4.0);
   mat.Finalize();
@@ -880,7 +914,7 @@ TYPED_TEST(SparseMArrayTest, ScalarOperators) {
 }
 
 TYPED_TEST(SparseMArrayTest, UnaryNegation) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(2, 2));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(2, 2));
   mat.Insert(0, 0, 2.0);
   mat.Insert(1, 1, -4.0);
   mat.Finalize();
@@ -1061,7 +1095,8 @@ TYPED_TEST(SparseMArrayTest, Slice_2D) {
 
 TYPED_TEST(SparseMArrayTest, Slice_3D) {
   // Create 3D COO tensor (4×4×4)
-  SparseMArray<double, DShape<3>, SparseLayoutStride> tensor(DShape<3>(4, 4, 4));
+  SparseMArray<double, DShape<3>, SparseLayoutStride> tensor(
+      DShape<3>(4, 4, 4));
   tensor.Insert(UArray<int>{0, 0, 0}, 1.0);
   tensor.Insert(UArray<int>{1, 1, 1}, 2.0);
   tensor.Insert(UArray<int>{2, 2, 2}, 3.0);
@@ -1111,7 +1146,7 @@ TYPED_TEST(SparseMArrayTest, Slice_3D) {
 // ============================================================================
 
 TYPED_TEST(SparseMArrayTest, COO_At) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(5, 5));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(5, 5));
 
   mat.Insert(0, 0, 1.0);
   mat.Insert(1, 2, 3.5);
@@ -1130,7 +1165,7 @@ TYPED_TEST(SparseMArrayTest, COO_At) {
 }
 
 TYPED_TEST(SparseMArrayTest, CSR_At) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> coo(DShape<2>(4, 4));
+  SpDMatrix<real_t, SparseLayoutStride> coo(DShape<2>(4, 4));
   coo.Insert(0, 1, 5.0);
   coo.Insert(1, 1, 7.0);
   coo.Insert(2, 3, 9.0);
@@ -1146,7 +1181,7 @@ TYPED_TEST(SparseMArrayTest, CSR_At) {
 }
 
 TYPED_TEST(SparseMArrayTest, CSC_At) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> coo(DShape<2>(4, 4));
+  SpDMatrix<real_t, SparseLayoutStride> coo(DShape<2>(4, 4));
   coo.Insert(0, 1, 5.0);
   coo.Insert(1, 1, 7.0);
   coo.Insert(2, 3, 9.0);
@@ -1162,7 +1197,7 @@ TYPED_TEST(SparseMArrayTest, CSC_At) {
 }
 
 TYPED_TEST(SparseMArrayTest, COO_Contains) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(5, 5));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(5, 5));
 
   mat.Insert(0, 0, 1.0);
   mat.Insert(1, 2, 3.5);
@@ -1181,7 +1216,7 @@ TYPED_TEST(SparseMArrayTest, COO_Contains) {
 }
 
 TYPED_TEST(SparseMArrayTest, CSR_Contains) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> coo(DShape<2>(4, 4));
+  SpDMatrix<real_t, SparseLayoutStride> coo(DShape<2>(4, 4));
   coo.Insert(0, 1, 5.0);
   coo.Insert(1, 1, 7.0);
   coo.Insert(2, 3, 9.0);
@@ -1201,7 +1236,7 @@ TYPED_TEST(SparseMArrayTest, CSR_Contains) {
 // ============================================================================
 
 TYPED_TEST(SparseMArrayTest, COO_Sum) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(5, 5));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(5, 5));
 
   mat.Insert(0, 0, 1.0);
   mat.Insert(1, 2, 2.0);
@@ -1213,7 +1248,7 @@ TYPED_TEST(SparseMArrayTest, COO_Sum) {
 }
 
 TYPED_TEST(SparseMArrayTest, CSR_Sum) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> coo(DShape<2>(4, 4));
+  SpDMatrix<real_t, SparseLayoutStride> coo(DShape<2>(4, 4));
   coo.Insert(0, 0, 1.5);
   coo.Insert(1, 1, 2.5);
   coo.Insert(2, 2, 3.5);
@@ -1224,7 +1259,7 @@ TYPED_TEST(SparseMArrayTest, CSR_Sum) {
 }
 
 TYPED_TEST(SparseMArrayTest, COO_Max) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(5, 5));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(5, 5));
 
   mat.Insert(0, 0, 1.0);
   mat.Insert(1, 2, -5.0);  // Absolute value: 5.0
@@ -1236,11 +1271,11 @@ TYPED_TEST(SparseMArrayTest, COO_Max) {
 }
 
 TYPED_TEST(SparseMArrayTest, COO_Min) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(5, 5));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(5, 5));
 
   mat.Insert(0, 0, 10.0);
   mat.Insert(1, 2, -5.0);
-  mat.Insert(2, 1, 0.5);   // Min absolute value
+  mat.Insert(2, 1, 0.5);  // Min absolute value
   mat.Insert(3, 4, -2.0);
   mat.Finalize();
 
@@ -1248,7 +1283,7 @@ TYPED_TEST(SparseMArrayTest, COO_Min) {
 }
 
 TYPED_TEST(SparseMArrayTest, COO_NormL1) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(5, 5));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(5, 5));
 
   mat.Insert(0, 0, 1.0);
   mat.Insert(1, 2, -2.0);
@@ -1259,7 +1294,7 @@ TYPED_TEST(SparseMArrayTest, COO_NormL1) {
 }
 
 TYPED_TEST(SparseMArrayTest, COO_NormL2) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(5, 5));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(5, 5));
 
   mat.Insert(0, 0, 3.0);
   mat.Insert(1, 2, 4.0);
@@ -1269,7 +1304,7 @@ TYPED_TEST(SparseMArrayTest, COO_NormL2) {
 }
 
 TYPED_TEST(SparseMArrayTest, CSR_Norm) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> coo(DShape<2>(4, 4));
+  SpDMatrix<real_t, SparseLayoutStride> coo(DShape<2>(4, 4));
   coo.Insert(0, 0, 1.0);
   coo.Insert(1, 1, 2.0);
   coo.Insert(2, 2, 2.0);
@@ -1284,7 +1319,7 @@ TYPED_TEST(SparseMArrayTest, CSR_Norm) {
 // ============================================================================
 
 TYPED_TEST(SparseMArrayTest, COO_Fill) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(5, 5));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(5, 5));
 
   mat.Insert(0, 0, 1.0);
   mat.Insert(1, 2, 2.0);
@@ -1302,7 +1337,7 @@ TYPED_TEST(SparseMArrayTest, COO_Fill) {
 }
 
 TYPED_TEST(SparseMArrayTest, CSR_Fill) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> coo(DShape<2>(4, 4));
+  SpDMatrix<real_t, SparseLayoutStride> coo(DShape<2>(4, 4));
   coo.Insert(0, 0, 1.0);
   coo.Insert(1, 1, 2.0);
   coo.Insert(2, 2, 3.0);
@@ -1320,7 +1355,7 @@ TYPED_TEST(SparseMArrayTest, CSR_Fill) {
 }
 
 TYPED_TEST(SparseMArrayTest, COO_Compact) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(5, 5));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(5, 5));
 
   mat.Insert(0, 0, 1.0);
   mat.Insert(1, 2, 0.0);  // Explicit zero
@@ -1335,7 +1370,7 @@ TYPED_TEST(SparseMArrayTest, COO_Compact) {
   // Add explicit zeros after finalization to test Compact
   auto& values = const_cast<UArray<real_t>&>(mat.GetValues());
   real_t* val_data = values.HostWrite();  // Always use host for test simplicity
-  val_data[1] = 0.0;  // Set second element to zero
+  val_data[1] = 0.0;                      // Set second element to zero
 
   mat.Compact();
 
@@ -1352,7 +1387,7 @@ TYPED_TEST(SparseMArrayTest, COO_Compact) {
 
 TYPED_TEST(SparseMArrayTest, CSR_Compact) {
   // Create a matrix with non-zeros
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> coo(DShape<2>(4, 4));
+  SpDMatrix<real_t, SparseLayoutStride> coo(DShape<2>(4, 4));
   coo.Insert(0, 0, 1.0);
   coo.Insert(1, 1, 2.0);
   coo.Insert(2, 2, 3.0);
@@ -1377,7 +1412,7 @@ TYPED_TEST(SparseMArrayTest, CSR_Compact) {
 
 TYPED_TEST(SparseMArrayTest, CSC_Compact) {
   // Create a matrix with non-zeros
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> coo(DShape<2>(4, 4));
+  SpDMatrix<real_t, SparseLayoutStride> coo(DShape<2>(4, 4));
   coo.Insert(0, 0, 1.0);
   coo.Insert(1, 1, 2.0);
   coo.Insert(2, 2, 3.0);
@@ -1401,7 +1436,7 @@ TYPED_TEST(SparseMArrayTest, CSC_Compact) {
 }
 
 TYPED_TEST(SparseMArrayTest, ShrinkToFit) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(5, 5), 100);
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(5, 5), 100);
 
   mat.Insert(0, 0, 1.0);
   mat.Insert(1, 2, 2.0);
@@ -1422,7 +1457,7 @@ TYPED_TEST(SparseMArrayTest, ShrinkToFit) {
 // ==========================================================================
 
 TYPED_TEST(SparseMArrayTest, SparseMIndex_COO) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(5, 5));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(5, 5));
 
   mat.Insert(0, 0, 1.0);
   mat.Insert(1, 2, 3.5);
@@ -1458,7 +1493,7 @@ TYPED_TEST(SparseMArrayTest, SparseMIndex_COO) {
 }
 
 TYPED_TEST(SparseMArrayTest, SparseMIndex_CSR) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> coo(DShape<2>(4, 4));
+  SpDMatrix<real_t, SparseLayoutStride> coo(DShape<2>(4, 4));
   coo.Insert(0, 1, 5.0);
   coo.Insert(1, 1, 7.0);
   coo.Insert(2, 3, 9.0);
@@ -1493,7 +1528,7 @@ TYPED_TEST(SparseMArrayTest, SparseMIndex_CSR) {
 }
 
 TYPED_TEST(SparseMArrayTest, SparseMIndex_CSC) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> coo(DShape<2>(4, 4));
+  SpDMatrix<real_t, SparseLayoutStride> coo(DShape<2>(4, 4));
   coo.Insert(0, 1, 5.0);
   coo.Insert(1, 1, 7.0);
   coo.Insert(2, 3, 9.0);
@@ -1529,7 +1564,7 @@ TYPED_TEST(SparseMArrayTest, SparseMIndex_CSC) {
 // ==========================================================================
 
 TYPED_TEST(SparseMArrayTest, SparseMIterator_COO) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(5, 5));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(5, 5));
 
   mat.Insert(0, 0, 1.0);
   mat.Insert(1, 2, 3.5);
@@ -1565,7 +1600,7 @@ TYPED_TEST(SparseMArrayTest, SparseMIterator_COO) {
 }
 
 TYPED_TEST(SparseMArrayTest, SparseMIterator_CSR) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> coo(DShape<2>(4, 4));
+  SpDMatrix<real_t, SparseLayoutStride> coo(DShape<2>(4, 4));
   coo.Insert(0, 1, 5.0);
   coo.Insert(1, 1, 7.0);
   coo.Insert(2, 3, 9.0);
@@ -1593,7 +1628,7 @@ TYPED_TEST(SparseMArrayTest, SparseMIterator_CSR) {
 }
 
 TYPED_TEST(SparseMArrayTest, SparseMIterator_CSC) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> coo(DShape<2>(4, 4));
+  SpDMatrix<real_t, SparseLayoutStride> coo(DShape<2>(4, 4));
   coo.Insert(0, 1, 5.0);
   coo.Insert(1, 1, 7.0);
   coo.Insert(2, 3, 9.0);
@@ -1635,7 +1670,7 @@ TYPED_TEST(SparseMArrayTest, SparseMIterator_CSC) {
 }
 
 TYPED_TEST(SparseMArrayTest, SparseMIterator_RangeFor) {
-  SparseMArray<real_t, DShape<2>, SparseLayoutStride> mat(DShape<2>(5, 5));
+  SpDMatrix<real_t, SparseLayoutStride> mat(DShape<2>(5, 5));
 
   mat.Insert(0, 0, 1.0);
   mat.Insert(1, 2, 3.5);

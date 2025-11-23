@@ -18,7 +18,7 @@
 /// GoogleTest's typed test framework.
 
 #include <gtest/gtest.h>
-#include "generic/memory.h"
+#include "generic/device/memory.h"
 
 // ============================================================================
 // Memory Type Tags for Typed Tests

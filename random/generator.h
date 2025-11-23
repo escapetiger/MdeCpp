@@ -15,7 +15,7 @@
 #include <limits>
 #include <random>
 
-#include "generic/concepts.h"
+#include "generic/core/concepts.h"
 
 namespace mdecpp {
 

@@ -77,7 +77,7 @@ The project uses GoogleTest for unit testing with automatic test grouping by lay
 ```bash
 # Build and run all tests (using Makefile shortcuts)
 make tests                  # Build all tests
-make unit-test_all          # Run all tests
+make unit-test-all          # Run all tests
 make unit-test-generic      # Run only generic layer tests
 make unit-test-algebra      # Run only algebra layer tests
 make unit-test-functional   # Run only functional module tests
@@ -137,36 +137,46 @@ The codebase follows a **strictly layered architecture** where each layer depend
 
 The library is built from the following source directories (as defined in CMakeLists.txt):
 
-- `generic/`: Foundation layer (Layer 0)
+- `generic/`: Foundation layer (Layer 0), organized into subdirectories:
+  - `generic/core/`: Fundamental types, concepts, error handling
+  - `generic/device/`: Device abstraction, memory management, CUDA support
+  - `generic/array/`: Multi-dimensional arrays (dense and sparse)
+  - `generic/utility/`: Timer, option parser, and other utilities
 - `algebra/`: Algebra layer (Layer 1)
 - `functional/`: Function basis and operators (recently integrated as of 2025/11/13)
 - `random/`: Random number generation utilities (recently integrated; compilation may be slow)
 
 ### Core Components
 
-**Memory Management (`generic/memory.h`)**: Unified memory abstraction supporting host and device (CUDA) memory with automatic synchronization. The `Memory<T>` class handles allocation, deallocation, and data movement between host and device. Supports multiple memory types: Host, Host32/64 (aligned), Managed (unified), and Device (GPU).
+**Core Utilities (`generic/core/`)**:
 
-**Multi-dimensional Arrays (`generic/marray.h`, `generic/mspan.h`)**:
+- `typedefs.h`: Basic type definitions (`real_t`, precision settings)
+- `concepts.h`: C++20 concepts for type constraints
+- `error.h`: `MDECPP_ASSERT` (debug), `MDECPP_VERIFY` (release)
+- `operators.h`: Functor operators (`AddOp`, `MulOp`, etc.)
 
-- `MArray`: Owning container for multi-dimensional data with compile-time or runtime shape
-- `MSpan`: Non-owning view with layout policies (LayoutLeft for column-major, LayoutRight for row-major)
-- Both support heterogeneous computing (CPU/GPU) and integrate with the Memory layer
-- Common type aliases: `VectorNr` (1D), `MatrixNr` (2D), `Vector3r` (3D static), `Matrix3r` (3x3 static)
+**Device Abstraction (`generic/device/`)**:
 
-**Device Abstraction (`generic/device.h`, `generic/cuda.h`)**: Abstracts CPU/CUDA execution with unified device configuration and kernel launch interfaces. Supports device types: cpu, omp, cuda.
+- `device.h`: Device types (cpu, omp, cuda), configuration
+- `cuda.h`: CUDA-specific utilities
+- `memory.h`: `Memory<T>` class for host/device memory with auto-sync
+- `forall.h`: `MDECPP_FORALL_SWITCH` parallel loop abstraction
 
-**Error Handling (`generic/error.h`)**:
+**Multi-dimensional Arrays (`generic/array/`)**:
 
-- `MDECPP_ASSERT`: Runtime checks in debug builds only
-- `MDECPP_VERIFY`: Runtime checks in both debug and release builds
+- `dsmarray.h`: `DenseMArray` owning container with compile-time or runtime shape
+- `spmarray.h`: `SparseMArray` for sparse multi-dimensional data
+- `mshape.h`, `mlayout.h`: Shape and layout (LayoutLeft/LayoutRight/LayoutStride)
+- `mindex.h`, `miterator.h`: Multi-dimensional indexing and iteration
+- `mobject.h`: CRTP base class for mathematical objects
+- `expr.h`: Expression templates for lazy evaluation
+- `carray.h`, `uarray.h`: C-style and utility array wrappers
+- `marray.h`: Master include for all array types
 
-**Other Utilities**:
+**Utility Classes (`generic/utility/`)**:
 
-- `CArray` (`generic/carray.h`): C-style array wrapper
-- `UArray` (`generic/uarray.h`): Utility array with memory management
-- `Forall` (`generic/forall.h`): Parallel loop abstraction
-- `OptParser` (`generic/optparser.h`): Command-line option parsing
-- `Timer` (`generic/timer.h`): Performance timing
+- `timer.h`: Performance timing
+- `optparser.h`: Command-line option parsing
 
 ## Coding Standards
 
@@ -201,6 +211,7 @@ This project strictly follows the [Google C++ Style Guide](https://google.github
 - **Floating-point**: Use `real_t` (configured via `MDECPP_PRECISION` as float or double)
   - Use `_r` suffix for literals: `3.14_r` for portable real literals
 - **Assertions**: Use `MDECPP_ASSERT` for debug-only checks, `MDECPP_VERIFY` for release checks
+- **Concepts**: Use C++20 concepts (defined in `generic/concepts.h`) instead of SFINAE for template constraints
 
 ### Documentation
 

@@ -13,7 +13,7 @@
 #include <cstring>
 #include <string>
 
-#include "generic/error.h"
+#include "generic/core/error.h"
 
 namespace mdecpp {
 

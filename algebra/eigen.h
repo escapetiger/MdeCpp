@@ -17,9 +17,9 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include "generic/globals.h"
-#include "generic/error.h"
-#include "generic/marray.h"
+#include "generic/core/globals.h"
+#include "generic/core/error.h"
+#include "generic/array/marray.h"
 
 #ifdef MDECPP_USE_MKL
 #define EIGEN_USE_MKL_ALL

@@ -10,7 +10,7 @@
 #ifndef MDECPP_LINEAR_H_
 #define MDECPP_LINEAR_H_
 
-#include "algebra/algops.h"
+#include "algebra/blas.h"
 #include "functional/operator.h"
 
 namespace mdecpp {

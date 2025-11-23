@@ -11,7 +11,7 @@
 #define MDECPP_ORTHOTOPE_H_
 
 #include <utility>
-#include "generic/marray.h"
+#include "generic/array/marray.h"
 #include "geometry/geometry.h"
 
 namespace mdecpp {

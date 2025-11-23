@@ -11,8 +11,8 @@
 
 #include <gtest/gtest.h>
 #include "common/common.h"
-#include "generic/mindex.h"
-#include "generic/miterator.h"
+#include "generic/array/mindex.h"
+#include "generic/array/miterator.h"
 
 namespace mdecpp {
 

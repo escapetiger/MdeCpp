@@ -12,10 +12,10 @@
 
 #include <type_traits>
 
-#include "generic/concepts.h"
-#include "generic/mlayout.h"
-#include "generic/numeric.h"
-#include "generic/uarray.h"
+#include "generic/core/concepts.h"
+#include "generic/array/mlayout.h"
+#include "generic/core/numeric.h"
+#include "generic/array/uarray.h"
 #include "random/generator.h"
 #include "random/permutation.h"
 

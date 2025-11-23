@@ -10,8 +10,8 @@
 #ifndef MDECPP_OPERATOR_H_
 #define MDECPP_OPERATOR_H_
 
-#include "generic/error.h"
-#include "generic/marray.h"
+#include "generic/core/error.h"
+#include "generic/array/marray.h"
 
 namespace mdecpp {
 

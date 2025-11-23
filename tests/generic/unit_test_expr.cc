@@ -9,8 +9,8 @@
 #include <gtest/gtest.h>
 #include <cmath>
 #include "common/common.h"
-#include "generic/dsmarray.h"  // Must include before expr.h to get complete type
-#include "generic/expr.h"
+#include "generic/array/dsmarray.h"  // Must include before expr.h to get complete type
+#include "generic/array/expr.h"
 // Note: algebra module removed, arithmetic operations now in MObject
 
 namespace mdecpp {

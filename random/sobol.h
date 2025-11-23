@@ -13,9 +13,9 @@
 #include <cstdint>
 #include <type_traits>
 
-#include "generic/concepts.h"
-#include "generic/numeric.h"
-#include "generic/mlayout.h"
+#include "generic/core/concepts.h"
+#include "generic/core/numeric.h"
+#include "generic/array/mlayout.h"
 
 namespace mdecpp {
 
