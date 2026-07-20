@@ -11,8 +11,10 @@
 #define MDECPP_SAMPLER_H_
 
 #include <limits>
+#include <memory>
 
-#include "generic/core/concepts.h"
+#include "generic/core/globals.h"
+#include "generic/core/error.h"
 #include "generic/core/numeric.h"
 #include "random/generator.h"
 
@@ -38,26 +40,27 @@ T Variate(T x) {
 template <FloatingPoint T, typename Generator = UniformGenerator<T>>
 class RandomSampler {
  protected:
-  Generator* generator_;  ///< Pointer to the random number generator
-  bool own_;              ///< Whether this sampler owns the generator
+  std::unique_ptr<Generator> owned_generator_;
+  Generator* generator_;  ///< Pointer to the active random number generator
 
  public:
   /// @brief Default constructor - creates and owns a new generator
-  RandomSampler() : generator_(new Generator()), own_(true) { Reset(); }
+  RandomSampler()
+      : owned_generator_(std::make_unique<Generator>()),
+        generator_(owned_generator_.get()) {
+    Reset();
+  }
 
   /// @brief Constructor with external generator
   /// @param generator Pointer to external generator (not owned)
   explicit RandomSampler(Generator* generator)
-      : generator_(generator), own_(false) {
+      : owned_generator_(nullptr), generator_(generator) {
+    MDECPP_VERIFY(generator_ != nullptr, "random sampler generator is null");
     Reset();
   }
 
   /// @brief Virtual destructor
-  virtual ~RandomSampler() {
-    if (own_) {
-      delete generator_;
-    }
-  }
+  virtual ~RandomSampler() = default;
 
   /// @brief Reset the generator with a new seed
   void Reset() { generator_->Reset(); }

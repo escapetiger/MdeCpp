@@ -19,8 +19,7 @@ list(APPEND HDRS
     core/globals.h
     core/error.h
     core/casts.h
-    core/concepts.h
-    core/typedefs.h
+    core/string.h
     core/operators.h
     core/numeric.h
 )
@@ -49,6 +48,8 @@ list(APPEND SRCS
 list(APPEND HDRS
     array/carray.h
     array/uarray.h
+    array/forwards.h
+    array/concepts.h
     array/mshape.h
     array/mlayout.h
     array/mindex.h
@@ -68,11 +69,13 @@ list(APPEND HDRS
 
 # Utility sources and headers
 list(APPEND SRCS
+    utility/config.cc
     utility/optparser.cc
     utility/timer.cc
 )
 
 list(APPEND HDRS
+    utility/config.h
     utility/optparser.h
     utility/timer.h
 )

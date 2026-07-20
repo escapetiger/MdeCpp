@@ -28,9 +28,9 @@ option(MDECPP_USE_CUDA "Enable the CUDA backend" OFF)
 option(MDECPP_USE_TESTING "Enable the ctest framework for testing" ON)
 option(MDECPP_USE_EXAMPLES "Build all of the examples" ON)
 option(MDECPP_USE_MINIAPPS "Build all of the miniapps" ON)
+option(MDECPP_USE_BENCHMARKS "Build all of the benchmarks" OFF)
 
 # Set the target CUDA architecture
 set(CUDA_ARCH "sm_86" CACHE STRING "Target CUDA architecture.")
 
 set(MDECPP_DIR ${CMAKE_CURRENT_SOURCE_DIR})
-

@@ -8,6 +8,8 @@
 // ============================================================================
 
 #include <gtest/gtest.h>
+#include <vector>
+
 #include "common/common.h"
 #include "random/permutation.h"
 
@@ -193,6 +195,38 @@ TEST(LowDiscrepancyPermutationTest, PermutationValues) {
       prime_sums[1];  // Sum of first 1 prime = size of first permutation
   for (int i = 0; i < 3; ++i) {
     EXPECT_EQ(cache[offset + i], i);
+  }
+}
+
+TEST(LowDiscrepancyPermutationTest, ExpandsWithPrimeCache) {
+  Prime& prime = Prime::Get();
+  LowDiscrepancyPermutation& permutation = LowDiscrepancyPermutation::Get();
+
+  prime.Find(5, true);
+  permutation.EnsureSize(5);
+
+  prime.Find(30, true);
+  permutation.EnsureSize(prime.GetSize());
+
+  const int* cache = permutation.GetData();
+  const int* primes = prime.GetData();
+  const int* prime_sums = prime.GetCumsum();
+
+  for (int i = 1; i <= prime.GetSize(); ++i) {
+    const int base = primes[i];
+    const int offset = prime_sums[i - 1];
+    std::vector<int> seen(base, 0);
+
+    for (int j = 0; j < base; ++j) {
+      const int value = cache[offset + j];
+      ASSERT_GE(value, 0);
+      ASSERT_LT(value, base);
+      seen[value] += 1;
+    }
+
+    for (int value = 0; value < base; ++value) {
+      EXPECT_EQ(seen[value], 1);
+    }
   }
 }
 

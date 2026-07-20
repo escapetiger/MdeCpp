@@ -13,7 +13,8 @@
 #include <cstdint>
 #include <type_traits>
 
-#include "generic/core/concepts.h"
+#include "generic/array/marray.h"
+#include "generic/core/error.h"
 #include "generic/core/numeric.h"
 #include "generic/array/mlayout.h"
 
@@ -68,10 +69,9 @@ class SobolSampler {
   }
 
   void SampleSobol(int n_dims, T quasi[]) {
-#define DIM_MAX 40
-    // Use constants from sobol_data.h
-    constexpr int DIM_MAX2 = kSobolDimMax2;
-    constexpr int LOG_MAX = kSobolLogMax;
+    MDECPP_VERIFY(n_dims >= 1 && n_dims <= kSobolDimMax2,
+                  "Sobol dimension must be in [1, " << kSobolDimMax2
+                                                     << "], got " << n_dims);
     //
     //  Here, we have commented out the definition of ATMOST, because
     //  in some cases, a compiler was complaining that the value of ATMOST
@@ -82,19 +82,15 @@ class SobolSampler {
     //
     // static int64_t atmost = 4611686018427387903;
     //
-    static int dim_save = 0;
     int64_t i;
-    bool includ[LOG_MAX];
-    static bool initialized = false;
+    bool includ[kSobolLogMax];
     int64_t j;
     int64_t j2;
     int64_t k;
     int64_t l;
-    static int64_t lastq[DIM_MAX2];
     int64_t m;
-    static int64_t maxcol;
     int64_t newv;
-    static int64_t poly[DIM_MAX2] = {
+    static constexpr int64_t poly[kSobolDimMax2] = {
         1,     3,     7,     11,    13,    19,    25,    37,    59,    47,
         61,    55,    41,    67,    97,    91,    109,   103,   115,   131,
         193,   137,   145,   143,   241,   157,   185,   167,   229,   171,
@@ -207,35 +203,24 @@ class SobolSampler {
         16121, 16141, 16153, 16159, 16165, 16183, 16189, 16195, 16197, 16201,
         16209, 16215, 16225, 16259, 16265, 16273, 16299, 16309, 16355, 16375,
         16381};
-    static double recipd;
-    static int64_t seed_save = -1;
     int64_t seed_temp;
-    static int64_t v[DIM_MAX2][LOG_MAX];
 
-    if (!initialized || n_dims != dim_save) {
-      initialized = true;
-      for (i = 0; i < DIM_MAX2; i++) {
-        for (j = 0; j < LOG_MAX; j++) {
-          v[i][j] = 0;
+    if (!initialized_ || n_dims != dim_save_) {
+      initialized_ = true;
+      for (i = 0; i < kSobolDimMax2; i++) {
+        for (j = 0; j < kSobolLogMax; j++) {
+          v_[i][j] = 0;
         }
       }
       //
       //  Initialize (part of) V.
       //
-      InitializeSobolDirectionNumbers(v);
-      //
-      //  Check parameters.
-      //
-      if (n_dims < 1 || DIM_MAX2 < n_dims) {
-        mout << "\n";
-        mout << "I8_SOBOL - Fatal error!\n";
-        mout << "  The spatial dimension DIM_NUM should satisfy:\n";
-        mout << "    1 <= DIM_NUM <= " << DIM_MAX2 << "\n";
-        mout << "  But this input value is DIM_NUM = " << n_dims << "\n";
-        exit(1);
+      InitializeSobolDirectionNumbers(v_);
+      dim_save_ = n_dims;
+      seed_save_ = -1;
+      for (i = 0; i < kSobolDimMax2; ++i) {
+        lastq_[i] = 0;
       }
-
-      dim_save = n_dims;
       //
       //  Find the number of bits in ATMOST.
       //
@@ -245,14 +230,14 @@ class SobolSampler {
       //  order to specify MAXCOL, so if we know what the answer should be we
       //  can try to get it this way! JVB, 24 January 2006.
       //
-      //  maxcol = i8_bit_hi1 ( atmost );
+      //  maxcol_ = i8_bit_hi1 ( atmost );
       //
-      maxcol = 62;
+      maxcol_ = 62;
       //
       //  Initialize row 1 of V.
       //
-      for (j = 0; j < maxcol; j++) {
-        v[0][j] = 1;
+      for (j = 0; j < maxcol_; j++) {
+        v_[0][j] = 1;
       }
       //
       //  Initialize the remaining rows of V.
@@ -290,34 +275,34 @@ class SobolSampler {
         //
         //  Some tricky indexing here.  Did I change it correctly?
         //
-        for (j = m; j < maxcol; j++) {
-          newv = v[i][j - m];
+        for (j = m; j < maxcol_; j++) {
+          newv = v_[i][j - m];
           l = 1;
 
           for (k = 0; k < m; k++) {
             l = 2 * l;
 
             if (includ[k]) {
-              newv = (newv ^ (l * v[i][j - k - 1]));
+              newv = (newv ^ (l * v_[i][j - k - 1]));
             }
           }
-          v[i][j] = newv;
+          v_[i][j] = newv;
         }
       }
       //
       //  Multiply columns of V by appropriate power of 2.
       //
       l = 1;
-      for (j = maxcol - 2; 0 <= j; j--) {
+      for (j = maxcol_ - 2; 0 <= j; j--) {
         l = 2 * l;
         for (i = 0; i < n_dims; i++) {
-          v[i][j] = v[i][j] * l;
+          v_[i][j] = v_[i][j] * l;
         }
       }
       //
       //  RECIPD is 1/(common denominator of the elements in V).
       //
-      recipd = 1.0E+00 / (static_cast<double>(2 * l));
+      recipd_ = 1.0E+00 / (static_cast<double>(2 * l));
     }
 
     if (seed_ < 0) {
@@ -326,74 +311,66 @@ class SobolSampler {
     if (seed_ == 0) {
       l = 1;
       for (i = 0; i < n_dims; i++) {
-        lastq[i] = 0;
+        lastq_[i] = 0;
       }
-    } else if (seed_ == seed_save + 1) {
+    } else if (seed_ == seed_save_ + 1) {
       l = PosLowBitZero(seed_);
-    } else if (seed_ <= seed_save) {
-      seed_save = 0;
+    } else if (seed_ <= seed_save_) {
+      seed_save_ = 0;
       l = 1;
       for (i = 0; i < n_dims; i++) {
-        lastq[i] = 0;
+        lastq_[i] = 0;
       }
 
-      for (seed_temp = seed_save; seed_temp <= (seed_)-1; seed_temp++) {
+      for (seed_temp = seed_save_; seed_temp <= (seed_)-1; seed_temp++) {
         l = PosLowBitZero(seed_temp);
 
         for (i = 0; i < n_dims; i++) {
-          lastq[i] = (lastq[i] ^ v[i][l - 1]);
+          lastq_[i] = (lastq_[i] ^ v_[i][l - 1]);
         }
       }
       l = PosLowBitZero(seed_);
-    } else if (seed_save + 1 < seed_) {
-      for (seed_temp = seed_save + 1; seed_temp <= (seed_)-1; seed_temp++) {
+    } else if (seed_save_ + 1 < seed_) {
+      for (seed_temp = seed_save_ + 1; seed_temp <= (seed_)-1; seed_temp++) {
         l = PosLowBitZero(seed_temp);
 
         for (i = 0; i < n_dims; i++) {
-          lastq[i] = (lastq[i] ^ v[i][l - 1]);
+          lastq_[i] = (lastq_[i] ^ v_[i][l - 1]);
         }
       }
       l = PosLowBitZero(seed_);
     }
-    //
-    //  Check that the user is not calling too many times!
-    //
-    if (maxcol < l) {
-      mout << "\n";
-      mout << "I8_SOBOL - Fatal error!\n";
-      mout << "  The value of SEED seems to be too large!\n";
-      mout << "  SEED =   " << seed_ << "\n";
-      mout << "  MAXCOL = " << maxcol << "\n";
-      mout << "  L =      " << l << "\n";
-      exit(2);
-    }
+    MDECPP_VERIFY(maxcol_ >= l,
+                  "Sobol seed is too large: seed=" << seed_
+                                                   << ", maxcol=" << maxcol_
+                                                   << ", l=" << l);
     //
     //  Calculate the new components of QUASI.
     //  The caret indicates the bitwise exclusive OR.
     //
     for (i = 0; i < n_dims; i++) {
-      quasi[i] = (static_cast<T>(lastq[i])) * recipd;
-      lastq[i] = (lastq[i] ^ v[i][l - 1]);
+      quasi[i] = (static_cast<T>(lastq_[i])) * recipd_;
+      lastq_[i] = (lastq_[i] ^ v_[i][l - 1]);
     }
 
-    seed_save = seed_++;
+    seed_save_ = seed_++;
 
     return;
-#undef DIM_MAX
-#undef DIM_MAX2
-#undef LOG_MAX
   }
 
  public:
   explicit SobolSampler(int64_t skip = 0) : seed_(skip) {}
 
   /// @brief Reset the sequence to the beginning
-  void Reset() { seed_ = 0; }
+  void Reset() {
+    seed_ = 0;
+    seed_save_ = -1;
+  }
 
   /// @brief Sample into a 1D buffer (vector)
   /// @tparam Buffer TensorLike type (must be 1D)
   /// @param buffer Output buffer for samples
-  template <TensorLike Buffer>
+  template <DenseTensorLike Buffer>
     requires(Buffer::GetRank() == 1)
   void Sample(Buffer& buffer) {
     const int m = buffer.GetSize();
@@ -406,7 +383,7 @@ class SobolSampler {
   /// @brief Sample into a 2D buffer (matrix)
   /// @tparam Buffer TensorLike type (must be 2D)
   /// @param buffer Output buffer for samples (matrix)
-  template <TensorLike Buffer>
+  template <DenseTensorLike Buffer>
     requires(Buffer::GetRank() == 2)
   void Sample(Buffer& buffer) {
     if constexpr (std::is_same_v<DefaultLayout, LayoutLeft>) {
@@ -438,6 +415,13 @@ class SobolSampler {
 
  private:
   int64_t seed_;
+  bool initialized_ = false;
+  int dim_save_ = 0;
+  int64_t lastq_[kSobolDimMax2] = {};
+  int64_t maxcol_ = 0;
+  double recipd_ = 0.0;
+  int64_t seed_save_ = -1;
+  int64_t v_[kSobolDimMax2][kSobolLogMax] = {};
 };
 
 }  // namespace mdecpp

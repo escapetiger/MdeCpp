@@ -93,7 +93,7 @@ class Operator {
   /// @tparam Output Output tensor type
   /// @param X Input tensor with shape (n_dims, ...)
   /// @param Y Output tensor with shape (n_codims, ...) [output]
-  template <TensorLike Input, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void Eval(const Input& X, Output& Y) const {
     MDECPP_VERIFY(IsWellDefined(), "Operator is not well-defined (n_dims="
                                        << n_dims_ << ", n_codims=" << n_codims_
@@ -118,7 +118,7 @@ class Operator {
   /// @param X Input tensor with shape (n_dims, ...)
   /// @param dY Output tensor with shape (n_codims, ...) [output]
   /// @param dim Dimension index for partial derivative (default: 0)
-  template <TensorLike Input, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void Diff(const Input& X, Output& dY, int dim = 0) const {
     MDECPP_VERIFY(IsWellDefined(), "Operator is not well-defined");
     MDECPP_VERIFY(dim >= 0 && dim < n_dims_,
@@ -138,7 +138,7 @@ class Operator {
   /// @tparam Output Jacobian tensor type (must be rank-3)
   /// @param X Input tensor with shape (n_dims, ...)
   /// @param J Jacobian tensor with shape (n_codims, n_dims, ...) [output]
-  template <TensorLike Input, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void Jacobian(const Input& X, Output& J) const {
     MDECPP_VERIFY(IsWellDefined(), "Operator is not well-defined");
     MDECPP_VERIFY(X.GetExtent(0) == n_dims_, "Input dimension mismatch");
@@ -167,7 +167,7 @@ class Operator {
   /// @param v Tangent direction with shape (n_dims, batch_size)
   /// @param Jv Jacobian-vector product with shape (n_codims, batch_size)
   /// [output]
-  template <TensorLike Input, TensorLike Tangent, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Tangent, DenseTensorLike Output>
   void Forward(const Input& X, const Tangent& v, Output& Jv) const {
     MDECPP_VERIFY(IsWellDefined(), "Operator is not well-defined");
     MDECPP_VERIFY(X.GetExtent(0) == n_dims_ && v.GetExtent(0) == n_dims_,
@@ -196,7 +196,7 @@ class Operator {
   /// @param z Adjoint vector with shape (n_codims, batch_size)
   /// @param JTz Vector-Jacobian transpose product with shape (n_dims,
   /// batch_size) [output]
-  template <TensorLike Input, TensorLike Adjoint, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Adjoint, DenseTensorLike Output>
   void Backward(const Input& X, const Adjoint& z, Output& JTz) const {
     MDECPP_VERIFY(IsWellDefined(), "Operator is not well-defined");
     MDECPP_VERIFY(X.GetExtent(0) == n_dims_ && z.GetExtent(0) == n_codims_,
@@ -236,7 +236,7 @@ class Operator {
   /// @tparam Output Output tensor type
   /// @param X Input tensor with shape (n_dims, ...)
   /// @param Y Output tensor with shape (n_codims, ...) [output]
-  template <TensorLike Input, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     (void)X;
     (void)Y;
@@ -253,7 +253,7 @@ class Operator {
   /// @param X Input tensor with shape (n_dims, ...)
   /// @param dY Output tensor with shape (n_codims, ...) [output]
   /// @param dim Dimension index for partial derivative
-  template <TensorLike Input, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     (void)X;
     (void)dY;
@@ -271,7 +271,7 @@ class Operator {
   /// @tparam Output Jacobian tensor type
   /// @param X Input tensor with shape (n_dims, ...)
   /// @param J Jacobian tensor with shape (n_codims, n_dims, ...) [output]
-  template <TensorLike Input, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void JacobianImpl(const Input& X, Output& J) const {
     // Default implementation: compute Jacobian by calling DiffImpl for each
     // partial derivative
@@ -302,7 +302,7 @@ class Operator {
   /// @param X Input tensor with shape (n_dims, batch_size)
   /// @param v Tangent direction with shape (n_dims, batch_size)
   /// @param Jv Output Jv with shape (n_codims, batch_size) [output]
-  template <TensorLike Input, TensorLike Tangent, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Tangent, DenseTensorLike Output>
   void ForwardImpl(const Input& X, const Tangent& v, Output& Jv) const {
     using T = Output::ElementType;
     const int batch_size = X.GetSize() / n_dims_;
@@ -335,7 +335,7 @@ class Operator {
   /// @param X Input tensor with shape (n_dims, batch_size)
   /// @param z Adjoint vector with shape (n_codims, batch_size)
   /// @param JTz Output J^T z with shape (n_dims, batch_size) [output]
-  template <TensorLike Input, typename Adjoint, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Adjoint, DenseTensorLike Output>
   void BackwardImpl(const Input& X, const Adjoint& z, Output& JTz) const {
     using T = Output::ElementType;
     const int batch_size = X.GetSize() / n_dims_;
@@ -419,7 +419,7 @@ class Composition : public Operator<Composition<Lhs, Rhs>> {
 
  protected:
   /// @brief Evaluate composition: f(g(X))
-  template <TensorLike Input, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     using T = Output::ElementType;
     const int batch_size = X.GetSize() / this->n_dims_;
@@ -435,7 +435,7 @@ class Composition : public Operator<Composition<Lhs, Rhs>> {
   }
 
   /// @brief Compute derivative using chain rule
-  template <TensorLike Input, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     using T = Output::ElementType;
     const int batch_size = X.GetSize() / this->n_dims_;
@@ -462,7 +462,7 @@ class Composition : public Operator<Composition<Lhs, Rhs>> {
   }
 
   /// @brief Forward mode for composition using chain rule
-  template <TensorLike Input, TensorLike Tangent, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Tangent, DenseTensorLike Output>
   void ForwardImpl(const Input& X, const Tangent& v, Output& Jv) const {
     using T = Output::ElementType;
     const int batch_size = X.GetSize() / this->n_dims_;
@@ -480,7 +480,7 @@ class Composition : public Operator<Composition<Lhs, Rhs>> {
   }
 
   /// @brief Backward mode for composition using chain rule
-  template <TensorLike Input, TensorLike Adjoint, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Adjoint, DenseTensorLike Output>
   void BackwardImpl(const Input& X, const Adjoint& z, Output& JTz) const {
     using T = Output::ElementType;
     const int batch_size = X.GetSize() / this->n_dims_;
@@ -542,7 +542,7 @@ class Multiply : public Operator<Multiply<Lhs, Rhs>> {
   }
 
  protected:
-  template <TensorLike Input, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     using T = Output::ElementType;
     const int batch_size = X.GetSize() / this->n_dims_;
@@ -553,7 +553,7 @@ class Multiply : public Operator<Multiply<Lhs, Rhs>> {
     Y = F * G;
   }
 
-  template <TensorLike Input, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     using T = Output::ElementType;
     const int batch_size = X.GetSize() / this->n_dims_;
@@ -612,7 +612,7 @@ class Add : public Operator<Add<Lhs, Rhs>> {
   }
 
  protected:
-  template <TensorLike Input, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     using T = Output::ElementType;
     const int batch_size = X.GetSize() / this->n_dims_;
@@ -623,7 +623,7 @@ class Add : public Operator<Add<Lhs, Rhs>> {
     Y = F + G;
   }
 
-  template <TensorLike Input, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     using T = Output::ElementType;
     const int batch_size = X.GetSize() / this->n_dims_;

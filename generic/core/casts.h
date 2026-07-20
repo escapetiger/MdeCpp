@@ -11,13 +11,29 @@
 #define MDECPP_CASTS_H_
 
 #include <cstddef>
+#include <cctype>
+#include <exception>
 #include <limits>
 #include <memory>
+#include <sstream>
 #include <string>
+#include <type_traits>
 
 #include "generic/core/error.h"
 
 namespace mdecpp {
+
+namespace cast_detail {
+
+inline void VerifyConsumed(const std::string& s, std::size_t pos) {
+  while (pos < s.size() &&
+         std::isspace(static_cast<unsigned char>(s[pos])) != 0) {
+    ++pos;
+  }
+  MDECPP_VERIFY(pos == s.size(), "failed to consume full string: " << s);
+}
+
+}  // namespace cast_detail
 
 // ----------------------------------------------------------------------
 // Static casts
@@ -28,15 +44,23 @@ namespace mdecpp {
 /// @param x Value to convert
 /// @return String representation of the value
 template <typename T>
-inline std::string ToString(T x) {
-  return static_cast<std::string>(x);
+inline std::string ToString(const T& x) {
+  std::ostringstream out;
+  out << x;
+  MDECPP_VERIFY(!out.fail(), "failed to convert value to string");
+  return out.str();
+}
+
+template <>
+inline std::string ToString<std::string>(const std::string& x) {
+  return x;
 }
 
 /// @brief Convert a boolean value to a string.
 /// @param x Boolean value to convert
 /// @return "true" if x is true, "false" otherwise
 template <>
-inline std::string ToString<bool>(bool x) {
+inline std::string ToString<bool>(const bool& x) {
   return (x ? "true" : "false");
 }
 
@@ -46,7 +70,18 @@ inline std::string ToString<bool>(bool x) {
 /// @return Value of type T
 template <typename T>
 inline T FromString(std::string s) {
-  return static_cast<T>(s);
+  T value{};
+  std::istringstream in(s);
+  in >> value;
+  MDECPP_VERIFY(!in.fail(), "failed to convert string: " << s);
+  in >> std::ws;
+  MDECPP_VERIFY(in.eof(), "failed to consume full string: " << s);
+  return value;
+}
+
+template <>
+inline std::string FromString<std::string>(std::string s) {
+  return s;
 }
 
 /// @brief Convert a string to an int.
@@ -54,7 +89,15 @@ inline T FromString(std::string s) {
 /// @return Converted int value
 template <>
 inline int FromString<int>(std::string s) {
-  return std::stoi(s);
+  try {
+    std::size_t pos = 0;
+    int value = std::stoi(s, &pos);
+    cast_detail::VerifyConsumed(s, pos);
+    return value;
+  } catch (const std::exception&) {
+    MDECPP_VERIFY(false, "failed to convert string to int: " << s);
+    return 0;
+  }
 }
 
 /// @brief Convert a string to a float.
@@ -62,7 +105,15 @@ inline int FromString<int>(std::string s) {
 /// @return Converted float value
 template <>
 inline float FromString<float>(std::string s) {
-  return std::stof(s);
+  try {
+    std::size_t pos = 0;
+    float value = std::stof(s, &pos);
+    cast_detail::VerifyConsumed(s, pos);
+    return value;
+  } catch (const std::exception&) {
+    MDECPP_VERIFY(false, "failed to convert string to float: " << s);
+    return 0.0f;
+  }
 }
 
 /// @brief Convert a string to a double.
@@ -70,7 +121,15 @@ inline float FromString<float>(std::string s) {
 /// @return Converted double value
 template <>
 inline double FromString<double>(std::string s) {
-  return std::stod(s);
+  try {
+    std::size_t pos = 0;
+    double value = std::stod(s, &pos);
+    cast_detail::VerifyConsumed(s, pos);
+    return value;
+  } catch (const std::exception&) {
+    MDECPP_VERIFY(false, "failed to convert string to double: " << s);
+    return 0.0;
+  }
 }
 
 /// @brief Convert a string to a long double.
@@ -78,7 +137,15 @@ inline double FromString<double>(std::string s) {
 /// @return Converted long double value
 template <>
 inline long double FromString<long double>(std::string s) {
-  return std::stold(s);
+  try {
+    std::size_t pos = 0;
+    long double value = std::stold(s, &pos);
+    cast_detail::VerifyConsumed(s, pos);
+    return value;
+  } catch (const std::exception&) {
+    MDECPP_VERIFY(false, "failed to convert string to long double: " << s);
+    return 0.0L;
+  }
 }
 
 /// @brief Convert a string to a boolean.
@@ -86,7 +153,28 @@ inline long double FromString<long double>(std::string s) {
 /// @return Converted boolean value
 template <>
 inline bool FromString<bool>(std::string s) {
-  return !s.empty();
+  std::size_t first = 0;
+  while (first < s.size() &&
+         std::isspace(static_cast<unsigned char>(s[first])) != 0) {
+    ++first;
+  }
+  std::size_t last = s.size();
+  while (last > first &&
+         std::isspace(static_cast<unsigned char>(s[last - 1])) != 0) {
+    --last;
+  }
+  s = s.substr(first, last - first);
+  for (char& ch : s) {
+    if (ch >= 'A' && ch <= 'Z') {
+      ch = static_cast<char>(ch - 'A' + 'a');
+    }
+  }
+  if (s == "true" || s == "1" || s == "yes" || s == "on") return true;
+  if (s == "false" || s == "0" || s == "no" || s == "off" || s.empty()) {
+    return false;
+  }
+  MDECPP_VERIFY(false, "failed to convert string to bool: " << s);
+  return false;
 }
 
 /// @brief Convert a size_t value to an int.
@@ -123,7 +211,7 @@ constexpr To* DynamicCast(From* x) noexcept {
 /// @param x Reference to source object
 /// @return Reference to target object
 template <typename From, typename To>
-constexpr To& DynamicCast(From& x) noexcept {
+constexpr To& DynamicCast(From& x) {
   return dynamic_cast<To&>(x);
 }
 

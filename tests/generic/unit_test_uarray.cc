@@ -303,6 +303,18 @@ TEST(UArrayTest, CopyTo) {
   }
 }
 
+TEST(UArrayTest, CopyFromArrayResizesDestination) {
+  UArray<int> src({4, 5, 6});
+  UArray<int> dst({1, 2, 3, 4, 5});
+
+  dst.CopyFrom(src);
+
+  EXPECT_EQ(dst.GetSize(), 3);
+  for (int i = 0; i < src.GetSize(); ++i) {
+    EXPECT_EQ(dst[i], src[i]);
+  }
+}
+
 // ============================================================================
 // Print and serialization tests
 // ============================================================================
@@ -377,6 +389,7 @@ TEST(UArrayTest, EmptyArray) {
 
   EXPECT_EQ(arr.GetSize(), 0);
   EXPECT_FALSE(arr.OwnsData());
+  EXPECT_TRUE(arr.IsSorted());
 }
 
 // Test single element
@@ -385,6 +398,7 @@ TEST(UArrayTest, SingleElement) {
 
   EXPECT_EQ(arr.GetSize(), 1);
   EXPECT_EQ(arr[0], 42);
+  EXPECT_TRUE(arr.IsSorted());
 }
 
 // Test large array

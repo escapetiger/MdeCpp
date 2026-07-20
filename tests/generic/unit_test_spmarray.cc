@@ -11,10 +11,9 @@
 #include <algorithm>
 
 #include "common/common.h"
-#include "generic/array/spmarray.h"
+#include "generic/array/marray.h"
 #include "generic/array/spmindex.h"
 #include "generic/array/spmiterator.h"
-#include "generic/core/typedefs.h"
 
 namespace mdecpp {
 
@@ -594,6 +593,21 @@ TYPED_TEST(SparseMArrayTest, EmptyMatrix) {
 
   EXPECT_EQ(mat.GetNNZ(), 0);
   EXPECT_REAL_EQ(mat.GetSparsity(), 0.0);
+}
+
+TYPED_TEST(SparseMArrayTest, EmptyCompressedMatrixCanAccumulate) {
+  SpDMatrix<real_t, SparseLayoutStride> coo(DShape<2>(3, 3));
+  auto empty = coo.ToLayout<DefaultSparseLayout>();
+
+  SpDMatrix<real_t> diagonal(DShape<2>(3, 3));
+  std::vector<SparseTuple<real_t>> tuples;
+  tuples.emplace_back(UArray<int>{1, 1}, 2.0);
+  diagonal.SetFromTuples(tuples.begin(), tuples.end());
+
+  empty += diagonal;
+  EXPECT_EQ(empty.GetNNZ(), 1);
+  EXPECT_REAL_EQ(empty.At(1, 1), 2.0);
+  EXPECT_REAL_EQ(empty.At(0, 0), 0.0);
 }
 
 TYPED_TEST(SparseMArrayTest, EmptyTensor) {

@@ -136,7 +136,7 @@ struct SquareOp {
 /// @tparam T Element type
 template <typename T>
 struct EqualOp {
-  MDECPP_HOST_DEVICE constexpr bool operator()(const T& a, const T& b) const {
+  MDECPP_HOST_DEVICE bool operator()(const T& a, const T& b) const {
     return a == b;
   }
 };
@@ -145,7 +145,7 @@ struct EqualOp {
 /// @tparam T Element type
 template <typename T>
 struct NotEqualOp {
-  MDECPP_HOST_DEVICE constexpr bool operator()(const T& a, const T& b) const {
+  MDECPP_HOST_DEVICE bool operator()(const T& a, const T& b) const {
     return a != b;
   }
 };
@@ -203,11 +203,15 @@ struct FuzzyEqualOp {
       : tol_(tol) {}
 
   MDECPP_HOST_DEVICE bool operator()(const T& a, const T& b) const {
-    return AbsOp<T>()(a - b) <= tol_;
+    const T abs_a = AbsOp<T>()(a);
+    const T abs_b = AbsOp<T>()(b);
+    const T max_abs = abs_a < abs_b ? abs_b : abs_a;
+    const T scale = max_abs < T(1) ? T(1) : max_abs;
+    return AbsOp<T>()(a - b) <= tol_ * scale;
   }
 };
 
-/// @brief Fuzzy inequality functor: |a - b| >= tol
+/// @brief Fuzzy inequality functor: |a - b| > tol
 /// @tparam T Element type
 template <typename T>
 struct FuzzyNotEqualOp {
@@ -220,11 +224,15 @@ struct FuzzyNotEqualOp {
       : tol_(tol) {}
 
   MDECPP_HOST_DEVICE bool operator()(const T& a, const T& b) const {
-    return AbsOp<T>()(a - b) < tol_;
+    const T abs_a = AbsOp<T>()(a);
+    const T abs_b = AbsOp<T>()(b);
+    const T max_abs = abs_a < abs_b ? abs_b : abs_a;
+    const T scale = max_abs < T(1) ? T(1) : max_abs;
+    return AbsOp<T>()(a - b) > tol_ * scale;
   }
 };
 
-/// @brief Fuzzy less than functor: a <= b - tol
+/// @brief Fuzzy less than functor: a < b - tol
 /// @tparam T Element type
 template <typename T>
 struct FuzzyLessOp {
@@ -234,12 +242,16 @@ struct FuzzyLessOp {
       T tol = std::numeric_limits<T>::epsilon())
       : tol_(tol) {}
 
-  MDECPP_HOST_DEVICE constexpr bool operator()(const T& a, const T& b) const {
-    return a <= b - tol_;
+  MDECPP_HOST_DEVICE bool operator()(const T& a, const T& b) const {
+    const T abs_a = AbsOp<T>()(a);
+    const T abs_b = AbsOp<T>()(b);
+    const T max_abs = abs_a < abs_b ? abs_b : abs_a;
+    const T scale = max_abs < T(1) ? T(1) : max_abs;
+    return a < b - tol_ * scale;
   }
 };
 
-/// @brief Fuzzy greater than functor: a >= b + tol
+/// @brief Fuzzy greater than functor: a > b + tol
 /// @tparam T Element type
 template <typename T>
 struct FuzzyGreaterOp {
@@ -249,8 +261,12 @@ struct FuzzyGreaterOp {
       T tol = std::numeric_limits<T>::epsilon())
       : tol_(tol) {}
 
-  MDECPP_HOST_DEVICE constexpr bool operator()(const T& a, const T& b) const {
-    return a >= b + tol_;
+  MDECPP_HOST_DEVICE bool operator()(const T& a, const T& b) const {
+    const T abs_a = AbsOp<T>()(a);
+    const T abs_b = AbsOp<T>()(b);
+    const T max_abs = abs_a < abs_b ? abs_b : abs_a;
+    const T scale = max_abs < T(1) ? T(1) : max_abs;
+    return a > b + tol_ * scale;
   }
 };
 

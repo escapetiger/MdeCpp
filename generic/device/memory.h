@@ -191,7 +191,8 @@ class Memory {
     kValidHost = 1 << 4,
     kValidDevice = 1 << 5,
     kUseDevice = 1 << 6,
-    kAlias = 1 << 7
+    kAlias = 1 << 7,
+    kDeviceIntent = 1 << 8
   };
 
   int capacity_;
@@ -312,9 +313,9 @@ class Memory {
   /// @brief Reset to empty state with default memory type
   void Reset();
 
-  /// @brief Reset to empty state with specific memory type
-  /// @param host_mt Host memory type to use
-  void Reset(MemoryType host_mt);
+  /// @brief Reset to empty state with a preferred allocation type
+  /// @param mt Preferred memory type to use for future allocations
+  void Reset(MemoryType mt);
 
   /// @brief Check if memory is empty (null pointer)
   /// @return true if no memory is allocated

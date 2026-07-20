@@ -20,6 +20,10 @@
 #include <gtest/gtest.h>
 #include "generic/device/memory.h"
 
+#ifdef MDECPP_USE_CUDA
+#include "generic/device/cuda.h"
+#endif
+
 // ============================================================================
 // Memory Type Tags for Typed Tests
 // ============================================================================
@@ -48,6 +52,33 @@ using AllMemoryTypes = ::testing::Types<CPU>;
 
 namespace mdecpp {
 
+#ifdef MDECPP_USE_CUDA
+inline bool CudaRuntimeIsAvailable() {
+  static const bool available = [] {
+    int count = 0;
+    cudaError_t err = cudaGetDeviceCount(&count);
+    if (err != cudaSuccess || count <= 0) {
+      cudaGetLastError();
+      return false;
+    }
+
+    void* ptr = nullptr;
+    err = cudaMalloc(&ptr, 1);
+    if (err != cudaSuccess) {
+      cudaGetLastError();
+      return false;
+    }
+    err = cudaFree(ptr);
+    if (err != cudaSuccess) {
+      cudaGetLastError();
+      return false;
+    }
+    return true;
+  }();
+  return available;
+}
+#endif
+
 // ============================================================================
 // Base Test Fixture Template
 // ============================================================================
@@ -60,6 +91,16 @@ namespace mdecpp {
 template <typename MemType>
 class BaseTest : public ::testing::Test {
  protected:
+  void SetUp() override {
+#ifdef MDECPP_USE_CUDA
+    if constexpr (MemType::value == MemoryType::kDevice) {
+      if (!CudaRuntimeIsAvailable()) {
+        GTEST_SKIP() << "CUDA runtime is unavailable for GPU typed tests";
+      }
+    }
+#endif
+  }
+
   /// @brief The memory type for this test instance
   static constexpr MemoryType kMemType = MemType::value;
 };

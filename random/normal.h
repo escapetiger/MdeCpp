@@ -12,11 +12,11 @@
 
 #include <type_traits>
 
-#include "generic/core/concepts.h"
 #include "generic/core/error.h"
 #include "generic/array/marray.h"
 #include "generic/array/mlayout.h"
 #include "random/generator.h"
+#include "algebra/blas.h"
 
 namespace mdecpp {
 
@@ -75,7 +75,7 @@ class NormalSampler : public RandomSampler<T, Generator> {
   /// @brief Sample into a 1D buffer (vector)
   /// @tparam Buffer TensorLike type (must be 1D)
   /// @param buffer Output buffer for samples
-  template <TensorLike Buffer>
+  template <DenseTensorLike Buffer>
     requires(Buffer::GetRank() == 1)
   void Sample(Buffer& buffer) {
     const int m = buffer.GetSize();
@@ -93,7 +93,7 @@ class NormalSampler : public RandomSampler<T, Generator> {
   /// @brief Sample into a 2D buffer (matrix)
   /// @tparam Buffer TensorLike type (must be 2D)
   /// @param buffer Output buffer for samples (matrix)
-  template <TensorLike Buffer>
+  template <DenseTensorLike Buffer>
     requires(Buffer::GetRank() == 2)
   void Sample(Buffer& buffer) {
     if constexpr (std::is_same_v<DefaultLayout, LayoutLeft>) {
@@ -103,21 +103,14 @@ class NormalSampler : public RandomSampler<T, Generator> {
       MDECPP_VERIFY(n <= mean_.GetSize(),
                     "Buffer dimension exceeds distribution dimension");
 
-      // Generate m samples of n-dimensional vectors
+      // Allocate once outside the loop to avoid m heap allocations
+      DVector<T> z(n), row(n);
       for (int i = 0; i < m; ++i) {
-        // Generate standard normal samples
-        DVector<T> z(n);
-        for (int k = 0; k < n; ++k) {
-          z[k] = this->generator_->Next();
-        }
-        // Transform: x = mean + L * z (L is lower triangular)
-        for (int j = 0; j < n; ++j) {
-          T sum = 0.0;
-          for (int k = 0; k <= j; ++k) {
-            sum += transform_(j, k) * z[k];
-          }
-          buffer(i, j) = mean_[j] + sum;
-        }
+        for (int k = 0; k < n; ++k) z[k] = this->generator_->Next();
+        // row = L * z  (upper-triangular zeros in transform_ contribute nothing)
+        MatMul(transform_, z, row);
+        row += mean_;
+        for (int j = 0; j < n; ++j) buffer(i, j) = row[j];
       }
     } else {
       const int m = buffer.GetExtent(1);  // Dimension
@@ -126,21 +119,14 @@ class NormalSampler : public RandomSampler<T, Generator> {
       MDECPP_VERIFY(m <= mean_.GetSize(),
                     "Buffer dimension exceeds distribution dimension");
 
-      // Generate n samples of m-dimensional vectors
+      // Allocate once outside the loop to avoid n heap allocations
+      DVector<T> z(m), row(m);
       for (int i = 0; i < n; ++i) {
-        // Generate standard normal samples
-        DVector<T> z(m);
-        for (int k = 0; k < m; ++k) {
-          z[k] = this->generator_->Next();
-        }
-        // Transform: x = mean + L * z (L is lower triangular)
-        for (int j = 0; j < m; ++j) {
-          T sum = 0.0;
-          for (int k = 0; k <= j; ++k) {
-            sum += transform_(j, k) * z[k];
-          }
-          buffer(i, j) = mean_[j] + sum;
-        }
+        for (int k = 0; k < m; ++k) z[k] = this->generator_->Next();
+        // row = L * z  (upper-triangular zeros in transform_ contribute nothing)
+        MatMul(transform_, z, row);
+        row += mean_;
+        for (int j = 0; j < m; ++j) buffer(i, j) = row[j];
       }
     }
   }

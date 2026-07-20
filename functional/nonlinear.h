@@ -51,17 +51,10 @@ class Maxwellian : public Operator<Maxwellian<T>> {
       : Base(n_dims, 1), temperature_(temperature), center_(n_dims) {
     MDECPP_VERIFY(temperature > T(0), "Temperature must be positive");
 
-    T* center_data = center_.Write();
     if (center != nullptr) {
-      const T* input_center = center->Read();
-      for (int i = 0; i < n_dims; ++i) {
-        center_data[i] = input_center[i];
-      }
+      center_.CopyFrom(*center);
     } else {
-      // Default to origin
-      for (int i = 0; i < n_dims; ++i) {
-        center_data[i] = T(0);
-      }
+      center_.SetZeros();
     }
 
     // Precompute normalization constant: 1 / (2πT)^{d/2}
@@ -93,12 +86,7 @@ class Maxwellian : public Operator<Maxwellian<T>> {
   void SetCenter(const Vector& center) {
     MDECPP_VERIFY(center.GetSize() == this->n_dims_,
                   "Center dimension must match n_dims");
-
-    T* center_data = center_.Write();
-    const T* input_center = center.Read();
-    for (int i = 0; i < this->n_dims_; ++i) {
-      center_data[i] = input_center[i];
-    }
+    center_ = center;
   }
 
  protected:
@@ -110,22 +98,16 @@ class Maxwellian : public Operator<Maxwellian<T>> {
   /// @param Y Output data (1 × batch_size)
   ///
   /// Evaluates f(x) = (1/(2πT)^{d/2}) exp(-||x-center||²/(2T))
-  template <typename Input, typename Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     const int batch_size = X.GetSize() / this->n_dims_;
-    const T* X_data = X.Read();
     T* Y_data = Y.Write();
-    const T* center_data = center_.Read();
 
+    // Allocate once; reused across batch iterations
+    DVector<T> diff(this->n_dims_);
     for (int i = 0; i < batch_size; ++i) {
-      // Compute ||x - center||²
-      T dist_sq = T(0);
-      for (int k = 0; k < this->n_dims_; ++k) {
-        T diff = X_data[k + i * this->n_dims_] - center_data[k];
-        dist_sq += diff * diff;
-      }
-
-      // f(x) = normalization * exp(-dist²/(2T))
+      diff = X.Slice(1, i) - center_;  // diff = X[:,i] - center
+      T dist_sq = diff.Dot(diff);
       Y_data[i] = normalization_ * std::exp(-dist_sq / (T(2) * temperature_));
     }
   }
@@ -139,30 +121,22 @@ class Maxwellian : public Operator<Maxwellian<T>> {
   /// @param dim Dimension index for partial derivative
   ///
   /// Computes ∂f/∂x_dim = -(x_dim - center_dim)/T · f(x)
-  template <typename Input, typename Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     MDECPP_VERIFY(dim >= 0 && dim < this->n_dims_,
                   "Dimension index out of range");
 
     const int batch_size = X.GetSize() / this->n_dims_;
-    const T* X_data = X.Read();
     T* dY_data = dY.Write();
-    const T* center_data = center_.Read();
 
+    // Allocate once; reused across batch iterations
+    DVector<T> diff(this->n_dims_);
     for (int i = 0; i < batch_size; ++i) {
-      // Compute ||x - center||²
-      T dist_sq = T(0);
-      for (int k = 0; k < this->n_dims_; ++k) {
-        T diff = X_data[k + i * this->n_dims_] - center_data[k];
-        dist_sq += diff * diff;
-      }
-
-      // f(x) = normalization * exp(-dist²/(2T))
+      diff = X.Slice(1, i) - center_;  // diff = X[:,i] - center
+      T dist_sq = diff.Dot(diff);
       T f_val = normalization_ * std::exp(-dist_sq / (T(2) * temperature_));
-
-      // ∂f/∂x_dim = -(x_dim - center_dim)/T · f(x)
-      T dx_dim = X_data[dim + i * this->n_dims_] - center_data[dim];
-      dY_data[i] = -(dx_dim / temperature_) * f_val;
+      // ∂f/∂x_dim = -(x_dim - center_dim)/T · f(x); diff[dim] gives x_dim - center_dim
+      dY_data[i] = -(diff[dim] / temperature_) * f_val;
     }
   }
 

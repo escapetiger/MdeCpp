@@ -10,14 +10,17 @@
 #ifndef VPFP_GLOBALS_H_
 #define VPFP_GLOBALS_H_
 
+#include <algorithm>
+#include <cmath>
 #include <string>
 #include <filesystem>
+#include <vector>
 
 #include "mdecpp.h"
 
 using mdecpp::Delete;
 using mdecpp::FuzzyEqual;
-using mdecpp::FuzzyLt;
+using mdecpp::FuzzyLess;
 using mdecpp::LUP;
 using mdecpp::LUPSolve;
 using mdecpp::merr;
@@ -27,6 +30,60 @@ using mdecpp::OptionParser;
 using mdecpp::Print;
 using mdecpp::Timer;
 using mdecpp::TimeUnit;
+
+inline bool FuzzyLt(double a, double b) { return FuzzyLess(a, b); }
+
+inline void LUP(double** A, double** L, double** U, int* P, int n) {
+  for (int i = 0; i < n; ++i) {
+    P[i] = i;
+    for (int j = 0; j < n; ++j) {
+      L[i][j] = 0.0;
+      U[i][j] = A[i][j];
+    }
+    L[i][i] = 1.0;
+  }
+
+  for (int k = 0; k < n; ++k) {
+    int pivot = k;
+    double pivot_abs = std::abs(U[k][k]);
+    for (int i = k + 1; i < n; ++i) {
+      const double candidate = std::abs(U[i][k]);
+      if (candidate > pivot_abs) {
+        pivot = i;
+        pivot_abs = candidate;
+      }
+    }
+    MDECPP_VERIFY(pivot_abs > 0.0, "Singular matrix in VPFP LUP");
+    if (pivot != k) {
+      std::swap(U[pivot], U[k]);
+      for (int j = 0; j < k; ++j) std::swap(L[pivot][j], L[k][j]);
+      std::swap(P[pivot], P[k]);
+    }
+
+    for (int i = k + 1; i < n; ++i) {
+      L[i][k] = U[i][k] / U[k][k];
+      U[i][k] = 0.0;
+      for (int j = k + 1; j < n; ++j) {
+        U[i][j] -= L[i][k] * U[k][j];
+      }
+    }
+  }
+}
+
+inline void LUPSolve(double** L, double** U, int* P, double* b, int n,
+                     double* x) {
+  std::vector<double> y(n);
+  for (int i = 0; i < n; ++i) {
+    double value = b[P[i]];
+    for (int j = 0; j < i; ++j) value -= L[i][j] * y[j];
+    y[i] = value / L[i][i];
+  }
+  for (int i = n - 1; i >= 0; --i) {
+    double value = y[i];
+    for (int j = i + 1; j < n; ++j) value -= U[i][j] * x[j];
+    x[i] = value / U[i][i];
+  }
+}
 
 template <typename T>
 using Variable = mdecpp::Variable<T>;

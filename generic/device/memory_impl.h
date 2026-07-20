@@ -23,11 +23,21 @@ inline void Memory<T>::Reset() {
 }
 
 template <typename T>
-inline void Memory<T>::Reset(MemoryType host_mt) {
+inline void Memory<T>::Reset(MemoryType mt) {
   h_ptr_ = nullptr;
-  h_mt_ = host_mt;
   capacity_ = 0;
-  flags_ = 0;
+  if (mt == MemoryType::kDefault) {
+    h_mt_ = MemoryManager::GetHostMemoryType();
+    flags_ = 0;
+  } else if (IsHostMemory(mt)) {
+    h_mt_ = mt;
+    flags_ = 0;
+  } else {
+    MDECPP_VERIFY(IsDeviceMemory(mt),
+                  "invalid memory type for reset: " << static_cast<int>(mt));
+    h_mt_ = MemoryManager::GetDualMemoryType(mt);
+    flags_ = kDeviceIntent;
+  }
 }
 
 template <typename T>
@@ -292,7 +302,13 @@ inline void Memory<T>::SyncAlias(const Memory& base, int alias_size) const {
 
 template <typename T>
 inline MemoryType Memory<T>::GetMemoryType() const {
-  if (h_ptr_ == nullptr || !(flags_ & kValidDevice)) {
+  if (h_ptr_ == nullptr) {
+    if (flags_ & kDeviceIntent) {
+      return MemoryManager::GetDualMemoryType(h_mt_);
+    }
+    return h_mt_;
+  }
+  if (!(flags_ & kValidDevice)) {
     return h_mt_;
   }
   return MemoryManager::GetDeviceMemoryType_(h_ptr_, flags_ & kAlias);

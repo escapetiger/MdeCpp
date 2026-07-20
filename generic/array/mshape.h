@@ -11,25 +11,45 @@
 #define MDECPP_MSHAPE_H_
 
 #include <initializer_list>
+#include <limits>
+#include <cstdint>
+#include <type_traits>
 
 #include "generic/core/error.h"
-#include "generic/core/typedefs.h"
-#include "generic/core/concepts.h"
+#include "generic/core/globals.h"
 
 namespace mdecpp {
+
+template <int... Extents>
+class MShape;
+
+namespace details {
+
+template <typename Sequence>
+struct DShapeAlias;
+
+template <int... Extents>
+struct DShapeAlias<std::integer_sequence<int, Extents...>> {
+  using Type = MShape<Extents...>;
+};
+
+}  // namespace details
+
+template <int Rank>
+using DShape = typename details::DShapeAlias<DynamicExtents<Rank>>::Type;
 
 /// @brief Multi-dimensional shape with static or dynamic extents
 ///
 /// MShape<Extents...> represents the shape of a multi-dimensional array.
-/// Each extent can be:
-/// - A positive integer for static (compile-time) size
-/// - kDynamicExtent for dynamic (runtime) size
+/// Release-supported shapes are either fully static or fully dynamic:
+/// - MShape<3, 4> for static compile-time extents
+/// - DShape<2> / MShape<kDynamicExtent, kDynamicExtent> for runtime extents
 ///
 /// @tparam Extents Extent for each dimension (static or kDynamicExtent)
 ///
 /// @par Storage:
-/// Only dynamic extents consume storage. Static extents are pure compile-time
-/// information.
+/// Fully dynamic shapes store one runtime extent per dimension. Fully static
+/// shapes consume no meaningful runtime storage.
 ///
 /// @par Usage Examples:
 /// @code
@@ -39,17 +59,19 @@ namespace mdecpp {
 /// // Fully dynamic shape
 /// mdecpp::MShape<kDynamicExtent, kDynamicExtent> dyn_shape(3, 4);
 ///
-/// // Mixed shape (static first dimension, dynamic second)
-/// mdecpp::MShape<3, kDynamicExtent> mixed_shape(4);
+/// // Mixed shapes such as MShape<3, kDynamicExtent> are intentionally
+/// // unsupported. Use either MShape<3, 4> or DShape<2>.
 /// @endcode
 template <int... Extents>
 class MShape {
  public:
   /// @brief Get the rank (number of dimensions)
-  static constexpr int GetRank() { return sizeof...(Extents); }
+  static MDECPP_HOST_DEVICE constexpr int GetRank() {
+    return sizeof...(Extents);
+  }
 
   /// @brief Get the number of dynamic extents
-  static constexpr int GetDynamicRank() {
+  static MDECPP_HOST_DEVICE constexpr int GetDynamicRank() {
     if constexpr (sizeof...(Extents) == 0) {
       return 0;  // Rank-0 shape has no dynamic extents
     } else {
@@ -57,22 +79,38 @@ class MShape {
     }
   }
 
-  /// @brief Check if shape has any dynamic extents
-  static constexpr bool IsDynamic() { return GetDynamicRank() == GetRank(); }
+  /// @brief Check if all extents are runtime dynamic
+  static MDECPP_HOST_DEVICE constexpr bool IsDynamic() {
+    return GetDynamicRank() == GetRank();
+  }
 
   /// @brief Check if shape has only static extents
-  static constexpr bool IsStatic() { return GetDynamicRank() == 0; }
+  static MDECPP_HOST_DEVICE constexpr bool IsStatic() {
+    return GetDynamicRank() == 0;
+  }
+
+  /// @brief Check if this shape is supported by the release API.
+  static MDECPP_HOST_DEVICE constexpr bool IsSupported() {
+    return IsStatic() || IsDynamic();
+  }
 
   /// @brief Get effective number of dimensions for array sizing
-  static constexpr int GetNDims() { return GetRank() > 0 ? GetRank() : 1; }
+  static MDECPP_HOST_DEVICE constexpr int GetNDims() {
+    return GetRank() > 0 ? GetRank() : 1;
+  }
 
   /// @brief Get effective number of stored extents
-  static constexpr int GetNumDynamicExtents() {
+  static MDECPP_HOST_DEVICE constexpr int GetNumDynamicExtents() {
     return GetDynamicRank() > 0 ? GetDynamicRank() : 1;
   }
 
   /// @brief Default constructor
   constexpr MShape() {
+    MDECPP_STATIC_ASSERT(IsSupported(),
+                         "Mixed static/dynamic MShape extents are unsupported. "
+                         "Use a fully static MShape or a fully dynamic DShape.");
+    MDECPP_STATIC_ASSERT(AreStaticExtentsValid(),
+                         "Static MShape extents must be positive.");
     // Zero-initialize dynamic extents
     if constexpr (GetDynamicRank() > 0) {
       for (int i = 0; i < GetDynamicRank(); ++i) {
@@ -88,6 +126,9 @@ class MShape {
   constexpr explicit MShape(DExtents... extents) {
     MDECPP_STATIC_ASSERT(GetDynamicRank() > 0,
                          "MShape must have dynamic extents.");
+    MDECPP_STATIC_ASSERT(IsSupported(),
+                         "Mixed static/dynamic MShape extents are unsupported. "
+                         "Use a fully static MShape or a fully dynamic DShape.");
     if constexpr (GetDynamicRank() > 0) {
       InitExtents(0, extents...);
     }
@@ -98,9 +139,12 @@ class MShape {
   constexpr explicit MShape(const int* extents) {
     MDECPP_STATIC_ASSERT(GetDynamicRank() > 0,
                          "MShape must have dynamic extents.");
+    MDECPP_STATIC_ASSERT(IsSupported(),
+                         "Mixed static/dynamic MShape extents are unsupported. "
+                         "Use a fully static MShape or a fully dynamic DShape.");
     if constexpr (GetDynamicRank() > 0) {
       for (int i = 0; i < GetDynamicRank(); ++i) {
-        extents_[i] = extents[i];
+        SetDynamicExtent(i, extents[i]);
       }
     }
   }
@@ -110,11 +154,17 @@ class MShape {
   constexpr MShape(std::initializer_list<int> extents) {
     MDECPP_STATIC_ASSERT(GetDynamicRank() > 0,
                          "MShape must have dynamic extents.");
+    MDECPP_STATIC_ASSERT(IsSupported(),
+                         "Mixed static/dynamic MShape extents are unsupported. "
+                         "Use a fully static MShape or a fully dynamic DShape.");
     if constexpr (GetDynamicRank() > 0) {
+      MDECPP_VERIFY(static_cast<int>(extents.size()) == GetDynamicRank(),
+                    "Dynamic shape requires exactly "
+                        << GetDynamicRank() << " extents, got "
+                        << extents.size());
       int i = 0;
       for (int val : extents) {
-        extents_[i++] = val;
-        if (i >= GetDynamicRank()) break;
+        SetDynamicExtent(i++, val);
       }
     }
   }
@@ -122,38 +172,46 @@ class MShape {
   /// @brief Get extent in dimension dim
   /// @param dim Dimension index (0 to GetRank()-1)
   /// @return Extent in dimension dim
-  constexpr int GetExtent(int dim) const {
-    MDECPP_ASSERT(dim < GetRank(), "extent index out of bounds");
+  MDECPP_HOST_DEVICE constexpr int GetExtent(int dim) const {
+#if !defined(__CUDA_ARCH__)
+    MDECPP_ASSERT(dim >= 0 && dim < GetRank(), "extent index out of bounds");
+#endif
     if constexpr (GetRank() == 0) {
       return 1;  // Rank-0 shape: scalar with size 1
+    } else if constexpr (IsDynamic()) {
+      return extents_[dim];
     } else {
       constexpr int static_extents[GetRank()] = {Extents...};
-      int dynamic_idx = 0;
-      for (int j = 0; j < GetRank(); ++j) {
-        if (j == dim) {
-          return (static_extents[j] == kDynamicExtent) ? extents_[dynamic_idx]
-                                                       : static_extents[j];
-        }
-        if (static_extents[j] == kDynamicExtent) {
-          dynamic_idx++;
-        }
-      }
-      return 0;
+      return static_extents[dim];
     }
   }
 
   /// @brief Get shape as an array of extents
-  constexpr int* GetExtents() { return extents_; }
-  constexpr const int* GetExtents() const { return extents_; }
+  MDECPP_HOST_DEVICE constexpr int* GetExtents() { return extents_; }
+  MDECPP_HOST_DEVICE constexpr const int* GetExtents() const {
+    return extents_;
+  }
 
   /// @brief Array-style access to extent
-  constexpr int operator[](int dim) const { return GetExtent(dim); }
+  MDECPP_HOST_DEVICE constexpr int operator[](int dim) const {
+    return GetExtent(dim);
+  }
 
   /// @brief Get total size (product of all extents)
-  constexpr int GetSize() const {
+  MDECPP_HOST_DEVICE constexpr int GetSize() const {
     int result = 1;
     for (int i = 0; i < GetRank(); ++i) {
-      result *= GetExtent(i);
+      const int extent = GetExtent(i);
+#if !defined(__CUDA_ARCH__)
+      MDECPP_VERIFY(extent >= 0, "Shape extent must be non-negative.");
+#endif
+      if (extent != 0) {
+#if !defined(__CUDA_ARCH__)
+        MDECPP_VERIFY(result <= std::numeric_limits<int>::max() / extent,
+                      "Shape size overflows int.");
+#endif
+      }
+      result *= extent;
     }
     return result;
   }
@@ -162,11 +220,38 @@ class MShape {
   /// Storage for dynamic extents only
   int extents_[GetNumDynamicExtents()];
 
+  static constexpr bool AreStaticExtentsValid() {
+    if constexpr (sizeof...(Extents) == 0) {
+      return true;
+    } else {
+      return ((Extents > 0 || Extents == kDynamicExtent) && ...);
+    }
+  }
+
+  constexpr void SetDynamicExtent(int dim, int extent) {
+    MDECPP_VERIFY(extent >= 0, "Dynamic extent must be non-negative: "
+                                   << extent);
+    extents_[dim] = extent;
+  }
+
+  template <Integral Extent>
+  constexpr void SetDynamicExtentValue(int dim, Extent extent) {
+    if constexpr (std::is_signed_v<Extent>) {
+      MDECPP_VERIFY(extent >= 0, "Dynamic extent must be non-negative: "
+                                     << extent);
+    }
+    MDECPP_VERIFY(
+        static_cast<std::uintmax_t>(extent) <=
+            static_cast<std::uintmax_t>(std::numeric_limits<int>::max()),
+        "Dynamic extent exceeds int range: " << extent);
+    extents_[dim] = static_cast<int>(extent);
+  }
+
   /// @brief Helper: Initialize single dynamic extent
   template <typename Extent>
   constexpr void InitExtents(int dim, Extent extent) {
     if constexpr (GetDynamicRank() > 0) {
-      extents_[dim] = static_cast<int>(extent);
+      SetDynamicExtentValue(dim, extent);
     }
   }
 
@@ -174,11 +259,33 @@ class MShape {
   template <typename First, typename... Rest>
   constexpr void InitExtents(int dim, First first, Rest... rest) {
     if constexpr (GetDynamicRank() > 0) {
-      extents_[dim] = static_cast<int>(first);
+      SetDynamicExtentValue(dim, first);
       InitExtents(dim + 1, rest...);
     }
   }
 };
+
+template <typename T>
+struct IsMShape : std::false_type {};
+
+template <int... Extents>
+struct IsMShape<MShape<Extents...>> : std::true_type {};
+
+template <typename Shape>
+concept StaticShape = std::decay_t<Shape>::IsStatic();
+
+template <typename Shape>
+concept DynamicShape = std::decay_t<Shape>::IsDynamic();
+
+template <typename Shape>
+concept SupportedShape = std::decay_t<Shape>::IsSupported();
+
+template <typename Shape>
+concept HighRankShape = (std::decay_t<Shape>::GetRank() > 1);
+
+template <typename Shape, int Rank>
+concept AlignedShape = std::decay_t<Shape>::IsStatic() ||
+                       (std::decay_t<Shape>::GetDynamicRank() == Rank);
 
 /// @brief Implementation details for shape manipulations
 namespace details {

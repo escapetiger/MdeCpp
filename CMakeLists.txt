@@ -26,6 +26,30 @@ if (USER_CONFIG_LOADED)
 endif()
 message(STATUS "Loading USER_CONFIG = ${USER_CONFIG} (${USER_CONFIG_LOADED})")
 
+# User configuration files often set options as regular variables, e.g.
+# `set(MDECPP_USE_CUDA ON)`. Mirror those values back into the cache so CMake's
+# reported options, generated config headers, and build logic stay consistent.
+function(mdecpp_sync_bool_cache name doc)
+  if (DEFINED ${name})
+    set(${name} "${${name}}" CACHE BOOL "${doc}" FORCE)
+  endif()
+endfunction()
+
+mdecpp_sync_bool_cache(BUILD_SHARED_LIBS
+  "Enable shared library build of MDECPP")
+mdecpp_sync_bool_cache(MDECPP_DEBUG "Enable the debug mode")
+mdecpp_sync_bool_cache(MDECPP_USE_EXCEPTION "Enable the exceptions")
+mdecpp_sync_bool_cache(MDECPP_USE_GTEST "Enable the GoogleTest library")
+mdecpp_sync_bool_cache(MDECPP_USE_EIGEN "Enable the Eigen library")
+mdecpp_sync_bool_cache(MDECPP_USE_MKL "Enable the MKL library")
+mdecpp_sync_bool_cache(MDECPP_USE_OPENMP "Enable the OpenMP backend")
+mdecpp_sync_bool_cache(MDECPP_USE_MPI "Enable the MPI backend")
+mdecpp_sync_bool_cache(MDECPP_USE_CUDA "Enable the CUDA backend")
+mdecpp_sync_bool_cache(MDECPP_USE_TESTING "Enable the ctest framework for testing")
+mdecpp_sync_bool_cache(MDECPP_USE_EXAMPLES "Build all of the examples")
+mdecpp_sync_bool_cache(MDECPP_USE_MINIAPPS "Build all of the miniapps")
+mdecpp_sync_bool_cache(MDECPP_USE_BENCHMARKS "Build all of the benchmarks")
+
 # Allow overwriting of the compiler by setting CXX/MPICXX on the command line or
 # in user.cmake.
 if (NOT CMAKE_CXX_COMPILER)
@@ -272,7 +296,7 @@ message(STATUS "MDECPP git string: ${MDECPP_GIT_STRING}")
 # Headers and sources
 set(SOURCES "")
 set(HEADERS "")
-set(MDECPP_SOURCE_DIRS generic random algebra functional)
+set(MDECPP_SOURCE_DIRS generic random algebra functional geometry integrate mesh fem odeint analyze visualize simulate)
 
 foreach(DIR IN LISTS MDECPP_SOURCE_DIRS)
   add_subdirectory(${DIR})
@@ -402,12 +426,23 @@ else()
   add_subdirectory(miniapps EXCLUDE_FROM_ALL)
 endif()
 
+# Create a target for benchmarks. They are excluded from the default build unless
+# MDECPP_USE_BENCHMARKS is enabled.
+set(MDECPP_ALL_BENCHMARKS_TARGET_NAME benchmarks)
+add_mdecpp_target(${MDECPP_ALL_BENCHMARKS_TARGET_NAME} ${MDECPP_USE_BENCHMARKS})
+if (MDECPP_USE_BENCHMARKS)
+  add_subdirectory(benchmarks)
+else()
+  add_subdirectory(benchmarks EXCLUDE_FROM_ALL)
+endif()
+
 # Target to build all executables, i.e. everything.
 add_custom_target(exec)
 add_dependencies(exec
   ${MDECPP_ALL_TESTS_TARGET_NAME}
   ${MDECPP_ALL_EXAMPLES_TARGET_NAME}
-  ${MDECPP_ALL_MINIAPPS_TARGET_NAME})
+  ${MDECPP_ALL_MINIAPPS_TARGET_NAME}
+  ${MDECPP_ALL_BENCHMARKS_TARGET_NAME})
 # Here, we want to "add_dependencies(test exec)". However, dependencies for
 # 'test' (and other built-in targets) can not be added with add_dependencies():
 #  - https://gitlab.kitware.com/cmake/cmake/issues/8438

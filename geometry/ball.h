@@ -47,19 +47,23 @@
 /// double volume = ball.Magnitude();  // volume ≈ 33.51
 /// @endcode
 
+#include <cmath>
+#include <limits>
 #include <utility>
-#include "generic/core/numeric.h"
+
 #include "generic/array/marray.h"
-#include "geometry/geometry.h"
+#include "generic/core/numeric.h"
+#include "geometry/gobject.h"
+#include "geometry/sphere.h"
 
 namespace mdecpp {
 
-template <typename T>
-class Ball : public Geometry<Ball<T>> {
+template <FloatingPoint T>
+class Ball : public GShape<T, Ball<T>> {
  public:
   using Self = Ball<T>;
-  using Base = Geometry<Self>;
-  friend class Geometry<Self>;
+  using Base = GShape<T, Self>;
+  friend class GShape<T, Self>;
 
  public:
   /// @brief Default constructor for Ball
@@ -69,40 +73,36 @@ class Ball : public Geometry<Ball<T>> {
   /// @param center Center of the ball
   /// @param radius Radius of the ball
   Ball(const DVector<T>& center, T radius)
-      : Base(center.GetExtent(0)), center_(center), radius_(radius) {}
+      : Base(center.GetExtent(0)), center_(center), radius_(radius) {
+    MDECPP_VERIFY(center.GetSize() > 0, "Ball dimension must be positive");
+    MDECPP_VERIFY(radius >= T(0), "Ball radius must be non-negative");
+  }
 
   /// @brief Destructor
-  virtual ~Ball() = default;
+  ~Ball() = default;
 
   /// @brief Calculate the magnitude (measure) of the ball
   /// @return Volume of the ball
-  T Magnitude() const override {
+  T MagnitudeImpl() const {
     const int n = this->n_dims_;
-    T volume;
-    if (n % 2 == 0) {
-      // Even dimensions
-      int k = n / 2;
-      volume = std::pow(M_PI, k);
-      volume *= std::pow(radius_, n);
-      volume /= T(std::tgamma(k + 1));
-    } else {
-      // Odd dimensions
-      int k = (n - 1) / 2;
-      volume = std::pow(2, n);
-      volume *= std::pow(M_PI, k);
-      volume *= std::pow(radius_, n);
-      volume *= T(std::tgamma(k + 1));
-      volume /= T(std::tgamma(n + 1));
-    }
-    return volume;
+    const T half_n = T(n) / T(2);
+    return std::pow(Pi(), half_n) * std::pow(radius_, n) /
+           std::tgamma(half_n + T(1));
   }
 
   /// @brief Set center of the ball
   /// @param center New center vector
-  void SetCenter(const DVector<T>& center) { center_ = center; }
+  void SetCenter(const DVector<T>& center) {
+    MDECPP_VERIFY(center.GetSize() == this->n_dims_,
+                  "Center dimension mismatch");
+    center_ = center;
+  }
 
   /// @brief Set radius of the ball
-  void SetRadius(T radius) { radius_ = radius; }
+  void SetRadius(T radius) {
+    MDECPP_VERIFY(radius >= T(0), "Ball radius must be non-negative");
+    radius_ = radius;
+  }
 
   /// @brief Get center of the ball
   DVector<T>& GetCenter() { return center_; }
@@ -122,6 +122,9 @@ class Ball : public Geometry<Ball<T>> {
     high += radius_;
     return {low, high};
   }
+
+  /// @brief Get the boundary sphere of the ball.
+  Sphere<T> GetBoundary() const { return Sphere<T>(center_, radius_); }
 
   /// @brief Convert Cartesian to spherical coordinates
   ///
@@ -150,6 +153,7 @@ class Ball : public Geometry<Ball<T>> {
   /// @param n_dims Number of dimensions
   /// @return Ball representing the unit ball
   static Ball<T> Unit(int n_dims) {
+    MDECPP_VERIFY(n_dims >= 1, "Dimension must be a positive integer");
     DVector<T> center(n_dims);
     center.SetZeros();
     T radius = T(1);
@@ -160,131 +164,198 @@ class Ball : public Geometry<Ball<T>> {
   DVector<T> center_;  ///< Center of the ball
   T radius_;           ///< Radius of the ball
 
+  static T Pi() { return std::acos(T(-1)); }
+
+  T BoundaryTolerance() const {
+    return GObject<T>::Tolerance();
+  }
+
   /// @brief Implementation of IsInside
   /// @tparam Input Input tensor type
   /// @tparam Output Output tensor type
-  template <typename Input, typename Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void IsInsideImpl(const Input& X, Output& Y) const {
     const int np = X.GetExtent(1);
+    const auto& x_map = X.GetMap();
+    const auto& y_map = Y.GetMap();
+    const T* x_data = X.HostRead();
+    const T* center_data = center_.HostRead();
+    using OutT = typename Output::ValueType;
+    OutT* y_data = Y.HostWrite();
+    const T radius_sq = Square(radius_);
     for (int i = 0; i < np; ++i) {
       T dist_sq = T(0);
       for (int d = 0; d < this->n_dims_; ++d) {
-        T diff = X(d, i) - center_(d);
+        const T diff = x_data[x_map(d, i)] - center_data[d];
         dist_sq += diff * diff;
       }
-      Y(i) = FuzzyLT(dist_sq, Square(radius_)) ? T(1) : T(0);
+      y_data[y_map(i)] = (dist_sq < radius_sq) ? OutT(1) : OutT(0);
     }
   }
 
   /// @brief Implementation of IsOnBoundary
   /// @tparam Input Input tensor type
   /// @tparam Output Output tensor type
-  template <typename Input, typename Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void IsOnBoundaryImpl(const Input& X, Output& Y) const {
     const int np = X.GetExtent(1);
+    const auto& x_map = X.GetMap();
+    const auto& y_map = Y.GetMap();
+    const T* x_data = X.HostRead();
+    const T* center_data = center_.HostRead();
+    using OutT = typename Output::ValueType;
+    OutT* y_data = Y.HostWrite();
+    const T radius_sq = Square(radius_);
+    const T tol = BoundaryTolerance();
     for (int i = 0; i < np; ++i) {
       T dist_sq = T(0);
       for (int d = 0; d < this->n_dims_; ++d) {
-        T diff = X(d, i) - center_(d);
+        const T diff = x_data[x_map(d, i)] - center_data[d];
         dist_sq += diff * diff;
       }
-      Y(i) = FuzzyEQ(dist_sq, Square(radius_)) ? T(1) : T(0);
+      y_data[y_map(i)] =
+          (std::abs(dist_sq - radius_sq) <= tol) ? OutT(1) : OutT(0);
     }
   }
 };
 
-template <typename T>
+template <FloatingPoint T>
 template <typename Input, typename Output>
 void Ball<T>::CartesianToSpherical(const Input& C, Output& S) const {
   const int nd = this->n_dims_;
+  const int np = C.GetExtent(1);
+  MDECPP_VERIFY(C.GetRank() == 2 && S.GetRank() == 2,
+                "Coordinate arrays must have rank 2");
+  MDECPP_VERIFY(C.GetExtent(0) == nd && S.GetExtent(0) == nd,
+                "Coordinate dimension mismatch");
+  MDECPP_VERIFY(S.GetExtent(1) == np, "Point count mismatch");
+
+  const auto& c_map = C.GetMap();
+  const auto& s_map = S.GetMap();
+  const T* c_data = C.HostRead();
+  const T* center_data = center_.HostRead();
+  T* s_data = S.HostWrite();
 
   if (nd == 1) {
-    S.CopyFrom(C);
+    for (int j = 0; j < np; ++j) {
+      s_data[s_map(0, j)] = c_data[c_map(0, j)];
+    }
     return;
   }
 
-  const int np = C.GetExtent(1);
-
-  // Translate to ball-centered coordinates
-  Input Ct(C);
+  DMatrix<T> local(nd, np);
+  T* local_data = local.HostWrite();
+  const auto& local_map = local.GetMap();
   for (int j = 0; j < np; ++j) {
     for (int i = 0; i < nd; ++i) {
-      Ct(i, j) = C(i, j) - center_(i);
+      local_data[local_map(i, j)] = c_data[c_map(i, j)] - center_data[i];
     }
   }
 
-  S.SetZeros();
+  for (int j = 0; j < np; ++j) {
+    for (int i = 0; i < nd; ++i) {
+      s_data[s_map(i, j)] = T(0);
+    }
+  }
   for (int j = 0; j < np; ++j) {
     // Compute radius
     T r = T(0);
     for (int i = 0; i < nd; ++i) {
-      r += Ct(i, j) * Ct(i, j);
+      const T value = local_data[local_map(i, j)];
+      r += value * value;
     }
     r = std::sqrt(r);
-    S(0, j) = r;
+    MDECPP_VERIFY(r <= radius_ + BoundaryTolerance(),
+                  "Input points must be inside or on the boundary");
+    s_data[s_map(0, j)] = r;
 
     if (r > T(0)) {
       // Compute angles (polar and azimuthal)
       for (int i = 1; i < nd - 1; ++i) {
         T p = T(0);
         for (int k = i - 1; k < nd; ++k) {
-          p += Ct(k, j) * Ct(k, j);
+          const T value = local_data[local_map(k, j)];
+          p += value * value;
         }
         p = std::sqrt(p);
 
         if (p > T(0)) {
-          S(i, j) = std::acos(Ct(i - 1, j) / p);
+          s_data[s_map(i, j)] =
+              std::acos(local_data[local_map(i - 1, j)] / p);
         }
       }
 
       // Last angle (azimuthal in 2D plane)
-      T angle = std::atan2(Ct(nd - 1, j), Ct(nd - 2, j));
+      T angle = std::atan2(local_data[local_map(nd - 1, j)],
+                           local_data[local_map(nd - 2, j)]);
       if (angle < T(0)) {
-        angle += T(2 * M_PI);
+        angle += T(2) * Pi();
       }
-      S(nd - 1, j) = angle;
+      s_data[s_map(nd - 1, j)] = angle;
     }
   }
 }
 
-template <typename T>
+template <FloatingPoint T>
 template <typename Input, typename Output>
 void Ball<T>::SphericalToCartesian(const Input& S, Output& C) const {
   const int np = S.GetExtent(1);
   const int nd = this->n_dims_;
+  MDECPP_VERIFY(S.GetRank() == 2 && C.GetRank() == 2,
+                "Coordinate arrays must have rank 2");
+  MDECPP_VERIFY(S.GetExtent(0) == nd && C.GetExtent(0) == nd,
+                "Coordinate dimension mismatch");
+  MDECPP_VERIFY(C.GetExtent(1) == np, "Point count mismatch");
+
+  const auto& s_map = S.GetMap();
+  const auto& c_map = C.GetMap();
+  const T* s_data = S.HostRead();
+  const T* center_data = center_.HostRead();
+  T* c_data = C.HostWrite();
 
   if (nd == 1) {
-    C.CopyFrom(S);
+    for (int j = 0; j < np; ++j) {
+      c_data[c_map(0, j)] = s_data[s_map(0, j)];
+    }
     return;
   }
 
   // Validate input
   for (int j = 0; j < np; ++j) {
-    MDECPP_VERIFY(S(0, j) >= T(0), "Radius must be non-negative");
+    MDECPP_VERIFY(s_data[s_map(0, j)] >= T(0),
+                  "Radius must be non-negative");
+    for (int a = 1; a < nd - 1; ++a) {
+      const T angle = s_data[s_map(a, j)];
+      MDECPP_VERIFY(angle >= T(0) && angle <= Pi(),
+                    "First n-2 angles must be in the range [0, pi]");
+    }
+    const T azimuth = s_data[s_map(nd - 1, j)];
+    MDECPP_VERIFY(azimuth >= T(0) && azimuth <= T(2) * Pi(),
+                  "Last angle must be in the range [0, 2*pi]");
   }
 
   // Convert to Cartesian
   for (int j = 0; j < np; ++j) {
-    const T r = S(0, j);
+    const T r = s_data[s_map(0, j)];
 
     for (int i = 0; i < nd - 1; ++i) {
       T u = T(1);
       for (int k = 0; k < i; ++k) {
-        u *= std::sin(S(k + 1, j));
+        u *= std::sin(s_data[s_map(k + 1, j)]);
       }
-      C(i, j) = r * u * std::cos(S(i + 1, j));
+      c_data[c_map(i, j)] = r * u * std::cos(s_data[s_map(i + 1, j)]);
     }
 
     // Last coordinate
     T u = T(1);
     for (int k = 0; k < nd - 1; ++k) {
-      u *= std::sin(S(k + 1, j));
+      u *= std::sin(s_data[s_map(k + 1, j)]);
     }
-    C(nd - 1, j) = r * u;
+    c_data[c_map(nd - 1, j)] = r * u;
 
     // Translate from ball-centered to global coordinates
     for (int i = 0; i < nd; ++i) {
-      C(i, j) += center_(i);
+      c_data[c_map(i, j)] += center_data[i];
     }
   }
 }

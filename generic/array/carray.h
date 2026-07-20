@@ -41,11 +41,24 @@
 #include <utility>
 #include <string>
 #include <tuple>
+#include <type_traits>
 
 #include "generic/core/error.h"
-#include "generic/core/typedefs.h"
+#include "generic/core/globals.h"
 
 namespace mdecpp {
+
+template <typename T, int N>
+struct CPointerTree;
+
+template <typename T, int N = 1>
+using CPointer = typename CPointerTree<T, N>::ElementType;
+
+template <typename T, int... Extents>
+struct CArrayTree;
+
+template <typename T, int... Extents>
+using CArray = typename CArrayTree<T, Extents...>::ContainerType;
 
 /// @brief Nested C pointer type builder
 ///
@@ -96,6 +109,34 @@ struct CArrayTree<T, Size> {
   using ContainerType = T[Size];
 };
 
+namespace details {
+
+template <typename T, int N = kDynamicExtent>
+struct CVectorTraits {
+  MDECPP_STATIC_ASSERT(N >= 0 || N == kDynamicExtent,
+                       "N must be >= 0 or kDynamicExtent (-1).");
+  using ContainerType =
+      std::conditional_t<(N >= 0), CArray<T, 1, N>, CPointer<T, 1>>;
+};
+
+template <typename T, int M = kDynamicExtent, int N = kDynamicExtent>
+struct CMatrixTraits {
+  MDECPP_STATIC_ASSERT((M >= 0 || M == kDynamicExtent),
+                       "Row extent must be >= 0 or kDynamicExtent (-1).");
+  MDECPP_STATIC_ASSERT((N >= 0 || N == kDynamicExtent),
+                       "Column extent must be >= 0 or kDynamicExtent (-1).");
+  using ContainerType = std::conditional_t<(M >= 0 && N >= 0),
+                                           CArray<T, 2, M, N>, CPointer<T, 2>>;
+};
+
+}  // namespace details
+
+template <typename T, int N = kDynamicExtent>
+using CVector = typename details::CVectorTraits<T, N>::ContainerType;
+
+template <typename T, int M = kDynamicExtent, int N = kDynamicExtent>
+using CMatrix = typename details::CMatrixTraits<T, M, N>::ContainerType;
+
 /// @brief Implementation details for C array allocation and printing
 ///
 /// This namespace contains helper structures for:
@@ -134,6 +175,7 @@ struct CPointerManager {
   static void New(CPointer<T, N>& ptr, Extents... extents) {
     auto [nl, nh] = GetLastExtent(extents...);
     int size = nh - nl + 1;
+    MDECPP_VERIFY(size >= 0, "Invalid CPointer extent range.");
 
     // Allocate array with offset for negative indexing
     CPointer<T, N - 1>* raw_ptr = new CPointer<T, N - 1>[size];
@@ -196,6 +238,7 @@ struct CPointerManager<T, 1> {
   static void New(CPointer<T, 1>& ptr, Extents... extents) {
     auto [nl, nh] = GetLastExtent(extents...);
     int size = nh - nl + 1;
+    MDECPP_VERIFY(size >= 0, "Invalid CPointer extent range.");
 
     // Allocate array with offset for negative indexing
     T* raw_ptr = new T[size];
@@ -304,6 +347,8 @@ struct CArrayManager<T, N, Size> {
 /// @see Delete
 template <typename T, typename... Extents>
 void New(CPointer<T, sizeof...(Extents) / 2>& ptr, Extents... extents) {
+  MDECPP_STATIC_ASSERT(sizeof...(Extents) % 2 == 0,
+                       "New requires low/high extent pairs.");
   details::CPointerManager<T, sizeof...(Extents) / 2>::New(ptr, extents...);
 }
 
@@ -329,6 +374,8 @@ void New(CPointer<T, sizeof...(Extents) / 2>& ptr, Extents... extents) {
 /// @see New
 template <typename T, typename... Extents>
 void Delete(CPointer<T, sizeof...(Extents) / 2>& ptr, Extents... extents) {
+  MDECPP_STATIC_ASSERT(sizeof...(Extents) % 2 == 0,
+                       "Delete requires low/high extent pairs.");
   details::CPointerManager<T, sizeof...(Extents) / 2>::Delete(ptr, extents...);
 }
 
@@ -356,6 +403,8 @@ void Delete(CPointer<T, sizeof...(Extents) / 2>& ptr, Extents... extents) {
 template <typename T, typename... Extents>
 void Print(std::ostream& os, const CPointer<T, sizeof...(Extents) / 2>& ptr,
            Extents... extents) {
+  MDECPP_STATIC_ASSERT(sizeof...(Extents) % 2 == 0,
+                       "Print requires low/high extent pairs.");
   details::CPointerManager<T, sizeof...(Extents) / 2>::Print(os, ptr,
                                                              extents...);
 }

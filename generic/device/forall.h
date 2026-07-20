@@ -65,7 +65,8 @@ namespace mdecpp {
   CuWrap1d(N, [=] MDECPP_DEVICE(int i) { __VA_ARGS__ })
 #else
 #define MDECPP_CUDA_FORALL(i, N, ...) \
-  do {                            \
+  do {                                \
+    MDECPP_ABORT("CUDA forall requested but CUDA is not enabled."); \
   } while (false)
 #endif
 
@@ -93,6 +94,7 @@ namespace mdecpp {
 // OpenMP backend
 template <typename HBody>
 void OmpWrap(const int N, HBody &&h_body) {
+  MDECPP_VERIFY(N >= 0, "Forall loop size must be non-negative.");
 #ifdef MDECPP_USE_OPENMP
 #pragma omp parallel for
   for (int k = 0; k < N; k++) {
@@ -206,6 +208,7 @@ template <const int Dim, typename DLambda, typename HLambda>
 inline void ForallWrap(const bool use_dev, const int N, DLambda &&d_body,
                        HLambda &&h_body, const int X = 0, const int Y = 0,
                        const int Z = 0, const int G = 0) {
+  MDECPP_VERIFY(N >= 0, "Forall loop size must be non-negative.");
   MDECPP_CONTRACT_VAR(X);
   MDECPP_CONTRACT_VAR(Y);
   MDECPP_CONTRACT_VAR(Z);
@@ -218,6 +221,11 @@ inline void ForallWrap(const bool use_dev, const int N, DLambda &&d_body,
 #if defined(MDECPP_USE_CUDA) && defined(__CUDACC__)
   if (Device::Allows(Backend::kCuda)) {
     return CuWrap<Dim>::run(N, d_body, X, Y, Z, G);
+  }
+#elif defined(MDECPP_USE_CUDA)
+  if (Device::Allows(Backend::kCuda)) {
+    MDECPP_ABORT("CUDA backend requested from a translation unit that was not "
+                 "compiled by the CUDA compiler.");
   }
 #endif
 

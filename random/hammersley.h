@@ -12,7 +12,8 @@
 
 #include <type_traits>
 
-#include "generic/core/concepts.h"
+#include "generic/array/concepts.h"
+#include "generic/core/error.h"
 #include "generic/array/mlayout.h"
 #include "generic/core/numeric.h"
 #include "generic/array/uarray.h"
@@ -40,9 +41,26 @@ template <FloatingPoint T, typename Generator = UniformGenerator<T>>
 class HammersleySampler : public RandomSampler<T, Generator> {
  protected:
   using Base = RandomSampler<T, Generator>;
+  static int ValidateMaxDim(int max_dim) {
+    MDECPP_VERIFY(max_dim > 0, "Hammersley max dimension must be positive");
+    return max_dim;
+  }
+
+  static int ValidateBaseDim(int base_dim) {
+    MDECPP_VERIFY(base_dim >= 0,
+                  "Hammersley base dimension must be non-negative");
+    return base_dim;
+  }
+
+  static T ComputeInvMaxSamples(int max_samples) {
+    MDECPP_VERIFY(max_samples > 0,
+                  "Hammersley max sample count must be positive");
+    return T(1) / T(max_samples);
+  }
+
   T inv_max_samples_;               ///< 1 / max_samples for first dimension
   UArray<int> base_;                ///< Prime bases for dimensions > 0
-  UArray<const int*> permutation_;  ///< Permutations for scrambling
+  UArray<int> permutation_offset_;  ///< Offsets into permutation cache
   int base_dim_;                    ///< Base dimension offset
 
  public:
@@ -53,10 +71,10 @@ class HammersleySampler : public RandomSampler<T, Generator> {
   explicit HammersleySampler(int max_samples, int max_dim = 10,
                              int base_dim = 0)
       : Base(),
-        base_(max_dim - 1),
-        permutation_(max_dim - 1),
-        base_dim_(base_dim),
-        inv_max_samples_(T(1) / T(max_samples)) {
+        inv_max_samples_(ComputeInvMaxSamples(max_samples)),
+        base_(ValidateMaxDim(max_dim) - 1),
+        permutation_offset_(ValidateMaxDim(max_dim) - 1),
+        base_dim_(ValidateBaseDim(base_dim)) {
     Init(max_dim);
   }
 
@@ -68,17 +86,17 @@ class HammersleySampler : public RandomSampler<T, Generator> {
   explicit HammersleySampler(Generator* generator, int max_samples,
                              int max_dim = 10, int base_dim = 0)
       : Base(generator),
-        base_(max_dim - 1),
-        permutation_(max_dim - 1),
-        base_dim_(base_dim),
-        inv_max_samples_(T(1) / T(max_samples)) {
+        inv_max_samples_(ComputeInvMaxSamples(max_samples)),
+        base_(ValidateMaxDim(max_dim) - 1),
+        permutation_offset_(ValidateMaxDim(max_dim) - 1),
+        base_dim_(ValidateBaseDim(base_dim)) {
     Init(max_dim);
   }
 
   /// @brief Sample into a 1D buffer (vector)
   /// @tparam Buffer TensorLike type (must be 1D)
   /// @param buffer Output buffer for samples (length m)
-  template <TensorLike Buffer>
+  template <DenseTensorLike Buffer>
     requires(Buffer::GetRank() == 1)
   void Sample(Buffer& buffer) {
     const int m = buffer.GetSize();
@@ -91,7 +109,7 @@ class HammersleySampler : public RandomSampler<T, Generator> {
   /// @brief Sample into a 2D buffer (matrix)
   /// @tparam Buffer TensorLike type (must be 2D)
   /// @param buffer Output buffer for samples (matrix)
-  template <TensorLike Buffer>
+  template <DenseTensorLike Buffer>
     requires(Buffer::GetRank() == 2)
   void Sample(Buffer& buffer) {
     if constexpr (std::is_same_v<DefaultLayout, LayoutLeft>) {
@@ -119,13 +137,15 @@ class HammersleySampler : public RandomSampler<T, Generator> {
 
  private:
   void Init(int max_dim) {
-    Prime::Get().Find(base_dim_ + max_dim, true);
+    const int prime_count = base_dim_ + max_dim;
+    Prime::Get().Find(prime_count, true);
+    LowDiscrepancyPermutation::Get().EnsureSize(prime_count);
     const int* primes = Prime::Get().GetData();
     const int* prime_sums = Prime::Get().GetCumsum();
-    const int* permutation = LowDiscrepancyPermutation::Get().GetData();
     for (int i = 0; i < max_dim - 1; ++i) {
-      base_[i] = primes[base_dim_ + i];
-      permutation_[i] = (const int*)(&permutation[prime_sums[base_dim_ + i]]);
+      const int prime_index = base_dim_ + i + 1;
+      base_[i] = primes[prime_index];
+      permutation_offset_[i] = prime_sums[prime_index - 1];
     }
   }
 
@@ -134,8 +154,10 @@ class HammersleySampler : public RandomSampler<T, Generator> {
       return Variate<T>(offset * inv_max_samples_);
     }
     int dim_offset = base_dim_ + dim - 1;
+    const int* permutation = LowDiscrepancyPermutation::Get().GetData() +
+                             permutation_offset_[dim - 1];
     T radical_inverse = RadicalInverse<T>(dim_offset, base_[dim - 1],
-                                          permutation_[dim - 1], offset);
+                                          permutation, offset);
     return Variate<T>(radical_inverse);
   }
 };

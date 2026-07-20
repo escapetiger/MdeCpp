@@ -33,11 +33,12 @@
 /// - SparseLayoutLeft (CSC) when MDECPP_USE_ROW_MAJOR is not defined
 /// - SparseLayoutRight (CSR) when MDECPP_USE_ROW_MAJOR is defined
 
+#include <type_traits>
 #include <vector>
 
 #include "generic/core/error.h"
-#include "generic/core/typedefs.h"
-#include "generic/core/concepts.h"
+#include "generic/core/globals.h"
+#include "generic/array/mshape.h"
 #include "generic/array/uarray.h"
 
 namespace mdecpp {
@@ -55,6 +56,10 @@ namespace mdecpp {
 template <typename Shape, typename Derived>
 class SparseLayoutMapBase {
  public:
+  MDECPP_STATIC_ASSERT(Shape::IsSupported(),
+                       "Sparse layout maps support only fully static or fully "
+                       "dynamic MShape extents.");
+
   /// @brief Get the rank (number of dimensions)
   static constexpr int GetRank() { return Shape::GetRank(); }
 
@@ -68,7 +73,8 @@ class SparseLayoutMapBase {
 
   /// @brief Get extent in dimension dim
   constexpr int GetExtent(int dim) const {
-    MDECPP_ASSERT(dim < GetRank(), "Dimension index out of bounds");
+    MDECPP_VERIFY(dim >= 0 && dim < GetRank(),
+                  "Dimension index out of bounds");
     return shape_.GetExtent(dim);
   }
 
@@ -164,7 +170,7 @@ struct SparseLayoutLeft {
     /// @brief Get inner indices array for dimension dim (mutable)
     /// @param dim Dimension index (0 to rank-2)
     UArray<int>& GetInnerIndices(int dim) {
-      MDECPP_ASSERT(dim >= 0 && dim < static_cast<int>(inner_indices_.size()),
+      MDECPP_VERIFY(dim >= 0 && dim < static_cast<int>(inner_indices_.size()),
                     "Dimension index out of bounds");
       return inner_indices_[dim];
     }
@@ -172,7 +178,7 @@ struct SparseLayoutLeft {
     /// @brief Get inner indices array for dimension dim (const)
     /// @param dim Dimension index (0 to rank-2)
     const UArray<int>& GetInnerIndices(int dim) const {
-      MDECPP_ASSERT(dim >= 0 && dim < static_cast<int>(inner_indices_.size()),
+      MDECPP_VERIFY(dim >= 0 && dim < static_cast<int>(inner_indices_.size()),
                     "Dimension index out of bounds");
       return inner_indices_[dim];
     }
@@ -300,7 +306,7 @@ struct SparseLayoutRight {
     /// @brief Get inner indices array for dimension dim (mutable)
     /// @param dim Dimension index (0 to rank-2)
     UArray<int>& GetInnerIndices(int dim) {
-      MDECPP_ASSERT(dim >= 0 && dim < static_cast<int>(inner_indices_.size()),
+      MDECPP_VERIFY(dim >= 0 && dim < static_cast<int>(inner_indices_.size()),
                     "Dimension index out of bounds");
       return inner_indices_[dim];
     }
@@ -308,7 +314,7 @@ struct SparseLayoutRight {
     /// @brief Get inner indices array for dimension dim (const)
     /// @param dim Dimension index (0 to rank-2)
     const UArray<int>& GetInnerIndices(int dim) const {
-      MDECPP_ASSERT(dim >= 0 && dim < static_cast<int>(inner_indices_.size()),
+      MDECPP_VERIFY(dim >= 0 && dim < static_cast<int>(inner_indices_.size()),
                     "Dimension index out of bounds");
       return inner_indices_[dim];
     }
@@ -430,7 +436,7 @@ struct SparseLayoutStride {
     /// @brief Get indices array for dimension dim (mutable)
     /// @param dim Dimension index (0 to rank-1)
     UArray<int>& GetIndices(int dim) {
-      MDECPP_ASSERT(dim >= 0 && dim < static_cast<int>(indices_.size()),
+      MDECPP_VERIFY(dim >= 0 && dim < static_cast<int>(indices_.size()),
                     "Dimension index out of bounds");
       return indices_[dim];
     }
@@ -438,7 +444,7 @@ struct SparseLayoutStride {
     /// @brief Get indices array for dimension dim (const)
     /// @param dim Dimension index (0 to rank-1)
     const UArray<int>& GetIndices(int dim) const {
-      MDECPP_ASSERT(dim >= 0 && dim < static_cast<int>(indices_.size()),
+      MDECPP_VERIFY(dim >= 0 && dim < static_cast<int>(indices_.size()),
                     "Dimension index out of bounds");
       return indices_[dim];
     }
@@ -500,6 +506,27 @@ struct SparseLayoutStride {
     }
   };
 };
+
+#ifdef MDECPP_USE_ROW_MAJOR
+using DefaultSparseLayout = SparseLayoutRight;
+#else
+using DefaultSparseLayout = SparseLayoutLeft;
+#endif
+
+template <typename T>
+struct IsSparseLayout : std::false_type {};
+
+template <>
+struct IsSparseLayout<SparseLayoutLeft> : std::true_type {};
+
+template <>
+struct IsSparseLayout<SparseLayoutRight> : std::true_type {};
+
+template <>
+struct IsSparseLayout<SparseLayoutStride> : std::true_type {};
+
+template <typename T>
+concept SparseLayoutLike = IsSparseLayout<T>::value;
 
 }  // namespace mdecpp
 

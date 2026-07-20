@@ -14,3 +14,8 @@ set(MINIAPPS_COMMON_SOURCES "")
 set(MINIAPPS_COMMON_HEADERS "")
 
 add_subdirectory(vpfp)
+add_subdirectory(poisson)
+add_subdirectory(advection)
+add_subdirectory(diffusion)
+add_subdirectory(radiation)
+add_subdirectory(plasma)

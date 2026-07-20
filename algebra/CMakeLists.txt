@@ -14,6 +14,7 @@ list(APPEND HDRS
     decomp.h
     blas.h
     lapack.h
+    types.h
 )
 
 if (MDECPP_USE_EIGEN)

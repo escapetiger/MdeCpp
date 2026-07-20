@@ -11,8 +11,7 @@
 #define MDECPP_MITERATOR_H_
 
 #include "generic/core/error.h"
-#include "generic/core/typedefs.h"
-#include "generic/core/concepts.h"
+#include "generic/core/globals.h"
 #include "generic/array/mshape.h"
 #include "generic/array/mlayout.h"
 #include "generic/array/mindex.h"
@@ -21,16 +20,17 @@ namespace mdecpp {
 
 /// @brief Multi-dimensional index iterator with layout support
 ///
-/// MIterator iterates over all indices in canonical column-major order,
-/// regardless of the memory layout. It provides access to both linear
-/// and multi-dimensional indices at each position.
+/// MIterator iterates over all indices in the order implied by the layout for
+/// contiguous maps, and in canonical column-major index order for strided
+/// views. It provides access to both linear and multi-dimensional indices at
+/// each position.
 ///
 /// @tparam Shape Multi-dimensional shape
 /// @tparam Layout Memory layout policy
 ///
 /// @par Iteration Order:
-/// Always canonical column-major (first dimension varies fastest),
-/// independent of memory layout.
+/// LayoutLeft uses column-major order, LayoutRight uses row-major order, and
+/// LayoutStride uses canonical column-major index order with strided offsets.
 ///
 /// @par Usage:
 /// @code
@@ -45,7 +45,7 @@ namespace mdecpp {
 ///   ++iter;
 /// }
 /// @endcode
-template <typename Shape, typename Layout>
+template <typename Shape, typename Layout = DefaultLayout>
 class MIterator {
  public:
   using MapType = typename Layout::template Map<Shape>;
@@ -192,7 +192,7 @@ class MIterator {
 
     iter_count_++;
 
-    if constexpr (std::is_same_v<DefaultLayout, LayoutLeft>) {
+    if constexpr (std::is_same_v<Layout, LayoutLeft>) {
       // Column-major: first dimension varies fastest
       for (int dim = 0; dim < Shape::GetRank(); ++dim) {
         if (multi_index[dim] + 1 < shape.GetExtent(dim)) {
@@ -203,9 +203,21 @@ class MIterator {
           multi_index[dim] = 0;
         }
       }
-    } else {
+    } else if constexpr (std::is_same_v<Layout, LayoutRight>) {
       // Row-major: last dimension varies fastest
       for (int dim = Shape::GetRank() - 1; dim >= 0; --dim) {
+        if (multi_index[dim] + 1 < shape.GetExtent(dim)) {
+          multi_index[dim]++;
+          index_.SetOffset(map.Fold(multi_index), false);
+          return;
+        } else {
+          multi_index[dim] = 0;
+        }
+      }
+    } else {
+      // Strided views iterate in canonical column-major index order while
+      // computing offsets through the stride map.
+      for (int dim = 0; dim < Shape::GetRank(); ++dim) {
         if (multi_index[dim] + 1 < shape.GetExtent(dim)) {
           multi_index[dim]++;
           index_.SetOffset(map.Fold(multi_index), false);
@@ -221,6 +233,12 @@ class MIterator {
   int limit_;        ///< Total size to iterate
   int iter_count_;   ///< Current iteration position (0 to limit_-1)
 };
+
+template <int... Extents>
+using SIterator = MIterator<MShape<Extents...>>;
+
+template <int Rank>
+using DIterator = MIterator<DShape<Rank>>;
 
 }  // namespace mdecpp
 

@@ -11,7 +11,7 @@
 #include <algorithm>
 #include <sstream>
 #include "common/common.h"
-#include "generic/array/dsmarray.h"
+#include "generic/array/marray.h"
 
 namespace mdecpp {
 
@@ -135,6 +135,16 @@ TYPED_TEST(MArrayTest, ScalarAssignment) {
   const int* vec_ptr = vec.Read(vec.UseDevice());
   for (int i = 0; i < 10; ++i) {
     EXPECT_EQ(vec_ptr[i], 42);
+  }
+}
+
+TYPED_TEST(MArrayTest, ConvertedScalarAssignment) {
+  DVector<real_t> vec(this->kMemType, 4);
+  vec = 2;
+
+  const real_t* vec_ptr = vec.Read(vec.UseDevice());
+  for (int i = 0; i < 4; ++i) {
+    EXPECT_REAL_EQ(vec_ptr[i], 2.0);
   }
 }
 
@@ -435,6 +445,15 @@ TYPED_TEST(MArrayTest, SaveAndLoadMatrix) {
 // ============================================================================
 // Memory Type Tests
 // ============================================================================
+
+TEST(MemoryTest, EmptyDeviceMemoryKeepsHostMetadataValid) {
+  Memory<int> memory(MemoryType::kDevice);
+
+  EXPECT_TRUE(IsHostMemory(memory.GetHostMemoryType()));
+  EXPECT_EQ(memory.GetMemoryType(), MemoryType::kDevice);
+
+  memory.Delete();
+}
 
 TYPED_TEST(MArrayTest, GetMemoryType) {
   DVector<int> vec(this->kMemType, 10);
@@ -1178,6 +1197,47 @@ TYPED_TEST(MArrayTest, BroadcastAddSameSize) {
   EXPECT_EQ(result[4], 55);
 }
 
+TYPED_TEST(MArrayTest, BroadcastSameShapeAcrossLayoutsUsesLogicalIndices) {
+  DMatrix<int, LayoutLeft> col_major(this->kMemType, 2, 3);
+  DMatrix<int, LayoutRight> row_major(this->kMemType, 2, 3);
+
+  for (int i = 0; i < 2; ++i) {
+    for (int j = 0; j < 3; ++j) {
+      col_major(i, j) = 10 * i + j;
+      row_major(i, j) = 100 + 10 * i + j;
+    }
+  }
+
+  col_major += row_major;
+
+  for (int i = 0; i < 2; ++i) {
+    for (int j = 0; j < 3; ++j) {
+      EXPECT_EQ(col_major(i, j), 100 + 20 * i + 2 * j);
+    }
+  }
+}
+
+TYPED_TEST(MArrayTest, AssignmentAcrossLayoutsResizesDynamicDestination) {
+  DMatrix<int, LayoutLeft> col_major(this->kMemType, 2, 3);
+  DMatrix<int, LayoutRight> row_major(this->kMemType);
+
+  for (int i = 0; i < 2; ++i) {
+    for (int j = 0; j < 3; ++j) {
+      col_major(i, j) = 10 * i + j;
+    }
+  }
+
+  row_major = col_major;
+
+  EXPECT_EQ(row_major.GetExtent(0), 2);
+  EXPECT_EQ(row_major.GetExtent(1), 3);
+  for (int i = 0; i < 2; ++i) {
+    for (int j = 0; j < 3; ++j) {
+      EXPECT_EQ(row_major(i, j), 10 * i + j);
+    }
+  }
+}
+
 TYPED_TEST(MArrayTest, ViewBroadcastOperations) {
   // Test that views can participate in broadcast operations
   DMatrix<int> mat(this->kMemType, 3, 4);
@@ -1479,6 +1539,22 @@ TYPED_TEST(MArrayTest, MinimumReduction) {
 
   real_t min_val = x.Minimum();
   EXPECT_REAL_EQ(min_val, 2.0);
+}
+
+TYPED_TEST(MArrayTest, DotAcrossLayoutsUsesLogicalIndices) {
+  DMatrix<real_t, LayoutLeft> col_major(this->kMemType, 2, 3);
+  DMatrix<real_t, LayoutRight> row_major(this->kMemType, 2, 3);
+
+  real_t expected = 0.0_r;
+  for (int i = 0; i < 2; ++i) {
+    for (int j = 0; j < 3; ++j) {
+      col_major(i, j) = static_cast<real_t>(10 * i + j);
+      row_major(i, j) = static_cast<real_t>(100 + 10 * i + j);
+      expected += col_major(i, j) * row_major(i, j);
+    }
+  }
+
+  EXPECT_REAL_EQ(col_major.Dot(row_major), expected);
 }
 
 // ============================================================================

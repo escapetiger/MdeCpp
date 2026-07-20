@@ -8,13 +8,84 @@
 // ============================================================================
 
 #include <gtest/gtest.h>
+#include <limits>
 #include <fstream>
 #include <sstream>
 #include <filesystem>
 #include "common/common.h"
+#include "generic/core/casts.h"
+#include "generic/core/numeric.h"
+#include "generic/core/string.h"
+#include "generic/utility/config.h"
 #include "generic/utility/optparser.h"
 
 namespace mdecpp {
+
+namespace {
+
+#ifdef MDECPP_USE_EXCEPTION
+#define EXPECT_MDECPP_FAILURE(statement) EXPECT_THROW(statement, ErrorException)
+#else
+#define EXPECT_MDECPP_FAILURE(statement) EXPECT_DEATH(statement, "MDECPP")
+#endif
+
+}  // namespace
+
+// ============================================================================
+// Core utility tests
+// ============================================================================
+
+TEST(CoreStringTest, TrimCommentsCaseAndPositiveInt) {
+  EXPECT_EQ(Trim(" \tAlpha \r\n"), "Alpha");
+  EXPECT_EQ(RemoveComment("value = 3 # comment"), "value = 3 ");
+  EXPECT_EQ(RemoveComment("value = 3 ; comment", ';'), "value = 3 ");
+  EXPECT_TRUE(EqualsIgnoreCase("Periodic", "periodic"));
+  EXPECT_FALSE(EqualsIgnoreCase("Periodic", "dirichlet"));
+  EXPECT_TRUE(IsDigitAscii('7'));
+  EXPECT_FALSE(IsDigitAscii('x'));
+  EXPECT_EQ(ParsePositiveInt("12345"), 12345);
+  EXPECT_MDECPP_FAILURE(ParsePositiveInt("12x"));
+}
+
+TEST(CoreCastsTest, FromStringConsumesCompleteInput) {
+  EXPECT_EQ(FromString<int>(" 42 "), 42);
+  EXPECT_DOUBLE_EQ(FromString<double>(" 2.5 "), 2.5);
+  EXPECT_TRUE(FromString<bool>(" YES "));
+  EXPECT_FALSE(FromString<bool>(" off "));
+
+  EXPECT_MDECPP_FAILURE(FromString<int>("42abc"));
+  EXPECT_MDECPP_FAILURE(FromString<double>("2.5abc"));
+  EXPECT_MDECPP_FAILURE(FromString<bool>("maybe"));
+}
+
+TEST(CoreNumericTest, FuzzyComparisonsAndCombinatorics) {
+  EXPECT_TRUE(FuzzyEqual(1.0e8, 1.0e8 + 1.0, 1.0e-8));
+  EXPECT_FALSE(FuzzyNotEqual(1.0e8, 1.0e8 + 1.0, 1.0e-8));
+  EXPECT_TRUE(FuzzyNotEqual(1.0, 1.1, 1.0e-12));
+  EXPECT_TRUE(FuzzyLess(1.0, 1.0 + 2.0e-6, 1.0e-6));
+  EXPECT_FALSE(FuzzyLess(1.0, 1.0 + 0.5e-6, 1.0e-6));
+  EXPECT_TRUE(FuzzyGreater(1.0 + 2.0e-6, 1.0, 1.0e-6));
+  EXPECT_FALSE(FuzzyGreater(1.0 + 0.5e-6, 1.0, 1.0e-6));
+
+  EXPECT_EQ(Factorial<int>(5), 120);
+  EXPECT_EQ(Binomial<int>(5, 2), 10);
+  EXPECT_EQ(Binomial<int>(3, 4), 0);
+  EXPECT_MDECPP_FAILURE(Factorial<int>(-1));
+  EXPECT_MDECPP_FAILURE(Binomial<int>(1, -1));
+}
+
+TEST(ConfigParserTest, ParsesGenericValuesAndRejectsOverflow) {
+  EXPECT_TRUE(ConfigParser::ParseValue("TRUE").AsBool());
+  EXPECT_FALSE(ConfigParser::ParseValue("false").AsBool());
+  EXPECT_EQ(ConfigParser::ParseValue("42").AsInt(), 42);
+  EXPECT_DOUBLE_EQ(ConfigParser::ParseValue("0.25").AsDouble(), 0.25);
+  EXPECT_EQ(ConfigParser::ParseValue("42abc").AsString(), "42abc");
+
+  const std::string too_large =
+      std::to_string(static_cast<long long>(std::numeric_limits<int>::max()) +
+                     1);
+  EXPECT_MDECPP_FAILURE(ConfigParser::ParseValue(too_large));
+}
 
 // ============================================================================
 // Basic Option Tests
@@ -46,6 +117,10 @@ TEST(OptionParserTest, AddOptionAndRetrieveOptions) {
       parser.GetOption<Variable<double>>(std::string("double-option"));
   ASSERT_NE(retrieved_double, nullptr);
   EXPECT_EQ(retrieved_double, double_opt);
+
+  EXPECT_MDECPP_FAILURE(parser.GetOption<Variable<int>>("missing-option"));
+  EXPECT_MDECPP_FAILURE(parser.AddOption<Variable<int>>(
+      "i", "duplicate-short", "Duplicate short option"));
 }
 
 // Test default values
@@ -234,6 +309,11 @@ TEST(OptionParserTest, AssignToWithDefault) {
 
   // Should still have default
   EXPECT_EQ(external_var, 42);
+}
+
+TEST(OptionParserTest, MissingConfigFileFailsInReleasePath) {
+  OptionParser parser;
+  EXPECT_MDECPP_FAILURE(parser.Parse("missing_mdecpp_config_file.ini"));
 }
 
 // ============================================================================

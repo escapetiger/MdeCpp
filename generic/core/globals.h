@@ -33,14 +33,90 @@
 /// mdecpp::PPrint<double, true>(std::cout, x);  // Aligned, formatted output
 /// @endcode
 
+#include <concepts>
+#include <cstddef>
+#include <cstdint>
 #include <iomanip>
 #include <iostream>
 #include <string>
+#include <string_view>
+#include <type_traits>
 #include <utility>
-#include <cstddef>
 #include "../config/config.h"
 
 namespace mdecpp {
+
+namespace details {
+
+template <int Value, class Seq>
+struct RepeatIntImpl;
+
+template <int Value, std::size_t... Is>
+struct RepeatIntImpl<Value, std::index_sequence<Is...>> {
+  using Type =
+      std::integer_sequence<int, (static_cast<void>(Is), Value)...>;
+};
+
+}  // namespace details
+
+/// @brief Generate an integer_sequence with repeated integer values.
+template <int Value, std::size_t Count>
+using RepeatInt =
+    typename details::RepeatIntImpl<Value,
+                                    std::make_index_sequence<Count>>::Type;
+
+/// @brief Sentinel value for runtime-dynamic extents.
+inline constexpr int kDynamicExtent = -1;
+
+/// @brief Generate Count dynamic extents.
+template <std::size_t Count>
+using DynamicExtents = RepeatInt<kDynamicExtent, Count>;
+
+/// @brief Concept for types convertible to another type.
+template <typename From, typename To>
+concept ConvertibleTo = std::is_convertible_v<From, To>;
+
+/// @brief Concept for trivial types.
+template <typename T>
+concept Trivial = std::is_trivial_v<T>;
+
+/// @brief Concept for copyable types.
+template <typename T>
+concept Copyable =
+    std::is_copy_constructible_v<T> && std::is_copy_assignable_v<T>;
+
+/// @brief Concept for movable types.
+template <typename T>
+concept Movable =
+    std::is_move_constructible_v<T> && std::is_move_assignable_v<T>;
+
+/// @brief Concept for arithmetic types.
+template <typename T>
+concept Arithmetic = std::is_arithmetic_v<T>;
+
+/// @brief Concept for integral types.
+template <typename T>
+concept Integral = std::is_integral_v<T>;
+
+/// @brief Concept for signed integral types.
+template <typename T>
+concept SignedIntegral = Integral<T> && std::is_signed_v<T>;
+
+/// @brief Concept for unsigned integral types.
+template <typename T>
+concept UnsignedIntegral = Integral<T> && std::is_unsigned_v<T>;
+
+/// @brief Concept for floating-point types.
+template <typename T>
+concept FloatingPoint = std::is_floating_point_v<T>;
+
+/// @brief Concept for string-like types.
+template <typename T>
+concept String = std::constructible_from<std::string_view, T>;
+
+/// @brief Concept for arithmetic or string-like types.
+template <typename T>
+concept ArithmeticOrString = Arithmetic<T> || String<T>;
 
 /// @brief Global output stream with enable/disable capability
 ///

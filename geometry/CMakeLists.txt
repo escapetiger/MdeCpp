@@ -8,11 +8,16 @@
 # ============================================================================
 
 list(APPEND SRCS
-    # Add .cc files here as they are implemented
 )
 
 list(APPEND HDRS
-    # Add .h files here as they are implemented
+    gobject.h
+    polytope.h
+    ball.h
+    sphere.h
+    simplex.h
+    orthotope.h
+    intersector.h
 )
 
 convert_filenames_to_full_paths(SRCS)

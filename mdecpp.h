@@ -14,9 +14,9 @@
 #include "generic/core/globals.h"
 #include "generic/core/error.h"
 #include "generic/core/casts.h"
-#include "generic/core/typedefs.h"
-#include "generic/core/concepts.h"
+#include "generic/core/string.h"
 #include "generic/array/carray.h"
+#include "generic/utility/config.h"
 #include "generic/utility/optparser.h"
 #include "generic/utility/timer.h"
 #include "generic/core/numeric.h"
@@ -32,9 +32,6 @@
 #include "generic/array/miterator.h"
 #include "generic/array/marray.h"
 
-// Note: algebra, random, and functional modules have been removed
-// They will be re-added later with the new architecture
-
 #include "random/generator.h"
 #include "random/sampler.h"
 
@@ -48,5 +45,27 @@
 #include "functional/linear.h"
 #include "functional/nonlinear.h"
 #include "functional/basis.h"
+
+#include "geometry/gobject.h"
+#include "geometry/polytope.h"
+#include "geometry/sphere.h"
+#include "geometry/ball.h"
+#include "geometry/simplex.h"
+#include "geometry/orthotope.h"
+#include "geometry/intersector.h"
+
+#include "integrate/integrate.h"
+
+#include "mesh/mesh.h"
+
+#include "fem/fem.h"
+
+#include "odeint/odeint.h"
+
+#include "analyze/analyze.h"
+
+#include "visualize/visualize.h"
+
+#include "simulate/simulate.h"
 
 #endif  // MDECPP_H_

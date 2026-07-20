@@ -11,9 +11,10 @@
 #define MDECPP_LATIN_H_
 
 #include <algorithm>
+#include <iterator>
 #include <type_traits>
 
-#include "generic/core/concepts.h"
+#include "generic/array/concepts.h"
 #include "generic/array/mlayout.h"
 #include "random/generator.h"
 
@@ -37,6 +38,24 @@ class LatinSampler : public RandomSampler<T, Generator> {
   using Base = RandomSampler<T, Generator>;
   bool jitter_;  ///< Whether to jitter samples within strata
 
+  template <typename RandomAccessIterator>
+  void Shuffle(RandomAccessIterator first, RandomAccessIterator last) {
+    using Diff =
+        typename std::iterator_traits<RandomAccessIterator>::difference_type;
+    const Diff n = last - first;
+    if (n <= 1) {
+      return;
+    }
+
+    for (Diff i = n - 1; i > 0; --i) {
+      Diff j = static_cast<Diff>(this->generator_->Next() * T(i + 1));
+      if (j > i) {
+        j = i;
+      }
+      std::iter_swap(first + i, first + j);
+    }
+  }
+
  public:
   /// @brief Constructor
   /// @param jitter Whether to add random jitter within each stratum
@@ -51,7 +70,7 @@ class LatinSampler : public RandomSampler<T, Generator> {
   /// @brief Sample into a 1D buffer (vector)
   /// @tparam Buffer TensorLike type (must be 1D)
   /// @param buffer Output buffer for samples (length m)
-  template <TensorLike Buffer>
+  template <DenseTensorLike Buffer>
     requires(Buffer::GetRank() == 1)
   void Sample(Buffer& buffer) {
     const int m = buffer.GetSize();
@@ -60,13 +79,13 @@ class LatinSampler : public RandomSampler<T, Generator> {
       T p = jitter_ ? this->generator_->Next() : T(0.5);
       buffer[j] = (j + p) * delta;
     }
-    std::random_shuffle(buffer.begin(), buffer.end());
+    Shuffle(buffer.begin(), buffer.end());
   }
 
   /// @brief Sample into a 2D buffer (matrix)
   /// @tparam Buffer TensorLike type (must be 2D)
   /// @param buffer Output buffer for samples (matrix)
-  template <TensorLike Buffer>
+  template <DenseTensorLike Buffer>
     requires(Buffer::GetRank() == 2)
   void Sample(Buffer& buffer) {
     if constexpr (std::is_same_v<DefaultLayout, LayoutLeft>) {
@@ -80,7 +99,7 @@ class LatinSampler : public RandomSampler<T, Generator> {
           T p = jitter_ ? this->generator_->Next() : T(0.5);
           buffer(i, j) = (i + p) * delta;
         }
-        std::random_shuffle(buffer.begin() + j * m, buffer.begin() + (j + 1) * m);
+        Shuffle(buffer.begin() + j * m, buffer.begin() + (j + 1) * m);
       }
     } else {
       const int m = buffer.GetExtent(0);
@@ -93,7 +112,7 @@ class LatinSampler : public RandomSampler<T, Generator> {
           T p = jitter_ ? this->generator_->Next() : T(0.5);
           buffer(i, j) = (j + p) * delta;
         }
-        std::random_shuffle(buffer.begin() + i * n, buffer.begin() + (i + 1) * n);
+        Shuffle(buffer.begin() + i * n, buffer.begin() + (i + 1) * n);
       }
     }
   }

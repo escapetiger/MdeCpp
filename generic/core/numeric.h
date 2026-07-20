@@ -25,27 +25,28 @@
 /// @code
 /// double a = 0.1 + 0.2;
 /// double b = 0.3;
-/// bool equal = mde::FuzzyEQ(a, b);  // true (handles rounding errors)
+/// bool equal = mdecpp::FuzzyEQ(a, b);  // true (handles rounding errors)
 /// bool realEqual = (a == b);          // false (exact comparison)
 /// @endcode
 ///
 /// @par Example - Constexpr sqrt:
 /// @code
-/// constexpr double x = mde::Sqrt(2.0);  // Compile-time sqrt
+/// constexpr double x = mdecpp::Sqrt(2.0);  // Compile-time sqrt
 /// @endcode
 ///
 /// @par Example - Combinatorics:
 /// @code
-/// int fact = mde::Factorial(5);     // 120
-/// int comb = mde::Binomial(5, 2);   // 10 (5 choose 2)
+/// int fact = mdecpp::Factorial(5);     // 120
+/// int comb = mdecpp::Binomial(5, 2);   // 10 (5 choose 2)
 /// @endcode
 
 #include <cassert>
 #include <cmath>
 #include <limits>
+#include <type_traits>
+#include "generic/core/globals.h"
 #include "generic/core/error.h"
 #include "generic/core/casts.h"
-#include "generic/core/concepts.h"
 #include "generic/core/operators.h"
 
 namespace mdecpp {
@@ -74,7 +75,7 @@ constexpr bool FuzzyEqual(T a, T b, T tol = std::numeric_limits<T>::epsilon()) {
   return FuzzyEqualOp<T>(tol)(a, b);
 }
 
-/// @brief Fuzzy check: |a - b| >= tol
+/// @brief Fuzzy check: |a - b| > tol
 /// @param a First value
 /// @param b Second value
 /// @param tol Tolerance (default: machine epsilon)
@@ -84,7 +85,7 @@ constexpr bool FuzzyNotEqual(T a, T b,
   return FuzzyNotEqualOp<T>(tol)(a, b);
 }
 
-/// @brief Fuzzy check: a <= b - tol
+/// @brief Fuzzy check: a < b - tol
 /// @param a First value
 /// @param b Second value
 /// @param tol Tolerance (default: machine epsilon)
@@ -93,7 +94,7 @@ constexpr bool FuzzyLess(T a, T b, T tol = std::numeric_limits<T>::epsilon()) {
   return FuzzyLessOp<T>(tol)(a, b);
 }
 
-/// @brief Fuzzy check: a >= b + tol
+/// @brief Fuzzy check: a > b + tol
 /// @param a First value
 /// @param b Second value
 /// @param tol Tolerance (default: machine epsilon)
@@ -219,7 +220,8 @@ constexpr T SignAbs(T a, T b) {
 template <Arithmetic T>
 constexpr T SqrtNewtonRaphson(T a, T curr, T prev) {
   return (curr == prev) ? curr
-                        : SqrtNewtonRaphson(a, 0.5_r * (curr + a / curr), curr);
+                        : SqrtNewtonRaphson(a, T(0.5) * (curr + a / curr),
+                                            curr);
 }
 
 /// @brief Calculate sqrt(x), constexpr version.
@@ -252,13 +254,18 @@ int Pow<int>(int base, int exp);
 /// @brief Calculate n!
 /// @param n Non-negative integer
 /// @return Factorial of n
-template <Arithmetic T>
+template <Integral T>
 T Factorial(const T n) {
-  if (n == 0) {
-    return T(1);
-  } else {
-    return (n * Factorial(n - T(1)));
+  if constexpr (std::is_signed_v<T>) {
+    MDECPP_VERIFY(n >= 0, "Factorial is undefined for negative values.");
   }
+  T result = 1;
+  for (T i = 2; i <= n; ++i) {
+    MDECPP_VERIFY(result <= std::numeric_limits<T>::max() / i,
+                  "Factorial result overflows the destination type.");
+    result *= i;
+  }
+  return result;
 }
 
 /// @brief Calculate binomial number C_n^r.
@@ -266,14 +273,21 @@ T Factorial(const T n) {
 /// @param r Non-negative integer
 /// @return Binomial coefficient C_n^r
 /// @note C_n^r = n! / (r! * (n - r)!)
-template <Arithmetic T>
+template <Integral T>
 T Binomial(T n, T r) {
-  T res = 1;
+  if constexpr (std::is_signed_v<T>) {
+    MDECPP_VERIFY(n >= 0 && r >= 0,
+                  "Binomial arguments must be non-negative.");
+  }
+  if (r > n) return T(0);
   if (r > n - r) r = n - r;
 
-  for (int i = 0; T(i) < r; ++i) {
-    res *= T(n - i);
-    res /= T(i + 1);
+  T res = 1;
+  for (T i = 1; i <= r; ++i) {
+    const T numerator = n - r + i;
+    MDECPP_VERIFY(res <= std::numeric_limits<T>::max() / numerator,
+                  "Binomial result overflows the destination type.");
+    res = static_cast<T>((res * numerator) / i);
   }
   return res;
 }

@@ -10,11 +10,22 @@
 // ============================================================================
 
 #include <gtest/gtest.h>
+#include <limits>
 #include "common/common.h"
 #include "generic/array/mindex.h"
 #include "generic/array/miterator.h"
 
 namespace mdecpp {
+
+namespace {
+
+#ifdef MDECPP_USE_EXCEPTION
+#define EXPECT_MDECPP_FAILURE(statement) EXPECT_THROW(statement, ErrorException)
+#else
+#define EXPECT_MDECPP_FAILURE(statement) EXPECT_DEATH(statement, "MDECPP")
+#endif
+
+}  // namespace
 
 // ============================================================================
 // Test 1: MShape
@@ -42,52 +53,61 @@ TEST(MShape, DynamicShape) {
   EXPECT_EQ(shape.GetSize(), 12);
 }
 
-TEST(MShape, UnalignedShape) {
-  MShape<3, kDynamicExtent> shape(4);  // Pass single dynamic extent
-  EXPECT_EQ(shape.GetRank(), 2);
-  EXPECT_EQ(shape.GetDynamicRank(), 1);
-  EXPECT_FALSE(shape.IsStatic());
-  EXPECT_FALSE(shape.IsDynamic());
-  EXPECT_EQ(shape.GetExtent(0), 3);
-  EXPECT_EQ(shape.GetExtent(1), 4);
-  EXPECT_EQ(shape.GetSize(), 12);
+TEST(MShape, MixedExtentShapeIsUnsupported) {
+  using MixedShape = MShape<3, kDynamicExtent>;
+  EXPECT_EQ(MixedShape::GetRank(), 2);
+  EXPECT_EQ(MixedShape::GetDynamicRank(), 1);
+  EXPECT_FALSE(MixedShape::IsStatic());
+  EXPECT_FALSE(MixedShape::IsDynamic());
+  EXPECT_FALSE(MixedShape::IsSupported());
 }
 
-TEST(MShape, UnalignedShapeMultipleDynamic) {
-  // Mixed: static, dynamic, static, dynamic
-  MShape<2, kDynamicExtent, 3, kDynamicExtent> shape(4, 5);
+TEST(MShape, DynamicShapeMultipleExtents) {
+  DShape<4> shape(2, 4, 3, 5);
   EXPECT_EQ(shape.GetRank(), 4);
-  EXPECT_EQ(shape.GetDynamicRank(), 2);
+  EXPECT_EQ(shape.GetDynamicRank(), 4);
   EXPECT_FALSE(shape.IsStatic());
-  EXPECT_FALSE(shape.IsDynamic());
-
-  // Verify each extent
-  EXPECT_EQ(shape.GetExtent(0), 2);   // Static
-  EXPECT_EQ(shape.GetExtent(1), 4);   // Dynamic (first)
-  EXPECT_EQ(shape.GetExtent(2), 3);   // Static
-  EXPECT_EQ(shape.GetExtent(3), 5);   // Dynamic (second)
+  EXPECT_TRUE(shape.IsDynamic());
+  EXPECT_TRUE(shape.IsSupported());
+  EXPECT_EQ(shape.GetExtent(0), 2);
+  EXPECT_EQ(shape.GetExtent(1), 4);
+  EXPECT_EQ(shape.GetExtent(2), 3);
+  EXPECT_EQ(shape.GetExtent(3), 5);
   EXPECT_EQ(shape.GetSize(), 2 * 4 * 3 * 5);
 }
 
-TEST(MShape, UnalignedShapeDynamicFirst) {
-  // Dynamic extent at the beginning
-  MShape<kDynamicExtent, 3, 4> shape(2);
+TEST(MShape, DynamicShapeFromInitializerList) {
+  DShape<3> shape{2, 3, 4};
   EXPECT_EQ(shape.GetRank(), 3);
-  EXPECT_EQ(shape.GetDynamicRank(), 1);
-  EXPECT_EQ(shape.GetExtent(0), 2);   // Dynamic
-  EXPECT_EQ(shape.GetExtent(1), 3);   // Static
-  EXPECT_EQ(shape.GetExtent(2), 4);   // Static
+  EXPECT_EQ(shape.GetDynamicRank(), 3);
+  EXPECT_TRUE(shape.IsDynamic());
+  EXPECT_EQ(shape.GetExtent(0), 2);
+  EXPECT_EQ(shape.GetExtent(1), 3);
+  EXPECT_EQ(shape.GetExtent(2), 4);
   EXPECT_EQ(shape.GetSize(), 24);
 }
 
-TEST(MShape, UnalignedShapeDynamicLast) {
-  // Dynamic extent at the end
-  MShape<2, 3, kDynamicExtent> shape(5);
-  EXPECT_EQ(shape.GetRank(), 3);
-  EXPECT_EQ(shape.GetDynamicRank(), 1);
-  EXPECT_EQ(shape.GetExtent(0), 2);   // Static
-  EXPECT_EQ(shape.GetExtent(1), 3);   // Static
-  EXPECT_EQ(shape.GetExtent(2), 5);   // Dynamic
+TEST(MShape, DynamicShapeRejectsBadRuntimeExtents) {
+  EXPECT_MDECPP_FAILURE(([] {
+    DShape<3> shape{2, 3};
+    (void)shape;
+  }()));
+  EXPECT_MDECPP_FAILURE(([] {
+    DShape<2> shape(2, -1);
+    (void)shape;
+  }()));
+  EXPECT_MDECPP_FAILURE(([] {
+    const auto too_large =
+        static_cast<long long>(std::numeric_limits<int>::max()) + 1;
+    DShape<1> shape(too_large);
+    (void)shape;
+  }()));
+}
+
+TEST(MShape, StaticShapeSupported) {
+  using StaticShape = MShape<2, 3, 5>;
+  EXPECT_TRUE(StaticShape::IsSupported());
+  StaticShape shape;
   EXPECT_EQ(shape.GetSize(), 30);
 }
 
@@ -244,13 +264,12 @@ TEST(LayoutRight, BidirectionalConsistency) {
   MShape<3, 4> shape;
   LayoutRight::Map<MShape<3, 4>> map(shape);
 
-  // For all iteration offsets, check offset → multi → offset consistency
+  // For all memory offsets, check offset to multi-index to offset consistency.
   for (int offset = 0; offset < 12; ++offset) {
     int multi_idx[2];
     map.Unfold(offset, multi_idx);
     int reconstructed = map(multi_idx[0], multi_idx[1]);
-    // Note: For LayoutRight, iteration order != memory offset
-    // So we check offset → multi is consistent with iteration order
+    EXPECT_EQ(reconstructed, offset);
     EXPECT_GE(multi_idx[0], 0);
     EXPECT_LT(multi_idx[0], 3);
     EXPECT_GE(multi_idx[1], 0);
@@ -519,17 +538,25 @@ TEST(MIterator, LayoutRight) {
   LayoutRight::Map<MShape<2, 3>> map(shape);
   MIterator<MShape<2, 3>, LayoutRight> iter(map);
 
-  // Iteration is still column-major (first dim varies fastest)
+  // Row-major iteration: last dimension varies fastest.
   EXPECT_EQ(iter[0], 0);
   EXPECT_EQ(iter[1], 0);
-
-  ++iter;
-  EXPECT_EQ(iter[0], 1);
-  EXPECT_EQ(iter[1], 0);
+  EXPECT_EQ(iter.GetOffset(), 0);
 
   ++iter;
   EXPECT_EQ(iter[0], 0);
   EXPECT_EQ(iter[1], 1);
+  EXPECT_EQ(iter.GetOffset(), 1);
+
+  ++iter;
+  EXPECT_EQ(iter[0], 0);
+  EXPECT_EQ(iter[1], 2);
+  EXPECT_EQ(iter.GetOffset(), 2);
+
+  ++iter;
+  EXPECT_EQ(iter[0], 1);
+  EXPECT_EQ(iter[1], 0);
+  EXPECT_EQ(iter.GetOffset(), 3);
 }
 
 // ============================================================================
@@ -608,13 +635,12 @@ TEST(ShapeManipulation, CreatePermuteShape) {
 }
 
 // ============================================================================
-// Test 9: Mixed Shape Integration Tests
+// Test 9: Fully Dynamic Shape Integration Tests
 // ============================================================================
 
-TEST(UnalignedShape, LayoutLeftWithUnalignedShape) {
-  // Test that Layout works correctly with mixed shapes
-  MShape<2, kDynamicExtent, 3> shape(4);  // Shape: 2 x 4 x 3
-  LayoutLeft::Map<MShape<2, kDynamicExtent, 3>> map(shape);
+TEST(DynamicShapeIntegration, LayoutLeft) {
+  DShape<3> shape(2, 4, 3);
+  LayoutLeft::Map<DShape<3>> map(shape);
 
   EXPECT_EQ(map.GetSize(), 24);
   EXPECT_EQ(map.GetExtent(0), 2);
@@ -634,10 +660,9 @@ TEST(UnalignedShape, LayoutLeftWithUnalignedShape) {
   EXPECT_EQ(map(1, 3, 2), 1 + 3*2 + 2*8);  // 1 + 6 + 16 = 23
 }
 
-TEST(UnalignedShape, LayoutRightWithUnalignedShape) {
-  // Test row-major layout with mixed shapes
-  MShape<kDynamicExtent, 3, kDynamicExtent> shape(2, 5);  // Shape: 2 x 3 x 5
-  LayoutRight::Map<MShape<kDynamicExtent, 3, kDynamicExtent>> map(shape);
+TEST(DynamicShapeIntegration, LayoutRight) {
+  DShape<3> shape(2, 3, 5);
+  LayoutRight::Map<DShape<3>> map(shape);
 
   EXPECT_EQ(map.GetSize(), 30);
   EXPECT_EQ(map.GetExtent(0), 2);
@@ -657,11 +682,10 @@ TEST(UnalignedShape, LayoutRightWithUnalignedShape) {
   EXPECT_EQ(map(1, 2, 4), 1*15 + 2*5 + 4*1);  // 15 + 10 + 4 = 29
 }
 
-TEST(UnalignedShape, MIndexWithUnalignedShape) {
-  // Test MIndex with mixed shapes
-  MShape<kDynamicExtent, 2, kDynamicExtent> shape(3, 4);  // Shape: 3 x 2 x 4
-  LayoutLeft::Map<MShape<kDynamicExtent, 2, kDynamicExtent>> map(shape);
-  MIndex<MShape<kDynamicExtent, 2, kDynamicExtent>> idx(map);
+TEST(DynamicShapeIntegration, MIndex) {
+  DShape<3> shape(3, 2, 4);
+  LayoutLeft::Map<DShape<3>> map(shape);
+  MIndex<DShape<3>> idx(map);
 
   idx.SetMultiIndex(1, 1, 2);
   EXPECT_EQ(idx[0], 1);
@@ -670,7 +694,7 @@ TEST(UnalignedShape, MIndexWithUnalignedShape) {
   // Offset: 1 + 1*3 + 2*6 = 1 + 3 + 12 = 16
   EXPECT_EQ(idx.GetOffset(), 16);
 
-  // Test SetOffset with mixed shape
+  // Test SetOffset with fully dynamic shape
   idx.SetOffset(10);
   // 10 = i + j*3 + k*6
   // i = 10 % 3 = 1, temp = 10/3 = 3
@@ -681,11 +705,10 @@ TEST(UnalignedShape, MIndexWithUnalignedShape) {
   EXPECT_EQ(idx[2], 1);
 }
 
-TEST(UnalignedShape, MIteratorWithUnalignedShape) {
-  // Test MIterator with mixed shapes
-  MShape<2, kDynamicExtent> shape(3);  // Shape: 2 x 3
-  LayoutLeft::Map<MShape<2, kDynamicExtent>> map(shape);
-  MIterator<MShape<2, kDynamicExtent>> iter(map);
+TEST(DynamicShapeIntegration, MIterator) {
+  DShape<2> shape(2, 3);
+  LayoutLeft::Map<DShape<2>> map(shape);
+  MIterator<DShape<2>> iter(map);
 
   EXPECT_EQ(iter.GetLimit(), 6);
   EXPECT_FALSE(iter.IsExhausted());
@@ -703,22 +726,20 @@ TEST(UnalignedShape, MIteratorWithUnalignedShape) {
   EXPECT_EQ(count, 6);
 }
 
-TEST(UnalignedShape, ComplexUnalignedShape) {
-  // Test a complex mixed shape with multiple dynamic extents
-  MShape<kDynamicExtent, 2, kDynamicExtent, 3, kDynamicExtent> shape(4, 5, 6);
-  // Shape: 4 x 2 x 5 x 3 x 6
+TEST(DynamicShapeIntegration, LargeRankDynamicShape) {
+  DShape<5> shape(4, 2, 5, 3, 6);
 
   EXPECT_EQ(shape.GetRank(), 5);
-  EXPECT_EQ(shape.GetDynamicRank(), 3);
-  EXPECT_EQ(shape.GetExtent(0), 4);   // Dynamic
-  EXPECT_EQ(shape.GetExtent(1), 2);   // Static
-  EXPECT_EQ(shape.GetExtent(2), 5);   // Dynamic
-  EXPECT_EQ(shape.GetExtent(3), 3);   // Static
-  EXPECT_EQ(shape.GetExtent(4), 6);   // Dynamic
+  EXPECT_EQ(shape.GetDynamicRank(), 5);
+  EXPECT_EQ(shape.GetExtent(0), 4);
+  EXPECT_EQ(shape.GetExtent(1), 2);
+  EXPECT_EQ(shape.GetExtent(2), 5);
+  EXPECT_EQ(shape.GetExtent(3), 3);
+  EXPECT_EQ(shape.GetExtent(4), 6);
   EXPECT_EQ(shape.GetSize(), 4 * 2 * 5 * 3 * 6);
 
   // Test with LayoutLeft
-  LayoutLeft::Map<MShape<kDynamicExtent, 2, kDynamicExtent, 3, kDynamicExtent>> map(shape);
+  LayoutLeft::Map<DShape<5>> map(shape);
   EXPECT_EQ(map.GetStride(0), 1);
   EXPECT_EQ(map.GetStride(1), 4);      // 4
   EXPECT_EQ(map.GetStride(2), 8);      // 4 * 2

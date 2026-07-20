@@ -377,7 +377,7 @@ TEST(EigenTest, TypeAliases) {
   ESVector<real_t, 3> es_vec;
   EDMatrix<real_t> ed_mat(2, 3);
   ESMatrix<real_t, 2, 3> es_mat;
-  SpMatrix<real_t> sp_mat(10, 10);
+  ESpMatrix<real_t> sp_mat(10, 10);
 
   // Just verify they compile and have expected properties
   EXPECT_EQ(ed_vec.size(), 5);
@@ -388,6 +388,505 @@ TEST(EigenTest, TypeAliases) {
   EXPECT_EQ(es_mat.cols(), 3);
   EXPECT_EQ(sp_mat.rows(), 10);
   EXPECT_EQ(sp_mat.cols(), 10);
+}
+
+// ============================================================================
+// Sparse Matrix Conversion Tests (SpDMatrix/SpSMatrix <-> ESpMatrix)
+// ============================================================================
+
+// Helper function to create a test sparse matrix
+SpDMatrix<real_t> CreateTestSpDMatrix(int nrows, int ncols) {
+  SpDMatrix<real_t> sp_mat(DShape<2>(nrows, ncols));
+
+  // Build using COO format first, then convert
+  SparseMArray<real_t, DShape<2>, SparseLayoutStride> coo(DShape<2>(nrows, ncols));
+
+  // Add some non-zero elements (diagonal + some off-diagonal)
+  for (int i = 0; i < std::min(nrows, ncols); ++i) {
+    coo.Insert(i, i, static_cast<real_t>(i + 1) * 1.5);  // Diagonal
+  }
+  // Add some off-diagonal elements
+  if (nrows > 1 && ncols > 1) {
+    coo.Insert(0, 1, 2.5);
+    coo.Insert(1, 0, 3.5);
+  }
+  if (nrows > 2 && ncols > 2) {
+    coo.Insert(0, 2, 4.5);
+    coo.Insert(2, 0, 5.5);
+  }
+
+  coo.Finalize();
+
+  // Convert to default sparse layout
+  sp_mat = coo.ToLayout<DefaultSparseLayout>();
+  return sp_mat;
+}
+
+// ----------------------------------------------------------------------------
+// SpDMatrixMap Tests (Zero-copy)
+// ----------------------------------------------------------------------------
+
+TEST(EigenTest, SpDMatrixMapBasic) {
+  SpDMatrix<real_t> mdecpp_sp = CreateTestSpDMatrix(4, 4);
+
+  // Create zero-copy map
+  auto eigen_map = SpDMatrixMap(mdecpp_sp);
+
+  // Check dimensions
+  EXPECT_EQ(eigen_map.rows(), 4);
+  EXPECT_EQ(eigen_map.cols(), 4);
+  EXPECT_EQ(eigen_map.nonZeros(), mdecpp_sp.GetNNZ());
+
+  // Check values match
+  for (int i = 0; i < 4; ++i) {
+    for (int j = 0; j < 4; ++j) {
+      EXPECT_REAL_EQ(eigen_map.coeff(i, j), mdecpp_sp.At(i, j));
+    }
+  }
+}
+
+TEST(EigenTest, SpDMatrixMapRectangular) {
+  SpDMatrix<real_t> mdecpp_sp = CreateTestSpDMatrix(3, 5);
+
+  auto eigen_map = SpDMatrixMap(mdecpp_sp);
+
+  EXPECT_EQ(eigen_map.rows(), 3);
+  EXPECT_EQ(eigen_map.cols(), 5);
+
+  // Verify element access
+  for (int i = 0; i < 3; ++i) {
+    for (int j = 0; j < 5; ++j) {
+      EXPECT_REAL_EQ(eigen_map.coeff(i, j), mdecpp_sp.At(i, j));
+    }
+  }
+}
+
+TEST(EigenTest, SpDMatrixMapEmpty) {
+  SpDMatrix<real_t> mdecpp_sp(DShape<2>(3, 3));  // Empty sparse matrix
+
+  auto eigen_map = SpDMatrixMap(mdecpp_sp);
+
+  EXPECT_EQ(eigen_map.rows(), 3);
+  EXPECT_EQ(eigen_map.cols(), 3);
+  EXPECT_EQ(eigen_map.nonZeros(), 0);
+}
+
+// ----------------------------------------------------------------------------
+// SpSMatrixMap Tests (Zero-copy, Static size)
+// ----------------------------------------------------------------------------
+
+TEST(EigenTest, SpSMatrixMapBasic) {
+  // Create static sparse matrix using COO
+  SparseMArray<real_t, MShape<4, 4>, SparseLayoutStride> coo;
+  coo.Insert(0, 0, 1.0);
+  coo.Insert(1, 1, 2.0);
+  coo.Insert(2, 2, 3.0);
+  coo.Insert(0, 1, 0.5);
+  coo.Finalize();
+
+  SpSMatrix<real_t, 4, 4> mdecpp_sp = coo.ToLayout<DefaultSparseLayout>();
+
+  auto eigen_map = SpSMatrixMap(mdecpp_sp);
+
+  EXPECT_EQ(eigen_map.rows(), 4);
+  EXPECT_EQ(eigen_map.cols(), 4);
+  EXPECT_EQ(eigen_map.nonZeros(), mdecpp_sp.GetNNZ());
+
+  // Verify values
+  EXPECT_REAL_EQ(eigen_map.coeff(0, 0), 1.0);
+  EXPECT_REAL_EQ(eigen_map.coeff(1, 1), 2.0);
+  EXPECT_REAL_EQ(eigen_map.coeff(2, 2), 3.0);
+  EXPECT_REAL_EQ(eigen_map.coeff(0, 1), 0.5);
+  EXPECT_REAL_EQ(eigen_map.coeff(3, 3), 0.0);  // Not stored
+}
+
+// ----------------------------------------------------------------------------
+// SpDMatrixToEigen Tests (Single copy)
+// ----------------------------------------------------------------------------
+
+TEST(EigenTest, SpDMatrixToEigenBasic) {
+  SpDMatrix<real_t> mdecpp_sp = CreateTestSpDMatrix(4, 4);
+
+  ESpMatrix<real_t> eigen_sp = SpDMatrixToEigen(mdecpp_sp);
+
+  EXPECT_EQ(eigen_sp.rows(), 4);
+  EXPECT_EQ(eigen_sp.cols(), 4);
+  EXPECT_EQ(eigen_sp.nonZeros(), mdecpp_sp.GetNNZ());
+
+  // Verify all elements
+  for (int i = 0; i < 4; ++i) {
+    for (int j = 0; j < 4; ++j) {
+      EXPECT_REAL_EQ(eigen_sp.coeff(i, j), mdecpp_sp.At(i, j));
+    }
+  }
+}
+
+TEST(EigenTest, SpDMatrixToEigenRectangular) {
+  SpDMatrix<real_t> mdecpp_sp = CreateTestSpDMatrix(5, 3);
+
+  ESpMatrix<real_t> eigen_sp = SpDMatrixToEigen(mdecpp_sp);
+
+  EXPECT_EQ(eigen_sp.rows(), 5);
+  EXPECT_EQ(eigen_sp.cols(), 3);
+
+  for (int i = 0; i < 5; ++i) {
+    for (int j = 0; j < 3; ++j) {
+      EXPECT_REAL_EQ(eigen_sp.coeff(i, j), mdecpp_sp.At(i, j));
+    }
+  }
+}
+
+TEST(EigenTest, SpDMatrixToEigenEmpty) {
+  SpDMatrix<real_t> mdecpp_sp(DShape<2>(3, 4));  // Empty
+
+  ESpMatrix<real_t> eigen_sp = SpDMatrixToEigen(mdecpp_sp);
+
+  EXPECT_EQ(eigen_sp.rows(), 3);
+  EXPECT_EQ(eigen_sp.cols(), 4);
+  EXPECT_EQ(eigen_sp.nonZeros(), 0);
+}
+
+// ----------------------------------------------------------------------------
+// SpSMatrixToEigen Tests (Single copy, Static size)
+// ----------------------------------------------------------------------------
+
+TEST(EigenTest, SpSMatrixToEigenBasic) {
+  SparseMArray<real_t, MShape<3, 3>, SparseLayoutStride> coo;
+  coo.Insert(0, 0, 1.0);
+  coo.Insert(1, 1, 2.0);
+  coo.Insert(2, 2, 3.0);
+  coo.Insert(1, 2, 4.0);
+  coo.Finalize();
+
+  SpSMatrix<real_t, 3, 3> mdecpp_sp = coo.ToLayout<DefaultSparseLayout>();
+
+  ESpMatrix<real_t> eigen_sp = SpSMatrixToEigen(mdecpp_sp);
+
+  EXPECT_EQ(eigen_sp.rows(), 3);
+  EXPECT_EQ(eigen_sp.cols(), 3);
+  EXPECT_EQ(eigen_sp.nonZeros(), 4);
+
+  EXPECT_REAL_EQ(eigen_sp.coeff(0, 0), 1.0);
+  EXPECT_REAL_EQ(eigen_sp.coeff(1, 1), 2.0);
+  EXPECT_REAL_EQ(eigen_sp.coeff(2, 2), 3.0);
+  EXPECT_REAL_EQ(eigen_sp.coeff(1, 2), 4.0);
+}
+
+// ----------------------------------------------------------------------------
+// SpDMatrixFromEigen Tests (Single copy)
+// ----------------------------------------------------------------------------
+
+TEST(EigenTest, SpDMatrixFromEigenBasic) {
+  // Create Eigen sparse matrix
+  ESpMatrix<real_t> eigen_sp(4, 4);
+  std::vector<Eigen::Triplet<real_t>> triplets;
+  triplets.emplace_back(0, 0, 1.0);
+  triplets.emplace_back(1, 1, 2.0);
+  triplets.emplace_back(2, 2, 3.0);
+  triplets.emplace_back(3, 3, 4.0);
+  triplets.emplace_back(0, 1, 0.5);
+  triplets.emplace_back(1, 0, 0.75);
+  eigen_sp.setFromTriplets(triplets.begin(), triplets.end());
+
+  SpDMatrix<real_t> mdecpp_sp;
+  SpDMatrixFromEigen(eigen_sp, mdecpp_sp);
+
+  EXPECT_EQ(mdecpp_sp.GetExtent(0), 4);
+  EXPECT_EQ(mdecpp_sp.GetExtent(1), 4);
+  EXPECT_EQ(mdecpp_sp.GetNNZ(), 6);
+
+  // Verify all elements
+  EXPECT_REAL_EQ(mdecpp_sp.At(0, 0), 1.0);
+  EXPECT_REAL_EQ(mdecpp_sp.At(1, 1), 2.0);
+  EXPECT_REAL_EQ(mdecpp_sp.At(2, 2), 3.0);
+  EXPECT_REAL_EQ(mdecpp_sp.At(3, 3), 4.0);
+  EXPECT_REAL_EQ(mdecpp_sp.At(0, 1), 0.5);
+  EXPECT_REAL_EQ(mdecpp_sp.At(1, 0), 0.75);
+  EXPECT_REAL_EQ(mdecpp_sp.At(0, 2), 0.0);  // Not stored
+}
+
+TEST(EigenTest, SpDMatrixFromEigenRectangular) {
+  ESpMatrix<real_t> eigen_sp(3, 5);
+  std::vector<Eigen::Triplet<real_t>> triplets;
+  triplets.emplace_back(0, 0, 1.0);
+  triplets.emplace_back(1, 1, 2.0);
+  triplets.emplace_back(2, 2, 3.0);
+  triplets.emplace_back(0, 4, 4.0);
+  eigen_sp.setFromTriplets(triplets.begin(), triplets.end());
+
+  SpDMatrix<real_t> mdecpp_sp;
+  SpDMatrixFromEigen(eigen_sp, mdecpp_sp);
+
+  EXPECT_EQ(mdecpp_sp.GetExtent(0), 3);
+  EXPECT_EQ(mdecpp_sp.GetExtent(1), 5);
+
+  EXPECT_REAL_EQ(mdecpp_sp.At(0, 0), 1.0);
+  EXPECT_REAL_EQ(mdecpp_sp.At(1, 1), 2.0);
+  EXPECT_REAL_EQ(mdecpp_sp.At(2, 2), 3.0);
+  EXPECT_REAL_EQ(mdecpp_sp.At(0, 4), 4.0);
+}
+
+TEST(EigenTest, SpDMatrixFromEigenEmpty) {
+  ESpMatrix<real_t> eigen_sp(3, 4);  // Empty
+
+  SpDMatrix<real_t> mdecpp_sp;
+  SpDMatrixFromEigen(eigen_sp, mdecpp_sp);
+
+  EXPECT_EQ(mdecpp_sp.GetExtent(0), 3);
+  EXPECT_EQ(mdecpp_sp.GetExtent(1), 4);
+  EXPECT_EQ(mdecpp_sp.GetNNZ(), 0);
+}
+
+// ----------------------------------------------------------------------------
+// SpSMatrixFromEigen Tests (Single copy, Static size)
+// ----------------------------------------------------------------------------
+
+TEST(EigenTest, SpSMatrixFromEigenBasic) {
+  ESpMatrix<real_t> eigen_sp(3, 3);
+  std::vector<Eigen::Triplet<real_t>> triplets;
+  triplets.emplace_back(0, 0, 1.0);
+  triplets.emplace_back(1, 1, 2.0);
+  triplets.emplace_back(2, 2, 3.0);
+  triplets.emplace_back(0, 2, 4.0);
+  eigen_sp.setFromTriplets(triplets.begin(), triplets.end());
+
+  SpSMatrix<real_t, 3, 3> mdecpp_sp;
+  SpSMatrixFromEigen(eigen_sp, mdecpp_sp);
+
+  EXPECT_EQ(mdecpp_sp.GetExtent(0), 3);
+  EXPECT_EQ(mdecpp_sp.GetExtent(1), 3);
+  EXPECT_EQ(mdecpp_sp.GetNNZ(), 4);
+
+  EXPECT_REAL_EQ(mdecpp_sp.At(0, 0), 1.0);
+  EXPECT_REAL_EQ(mdecpp_sp.At(1, 1), 2.0);
+  EXPECT_REAL_EQ(mdecpp_sp.At(2, 2), 3.0);
+  EXPECT_REAL_EQ(mdecpp_sp.At(0, 2), 4.0);
+}
+
+// ----------------------------------------------------------------------------
+// Round-trip Conversion Tests (Sparse)
+// ----------------------------------------------------------------------------
+
+TEST(EigenTest, RoundTripSpDMatrix) {
+  SpDMatrix<real_t> original = CreateTestSpDMatrix(5, 5);
+
+  // MdeCpp -> Eigen
+  ESpMatrix<real_t> eigen_sp = SpDMatrixToEigen(original);
+
+  // Eigen -> MdeCpp
+  SpDMatrix<real_t> result;
+  SpDMatrixFromEigen(eigen_sp, result);
+
+  EXPECT_EQ(result.GetExtent(0), original.GetExtent(0));
+  EXPECT_EQ(result.GetExtent(1), original.GetExtent(1));
+  EXPECT_EQ(result.GetNNZ(), original.GetNNZ());
+
+  // Verify all elements
+  for (int i = 0; i < 5; ++i) {
+    for (int j = 0; j < 5; ++j) {
+      EXPECT_REAL_EQ(result.At(i, j), original.At(i, j));
+    }
+  }
+}
+
+TEST(EigenTest, RoundTripSpSMatrix) {
+  SparseMArray<real_t, MShape<4, 4>, SparseLayoutStride> coo;
+  coo.Insert(0, 0, 1.5);
+  coo.Insert(1, 1, 2.5);
+  coo.Insert(2, 2, 3.5);
+  coo.Insert(3, 3, 4.5);
+  coo.Insert(0, 3, 5.5);
+  coo.Insert(3, 0, 6.5);
+  coo.Finalize();
+
+  SpSMatrix<real_t, 4, 4> original = coo.ToLayout<DefaultSparseLayout>();
+
+  // MdeCpp -> Eigen (zero-copy Map)
+  auto eigen_map = SpSMatrixToEigen(original);
+
+  // To convert to owning SparseMatrix for SpSMatrixFromEigen, assign from map
+  ESpMatrix<real_t> eigen_sp = eigen_map;
+
+  // Eigen -> MdeCpp
+  SpSMatrix<real_t, 4, 4> result;
+  SpSMatrixFromEigen(eigen_sp, result);
+
+  EXPECT_EQ(result.GetNNZ(), original.GetNNZ());
+
+  for (int i = 0; i < 4; ++i) {
+    for (int j = 0; j < 4; ++j) {
+      EXPECT_REAL_EQ(result.At(i, j), original.At(i, j));
+    }
+  }
+}
+
+TEST(EigenTest, RoundTripEigenToMdeCppToEigen) {
+  // Start from Eigen
+  ESpMatrix<real_t> original(4, 4);
+  std::vector<Eigen::Triplet<real_t>> triplets;
+  triplets.emplace_back(0, 0, 1.0);
+  triplets.emplace_back(1, 1, 2.0);
+  triplets.emplace_back(2, 2, 3.0);
+  triplets.emplace_back(3, 3, 4.0);
+  triplets.emplace_back(0, 2, 5.0);
+  triplets.emplace_back(2, 0, 6.0);
+  original.setFromTriplets(triplets.begin(), triplets.end());
+
+  // Eigen -> MdeCpp
+  SpDMatrix<real_t> mdecpp_sp;
+  SpDMatrixFromEigen(original, mdecpp_sp);
+
+  // MdeCpp -> Eigen
+  ESpMatrix<real_t> result = SpDMatrixToEigen(mdecpp_sp);
+
+  EXPECT_EQ(result.rows(), original.rows());
+  EXPECT_EQ(result.cols(), original.cols());
+  EXPECT_EQ(result.nonZeros(), original.nonZeros());
+
+  for (int i = 0; i < 4; ++i) {
+    for (int j = 0; j < 4; ++j) {
+      EXPECT_REAL_EQ(result.coeff(i, j), original.coeff(i, j));
+    }
+  }
+}
+
+// ----------------------------------------------------------------------------
+// Map vs Copy Consistency Tests
+// ----------------------------------------------------------------------------
+
+TEST(EigenTest, MapAndCopyConsistency) {
+  SpDMatrix<real_t> mdecpp_sp = CreateTestSpDMatrix(4, 4);
+
+  // Get zero-copy map
+  auto eigen_map = SpDMatrixMap(mdecpp_sp);
+
+  // Get copy
+  ESpMatrix<real_t> eigen_copy = SpDMatrixToEigen(mdecpp_sp);
+
+  // Both should have same values
+  EXPECT_EQ(eigen_map.rows(), eigen_copy.rows());
+  EXPECT_EQ(eigen_map.cols(), eigen_copy.cols());
+  EXPECT_EQ(eigen_map.nonZeros(), eigen_copy.nonZeros());
+
+  for (int i = 0; i < 4; ++i) {
+    for (int j = 0; j < 4; ++j) {
+      EXPECT_REAL_EQ(eigen_map.coeff(i, j), eigen_copy.coeff(i, j));
+    }
+  }
+}
+
+// ----------------------------------------------------------------------------
+// Eigen Operations with Mapped MdeCpp Data
+// ----------------------------------------------------------------------------
+
+TEST(EigenTest, EigenOperationsWithMap) {
+  SpDMatrix<real_t> mdecpp_sp = CreateTestSpDMatrix(4, 4);
+
+  // Create map and use it in Eigen operations
+  auto eigen_map = SpDMatrixMap(mdecpp_sp);
+
+  // Create a dense vector
+  EDVector<real_t> x(4);
+  x << 1.0, 2.0, 3.0, 4.0;
+
+  // Sparse matrix-vector multiplication using mapped data
+  EDVector<real_t> y = eigen_map * x;
+
+  EXPECT_EQ(y.size(), 4);
+
+  // Verify result by computing expected values
+  for (int i = 0; i < 4; ++i) {
+    real_t expected = 0.0;
+    for (int j = 0; j < 4; ++j) {
+      expected += mdecpp_sp.At(i, j) * x(j);
+    }
+    EXPECT_NEAR(y(i), expected, 1e-10);
+  }
+}
+
+TEST(EigenTest, EigenSolveWithConvertedMatrix) {
+  // Create a simple SPD matrix
+  ESpMatrix<real_t> A(3, 3);
+  std::vector<Eigen::Triplet<real_t>> triplets;
+  triplets.emplace_back(0, 0, 4.0);
+  triplets.emplace_back(0, 1, 1.0);
+  triplets.emplace_back(1, 0, 1.0);
+  triplets.emplace_back(1, 1, 3.0);
+  triplets.emplace_back(1, 2, 1.0);
+  triplets.emplace_back(2, 1, 1.0);
+  triplets.emplace_back(2, 2, 2.0);
+  A.setFromTriplets(triplets.begin(), triplets.end());
+
+  // Convert to MdeCpp and back
+  SpDMatrix<real_t> mdecpp_A;
+  SpDMatrixFromEigen(A, mdecpp_A);
+
+  ESpMatrix<real_t> A_back = SpDMatrixToEigen(mdecpp_A);
+
+  // Solve using Eigen
+  EDVector<real_t> b(3);
+  b << 1.0, 2.0, 3.0;
+
+  Eigen::SimplicialLDLT<ESpMatrix<real_t>> solver;
+  solver.compute(A_back);
+  EXPECT_EQ(solver.info(), Eigen::Success);
+
+  EDVector<real_t> x = solver.solve(b);
+  EXPECT_EQ(solver.info(), Eigen::Success);
+
+  // Verify solution: A * x ≈ b
+  EDVector<real_t> residual = A_back * x - b;
+  EXPECT_LT(residual.norm(), 1e-10);
+}
+
+// ----------------------------------------------------------------------------
+// Large Sparse Matrix Tests
+// ----------------------------------------------------------------------------
+
+TEST(EigenTest, LargeSpDMatrixConversion) {
+  const int n = 100;
+
+  // Create a sparse matrix with diagonal and some off-diagonal elements
+  SparseMArray<real_t, DShape<2>, SparseLayoutStride> coo(DShape<2>(n, n));
+
+  // Diagonal
+  for (int i = 0; i < n; ++i) {
+    coo.Insert(i, i, static_cast<real_t>(i + 1));
+  }
+  // Super-diagonal
+  for (int i = 0; i < n - 1; ++i) {
+    coo.Insert(i, i + 1, 0.5);
+  }
+  // Sub-diagonal
+  for (int i = 1; i < n; ++i) {
+    coo.Insert(i, i - 1, 0.5);
+  }
+
+  coo.Finalize();
+  SpDMatrix<real_t> mdecpp_sp = coo.ToLayout<DefaultSparseLayout>();
+
+  // Convert to Eigen
+  ESpMatrix<real_t> eigen_sp = SpDMatrixToEigen(mdecpp_sp);
+
+  EXPECT_EQ(eigen_sp.rows(), n);
+  EXPECT_EQ(eigen_sp.cols(), n);
+  EXPECT_EQ(eigen_sp.nonZeros(), mdecpp_sp.GetNNZ());
+
+  // Verify diagonal
+  for (int i = 0; i < n; ++i) {
+    EXPECT_REAL_EQ(eigen_sp.coeff(i, i), static_cast<real_t>(i + 1));
+  }
+
+  // Convert back
+  SpDMatrix<real_t> result;
+  SpDMatrixFromEigen(eigen_sp, result);
+
+  EXPECT_EQ(result.GetNNZ(), mdecpp_sp.GetNNZ());
+
+  // Verify all diagonal elements after round-trip
+  for (int i = 0; i < n; ++i) {
+    EXPECT_REAL_EQ(result.At(i, i), mdecpp_sp.At(i, i));
+  }
 }
 
 }  // namespace mdecpp

@@ -44,8 +44,7 @@
 /// - DenseMArray: Provides Read/Write/ReadWrite methods for contiguous data
 /// - SparseMArray: Provides GetValues(), GetMap() for sparse data structures
 
-#include "generic/core/concepts.h"
-#include "generic/core/typedefs.h"
+#include "generic/core/globals.h"
 
 namespace mdecpp {
 
@@ -195,6 +194,28 @@ class MObject {
   MObject() = default;
   ~MObject() = default;
 };
+
+template <typename T>
+concept MObjectLike =
+    requires(T obj, const T const_obj, int dim, bool use_dev) {
+      { const_obj.GetSize() } -> std::convertible_to<int>;
+      { const_obj.GetRank() } -> std::convertible_to<int>;
+      { const_obj.GetExtent(dim) } -> std::convertible_to<int>;
+      { const_obj.IsEmpty() } -> std::convertible_to<bool>;
+      {
+        const_obj.Read(use_dev)
+      } -> std::convertible_to<const typename T::ValueType*>;
+      { obj.Write(use_dev) } -> std::convertible_to<typename T::ValueType*>;
+      { obj.ReadWrite(use_dev) } -> std::convertible_to<typename T::ValueType*>;
+      {
+        const_obj.HostRead()
+      } -> std::convertible_to<const typename T::ValueType*>;
+      { obj.HostWrite() } -> std::convertible_to<typename T::ValueType*>;
+      { obj.HostReadWrite() } -> std::convertible_to<typename T::ValueType*>;
+      { const_obj.UseDevice() } -> std::convertible_to<bool>;
+      { obj.UseDevice(use_dev) } -> std::same_as<void>;
+      typename T::ValueType;
+    };
 
 // ============================================================================
 // Free Function Operators (scalar on left)

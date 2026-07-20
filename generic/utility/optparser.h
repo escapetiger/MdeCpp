@@ -89,7 +89,8 @@
 #include "generic/core/globals.h"
 #include "generic/core/casts.h"
 #include "generic/core/error.h"
-#include "generic/core/concepts.h"
+#include "generic/core/globals.h"
+#include "generic/core/string.h"
 
 namespace mdecpp {
 
@@ -477,8 +478,6 @@ class OptionParser {
 
   void CheckRequiredOptions() const;
 
-  std::string Trim(const std::string& str) const;
-
   std::string Message(int level) const;
 
   std::string OptionToHelp(std::shared_ptr<Option> option) const;
@@ -498,7 +497,7 @@ Variable<T>::Variable(const char* short_name, const std::string& long_name,
                       const std::string& description, T default_value,
                       T* assign_to)
     : Option(short_name, long_name, description), assign_to_(assign_to) {
-  MDECPP_ASSERT(this->attribute_ != kRequired,
+  MDECPP_VERIFY(this->attribute_ != kRequired,
                 "default value should not be set for a required option");
   SetDefault(default_value);
 }
@@ -524,8 +523,7 @@ inline bool Variable<T>::GetDefault(std::stringstream& s) const {
 
 template <ArithmeticOrString T>
 inline void Variable<T>::SetDefault(const T& value) {
-  default_.reset(new T);
-  *default_ = value;
+  default_ = std::make_unique<T>(value);
   value_ = value;
   UpdateReference();
 }
@@ -569,7 +567,7 @@ std::shared_ptr<T> OptionParser::AddOption(Ts&&... params) {
                                            option->GetShortName()) == 0;
     bool long_name_conflict =
         existing_option->GetLongName() == option->GetLongName();
-    MDECPP_ASSERT(!(short_name_conflict || long_name_conflict),
+    MDECPP_VERIFY(!(short_name_conflict || long_name_conflict),
                   "option with the same short or long name already exists.");
   }
 
@@ -586,7 +584,7 @@ std::shared_ptr<T> OptionParser::AddOption(Ts&&... params) {
                                            option->GetShortName()) == 0;
     bool long_name_conflict =
         existing_option->GetLongName() == option->GetLongName();
-    MDECPP_ASSERT(!(short_name_conflict || long_name_conflict),
+    MDECPP_VERIFY(!(short_name_conflict || long_name_conflict),
                   "option with the same short or long name already exists.");
   }
 
@@ -597,9 +595,9 @@ std::shared_ptr<T> OptionParser::AddOption(Ts&&... params) {
 template <typename T>
 std::shared_ptr<T> OptionParser::GetOption(const char* short_name) const {
   std::shared_ptr<Option> option = FindOption(short_name);
-  MDECPP_ASSERT(option, "option not found: " << short_name);
+  MDECPP_VERIFY(option, "option not found: " << short_name);
   auto result = DynamicCast<Option, T>(option);
-  MDECPP_ASSERT(result, "fail to cast option to " << typeid(T).name() << ": "
+  MDECPP_VERIFY(result, "fail to cast option to " << typeid(T).name() << ": "
                                                   << short_name);
   return result;
 }
@@ -607,9 +605,9 @@ std::shared_ptr<T> OptionParser::GetOption(const char* short_name) const {
 template <typename T>
 std::shared_ptr<T> OptionParser::GetOption(const std::string& long_name) const {
   std::shared_ptr<Option> option = FindOption(long_name);
-  MDECPP_ASSERT(option, "option not found: " << long_name);
+  MDECPP_VERIFY(option, "option not found: " << long_name);
   auto result = DynamicCast<Option, T>(option);
-  MDECPP_ASSERT(result, "fail to cast option to " << typeid(T).name() << ": "
+  MDECPP_VERIFY(result, "fail to cast option to " << typeid(T).name() << ": "
                                                   << long_name);
   return result;
 }

@@ -16,9 +16,10 @@ namespace mdecpp {
 
 template <typename T>
 void UArray<T>::Print(std::ostream& os, int width) const {
+  const T* data = HostRead();
   os << '[';
   for (int i = 0; i < size_; i++) {
-    PPrint(os, data_[i]);
+    PPrint(os, data[i]);
     if (i != GetSize() - 1) os << ", ";
   }
   os << ']' << '\n';
@@ -29,8 +30,9 @@ void UArray<T>::Save(std::ostream& os, int fmt) const {
   if (fmt == 0) {
     os << size_ << '\n';
   }
+  const T* data = HostRead();
   for (int i = 0; i < size_; i++) {
-    os << operator[](i) << '\n';
+    os << data[i] << '\n';
   }
 }
 
@@ -39,21 +41,25 @@ void UArray<T>::Load(std::istream& in, int fmt) {
   if (fmt == 0) {
     int new_size;
     in >> new_size;
+    MDECPP_VERIFY(in.good(), "failed to read array size");
     SetSize(new_size);
   }
+  T* data = HostWrite();
   for (int i = 0; i < size_; i++) {
-    in >> operator[](i);
+    in >> data[i];
+    MDECPP_VERIFY(in.good(), "failed to read array value");
   }
 }
 
 template <typename T>
 T UArray<T>::Max() const {
-  MDECPP_ASSERT(size_ > 0, "UArray is empty with size " << size_);
+  MDECPP_VERIFY(size_ > 0, "UArray is empty with size " << size_);
 
-  T max = operator[](0);
+  const T* data = HostRead();
+  T max = data[0];
   for (int i = 1; i < size_; i++) {
-    if (max < operator[](i)) {
-      max = operator[](i);
+    if (max < data[i]) {
+      max = data[i];
     }
   }
 
@@ -62,12 +68,13 @@ T UArray<T>::Max() const {
 
 template <typename T>
 T UArray<T>::Min() const {
-  MDECPP_ASSERT(size_ > 0, "UArray is empty with size " << size_);
+  MDECPP_VERIFY(size_ > 0, "UArray is empty with size " << size_);
 
-  T min = operator[](0);
+  const T* data = HostRead();
+  T min = data[0];
   for (int i = 1; i < size_; i++) {
-    if (operator[](i) < min) {
-      min = operator[](i);
+    if (data[i] < min) {
+      min = data[i];
     }
   }
 
@@ -78,9 +85,10 @@ T UArray<T>::Min() const {
 template <typename T>
 void UArray<T>::PartialSum() {
   T sum = static_cast<T>(0);
+  T* data = HostReadWrite();
   for (int i = 0; i < size_; i++) {
-    sum += operator[](i);
-    operator[](i) = sum;
+    sum += data[i];
+    data[i] = sum;
   }
 }
 
@@ -98,8 +106,9 @@ void UArray<T>::Abs() {
 template <typename T>
 T UArray<T>::Sum() const {
   T sum = static_cast<T>(0);
+  const T* data = HostRead();
   for (int i = 0; i < size_; i++) {
-    sum += operator[](i);
+    sum += data[i];
   }
 
   return sum;
@@ -107,9 +116,13 @@ T UArray<T>::Sum() const {
 
 template <typename T>
 int UArray<T>::IsSorted() const {
-  T val_prev = operator[](0), val;
+  if (size_ <= 1) {
+    return 1;
+  }
+  const T* data = HostRead();
+  T val_prev = data[0], val;
   for (int i = 1; i < size_; i++) {
-    val = operator[](i);
+    val = data[i];
     if (val < val_prev) {
       return 0;
     }

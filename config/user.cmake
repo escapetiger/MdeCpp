@@ -10,7 +10,7 @@
 # Uncomment any of the following lines to manually override automatic detection:
 set(MDECPP_USE_GTEST ON)  # Force enable GTest
 # set(MDECPP_USE_GTEST OFF) # Force disable GTest
-set(MDECPP_USE_EIGEN ON)  # Force enable Eigen
+# set(MDECPP_USE_EIGEN ON)  # Force enable Eigen
 # set(MDECPP_USE_EIGEN OFF) # Force disable Eigen
 # set(MDECPP_USE_MKL ON)    # Force enable MKL
 # set(MDECPP_USE_MKL OFF)   # Force disable MKL

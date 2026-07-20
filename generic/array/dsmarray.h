@@ -106,18 +106,21 @@
 #include <algorithm>
 
 #include "generic/core/error.h"
-#include "generic/core/typedefs.h"
-#include "generic/core/concepts.h"
+#include "generic/core/globals.h"
+#include "generic/core/operators.h"
 #include "generic/device/forall.h"
 #include "generic/device/memory.h"
 #include "generic/array/mshape.h"
 #include "generic/array/mlayout.h"
 #include "generic/array/mindex.h"
 #include "generic/array/miterator.h"
-#include "generic/core/operators.h"
 #include "generic/array/mobject.h"
+#include "generic/array/forwards.h"
 
 namespace mdecpp {
+
+template <typename T, typename Shape>
+using MArrayView = DenseMArray<T, Shape, LayoutStride>;
 
 /// @brief Swap the contents of two DenseMArray instances
 /// @tparam T Element type
@@ -176,13 +179,18 @@ inline bool operator!=(const DenseMArray<T, Shape, Layout>& lhs,
 ///
 /// @see Layout::Map for shape and stride management
 /// @see Memory for underlying memory management
-template <typename T, typename Shape, typename Layout>
+template <typename T, typename Shape, typename Layout = DefaultLayout>
 class DenseMArray : public MObject<DenseMArray<T, Shape, Layout>> {
  public:
   /// Type aliases
   using MapType = typename Layout::template Map<Shape>;
+  using ShapeType = Shape;
+  using LayoutType = Layout;
   using ElementType = T;
   using ValueType = std::remove_cv_t<T>;
+
+  static constexpr bool SupportsDeviceExpression =
+      std::is_same_v<Layout, LayoutLeft>;
 
   /// Get the rank (number of dimensions) of the array
   static constexpr int GetRank() { return Shape::GetRank(); }
@@ -264,13 +272,13 @@ class DenseMArray : public MObject<DenseMArray<T, Shape, Layout>> {
     return *this;
   }
 
-  /// @brief Assign same value to all elements
+  /// @brief Assign same scalar value to all elements
   /// @param value Value to assign
   /// @return Reference to this array
-  inline DenseMArray& operator=(const T& value) {
-    const int N = map_.GetSize();
-    T* x = Write();
-    MDECPP_FORALL_SWITCH(data_.UseDevice(), i, N, x[i] = value;);
+  template <Arithmetic U>
+    requires std::convertible_to<U, T>
+  inline DenseMArray& operator=(const U& value) {
+    SetConstants(static_cast<T>(value));
     return *this;
   }
 
@@ -284,21 +292,26 @@ class DenseMArray : public MObject<DenseMArray<T, Shape, Layout>> {
   /// - Vector to matrix: broadcasts vector along first dimension
   /// - General broadcasting: dimensions must be equal or one is 1
   template <typename Other>
+    requires(!Arithmetic<std::decay_t<Other>>)
   inline DenseMArray& operator=(const Other& other);
 
   // ========== Compound Arithmetic Operators ==========
 
   /// Element-wise addition with another array (supports broadcasting)
   template <typename Other>
+    requires(!Arithmetic<std::decay_t<Other>>)
   inline DenseMArray& operator+=(const Other& other);
   /// Element-wise subtraction with another array (supports broadcasting)
   template <typename Other>
+    requires(!Arithmetic<std::decay_t<Other>>)
   inline DenseMArray& operator-=(const Other& other);
   /// Element-wise multiplication with another array (supports broadcasting)
   template <typename Other>
+    requires(!Arithmetic<std::decay_t<Other>>)
   inline DenseMArray& operator*=(const Other& other);
   /// Element-wise division with another array (supports broadcasting)
   template <typename Other>
+    requires(!Arithmetic<std::decay_t<Other>>)
   inline DenseMArray& operator/=(const Other& other);
 
   /// Add scalar to all elements
@@ -414,7 +427,7 @@ class DenseMArray : public MObject<DenseMArray<T, Shape, Layout>> {
     MDECPP_ASSERT(sizeof...(indices) == GetRank(),
                   "incorrect number of indices");
     CheckBounds(indices...);
-    T* ptr = ReadWrite(UseDevice());
+    T* ptr = HostReadWrite();
     return ptr[map_(indices...)];
   }
 
@@ -426,7 +439,7 @@ class DenseMArray : public MObject<DenseMArray<T, Shape, Layout>> {
     MDECPP_ASSERT(sizeof...(indices) == GetRank(),
                   "incorrect number of indices");
     CheckBounds(indices...);
-    const T* ptr = Read(UseDevice());
+    const T* ptr = HostRead();
     return ptr[map_(indices...)];
   }
 
@@ -435,7 +448,7 @@ class DenseMArray : public MObject<DenseMArray<T, Shape, Layout>> {
   /// @return Reference to element at index
   inline T& operator[](int i) {
     CheckBounds(i);
-    T* ptr = ReadWrite(UseDevice());
+    T* ptr = HostReadWrite();
     return ptr[i];
   }
 
@@ -444,7 +457,7 @@ class DenseMArray : public MObject<DenseMArray<T, Shape, Layout>> {
   /// @return Const reference to element at index
   inline const T& operator[](int i) const {
     CheckBounds(i);
-    const T* ptr = Read(UseDevice());
+    const T* ptr = HostRead();
     return ptr[i];
   }
 
@@ -452,7 +465,7 @@ class DenseMArray : public MObject<DenseMArray<T, Shape, Layout>> {
   /// @param idx Multi-dimensional index object
   /// @return Reference to element at the specified index
   inline T& operator()(const MIndex<Shape, Layout>& idx) {
-    T* ptr = ReadWrite(UseDevice());
+    T* ptr = HostReadWrite();
     return ptr[idx.GetOffset()];
   }
 
@@ -460,7 +473,7 @@ class DenseMArray : public MObject<DenseMArray<T, Shape, Layout>> {
   /// @param idx Multi-dimensional index object
   /// @return Const reference to element at the specified index
   inline const T& operator()(const MIndex<Shape, Layout>& idx) const {
-    const T* ptr = Read(UseDevice());
+    const T* ptr = HostRead();
     return ptr[idx.GetOffset()];
   }
 
@@ -468,11 +481,11 @@ class DenseMArray : public MObject<DenseMArray<T, Shape, Layout>> {
 
   /// @brief Get pointer to underlying data
   /// @return Pointer to the data array
-  inline T* GetData() { return data_; }
+  inline T* GetData() { return HostReadWrite(); }
 
   /// @brief Get const pointer to underlying data
   /// @return Const pointer to the data array
-  inline const T* GetData() const { return data_; }
+  inline const T* GetData() const { return HostRead(); }
 
   /// @brief Access the underlying Memory object
   /// @return Reference to the Memory<T> object
@@ -535,11 +548,7 @@ class DenseMArray : public MObject<DenseMArray<T, Shape, Layout>> {
 
   /// @brief Copy data from another DenseMArray
   /// @param src Source array (must have compatible size)
-  inline void CopyFrom(const DenseMArray& src) {
-    MDECPP_ASSERT(src.map_.GetSize() <= map_.GetSize(), "source too large");
-    if (map_.GetSize() == 0) return;
-    data_.CopyFrom(src.data_, src.map_.GetSize());
-  }
+  inline void CopyFrom(const DenseMArray& src);
 
   /// @brief Copy data from host pointer
   /// @param src Source host pointer (must have at least GetSize() elements)
@@ -550,10 +559,7 @@ class DenseMArray : public MObject<DenseMArray<T, Shape, Layout>> {
 
   /// @brief Copy data to another DenseMArray (resizes destination if needed)
   /// @param dest Destination array
-  inline void CopyTo(DenseMArray& dest) const {
-    if (map_.GetSize() == 0) return;
-    data_.CopyTo(dest.data_, map_.GetSize());
-  }
+  inline void CopyTo(DenseMArray& dest) const;
 
   /// @brief Copy data to host pointer
   /// @param dest Destination host pointer (must have at least GetSize()
@@ -634,10 +640,7 @@ class DenseMArray : public MObject<DenseMArray<T, Shape, Layout>> {
             ", target=" + std::to_string(shape.GetSize()) + ")");
 
     DenseMArray<T, ResultShape, Layout> result;
-    // Cast away const to get non-const reference for MakeAlias
-    auto& mutable_this = const_cast<DenseMArray&>(*this);
-    // Directly access private members (allowed via friend declaration)
-    result.data_.MakeAlias(mutable_this.data_, 0, GetSize());
+    result.data_.MakeAlias(data_, 0, GetSize());
     result.map_ = typename Layout::template Map<ResultShape>(shape);
     return result;
   }
@@ -732,19 +735,19 @@ class DenseMArray : public MObject<DenseMArray<T, Shape, Layout>> {
 
   /// @brief Get iterator to beginning
   /// @return Pointer to first element
-  inline T* begin() { return data_; }
+  inline T* begin() { return HostReadWrite(); }
 
   /// @brief Get iterator to end
   /// @return Pointer to one past last element
-  inline T* end() { return data_ + GetSize(); }
+  inline T* end() { return HostReadWrite() + GetSize(); }
 
   /// @brief Get const iterator to beginning
   /// @return Const pointer to first element
-  inline const T* begin() const { return data_; }
+  inline const T* begin() const { return HostRead(); }
 
   /// @brief Get const iterator to end
   /// @return Const pointer to one past last element
-  inline const T* end() const { return data_ + GetSize(); }
+  inline const T* end() const { return HostRead() + GetSize(); }
 
   // ========== I/O Operations ==========
 
@@ -846,7 +849,7 @@ class DenseMArray : public MObject<DenseMArray<T, Shape, Layout>> {
     /// @param first_value First value to initialize
     inline CommaInitializer(DenseMArray& array, const T& first_value)
         : array_(array), idx_(1) {
-      data_ = array_.Write(array_.UseDevice());
+      data_ = array_.HostWrite();
       data_[0] = first_value;
     }
 
@@ -923,6 +926,9 @@ class DenseMArray : public MObject<DenseMArray<T, Shape, Layout>> {
   MDECPP_STATIC_ASSERT(Trivial<T>,
                        "DenseMArray element type T must be a trivial type");
   MDECPP_STATIC_ASSERT(IsMShape<Shape>::value, "Shape must be an MShape type");
+  MDECPP_STATIC_ASSERT(Shape::IsSupported(),
+                       "DenseMArray supports only fully static or fully "
+                       "dynamic MShape extents.");
   MDECPP_STATIC_ASSERT(IsLayout<Layout>::value,
                        "Layout must be a valid layout type");
 };
@@ -945,8 +951,8 @@ inline bool operator==(const DenseMArray<T, Shape, Layout>& lhs,
     if (lhs.GetExtent(i) != rhs.GetExtent(i)) return false;
   }
 
-  const T* lhs_data = lhs.Read();
-  const T* rhs_data = rhs.Read();
+  const T* lhs_data = lhs.HostRead();
+  const T* rhs_data = rhs.HostRead();
   for (int i = 0; i < lhs.GetSize(); ++i) {
     if (lhs_data[i] != rhs_data[i]) return false;
   }

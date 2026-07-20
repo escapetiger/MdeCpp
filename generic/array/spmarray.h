@@ -71,14 +71,18 @@
 #include <vector>
 #include <utility>
 
+#include "generic/core/globals.h"
+#include "generic/core/error.h"
 #include "generic/array/mobject.h"
-#include "generic/core/typedefs.h"
+#include "generic/array/forwards.h"
 #include "generic/array/mshape.h"
 #include "generic/array/spmlayout.h"
 #include "generic/array/uarray.h"
-#include "generic/core/error.h"
 
 namespace mdecpp {
+
+template <typename T, typename Shape>
+using SpMArrayView = SparseMArray<T, Shape, SparseLayoutStride>;
 
 // ==========================================================================
 // Tuple Structures for Sparse Array Construction
@@ -116,10 +120,8 @@ struct SparseTuple {
     if (size != other_size) {
       return size < other_size;
     }
-    const bool use_dev = indices.UseDevice();
-    const bool other_use_dev = other.indices.UseDevice();
-    const int* data1 = indices.Read(use_dev);
-    const int* data2 = other.indices.Read(other_use_dev);
+    const int* data1 = indices.HostRead();
+    const int* data2 = other.indices.HostRead();
     for (int i = 0; i < size; ++i) {
       if (data1[i] != data2[i]) {
         return data1[i] < data2[i];
@@ -148,7 +150,7 @@ struct SparseTuple {
 /// - SparseLayoutStride → COO (Coordinate) for arbitrary N-D
 ///
 /// @note Supports arbitrary N-dimensional sparse arrays (rank >= 2).
-template <typename T, typename Shape, typename Layout>
+template <typename T, typename Shape, typename Layout = DefaultSparseLayout>
 class SparseMArray : public MObject<SparseMArray<T, Shape, Layout>> {
  public:
   /// Type aliases
@@ -324,6 +326,11 @@ class SparseMArray : public MObject<SparseMArray<T, Shape, Layout>> {
   /// @return Element value at given indices (returns 0 if not stored)
   T At(const UArray<int>& indices) const;
 
+  /// @brief Read-only element access with N-dimensional indices
+  /// @param indices Pointer to rank indices
+  /// @return Element value at given indices (returns 0 if not stored)
+  T At(const int* indices) const;
+
   /// @brief Read-only element access with variadic indices
   /// @tparam Indices Integral index types
   /// @param indices Variadic integral indices
@@ -335,6 +342,11 @@ class SparseMArray : public MObject<SparseMArray<T, Shape, Layout>> {
   /// @param indices Array of indices (size must equal rank)
   /// @return True if element is stored (non-zero), false otherwise
   bool Contains(const UArray<int>& indices) const;
+
+  /// @brief Check if element exists in sparse structure
+  /// @param indices Pointer to rank indices
+  /// @return True if element is stored, false otherwise
+  bool Contains(const int* indices) const;
 
   /// @brief Check if element exists with variadic indices
   /// @tparam Indices Integral index types
@@ -430,12 +442,20 @@ class SparseMArray : public MObject<SparseMArray<T, Shape, Layout>> {
   SparseMArray operator-() const;
 
  private:
+  /// @brief Find stored offset for an index tuple.
+  /// @param indices Pointer to rank indices
+  /// @return Stored non-zero offset, or -1 if absent
+  int FindNNZOffset(const int* indices) const;
+
   MapType map_;       ///< Layout map
   UArray<T> values_;  ///< Non-zero values
 
   MDECPP_STATIC_ASSERT(Trivial<T>,
                        "SparseMArray element type T must be a trivial type");
   MDECPP_STATIC_ASSERT(IsMShape<Shape>::value, "Shape must be an MShape type");
+  MDECPP_STATIC_ASSERT(Shape::IsSupported(),
+                       "SparseMArray supports only fully static or fully "
+                       "dynamic MShape extents.");
   MDECPP_STATIC_ASSERT(IsSparseLayout<Layout>::value,
                        "Layout must be a valid sparse layout type");
   MDECPP_STATIC_ASSERT(Shape::GetRank() >= 2,

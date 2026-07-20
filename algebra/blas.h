@@ -66,18 +66,108 @@
 /// of Y
 /// @endcode
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <type_traits>
 #include <vector>
 
-#include "generic/array/dsmarray.h"
-#include "generic/array/expr.h"
-#include "generic/device/forall.h"
+#include "algebra/types.h"
+#include "generic/array/marray.h"
 #include "generic/core/numeric.h"
-#include "generic/array/spmarray.h"
+#include "generic/device/forall.h"
 
 namespace mdecpp {
+
+namespace internal {
+
+template <typename Array>
+inline constexpr bool kResizableDenseArray =
+    DenseMArrayLike<Array> && Array::ShapeType::IsDynamic() &&
+    !std::is_same_v<typename Array::LayoutType, LayoutStride>;
+
+template <DenseTensorLike Vector>
+inline void VerifyBlasVectorSize(const Vector& x, int size,
+                                 const char* name) {
+  if constexpr (Vector::GetRank() != 1) {
+    MDECPP_VERIFY(false, name << " must be a vector");
+  } else {
+    MDECPP_VERIFY(x.GetSize() == size,
+                  name << " has size " << x.GetSize() << ", expected "
+                       << size);
+  }
+}
+
+template <DenseTensorLike Vector>
+inline void EnsureBlasVectorSize(Vector& x, int size, const char* name) {
+  if constexpr (Vector::GetRank() != 1) {
+    MDECPP_VERIFY(false, name << " must be a vector");
+  } else if (x.GetSize() != size) {
+    if constexpr (kResizableDenseArray<Vector>) {
+      x.SetShape(DShape<1>(size));
+    } else {
+      MDECPP_VERIFY(false,
+                    name << " has size " << x.GetSize() << ", expected "
+                         << size);
+    }
+  }
+}
+
+template <DenseTensorLike Matrix>
+inline void VerifyBlasMatrixSize(const Matrix& A, int rows, int cols,
+                                 const char* name) {
+  if constexpr (Matrix::GetRank() != 2) {
+    MDECPP_VERIFY(false, name << " must be a matrix");
+  } else {
+    MDECPP_VERIFY(A.GetExtent(0) == rows && A.GetExtent(1) == cols,
+                  name << " has shape (" << A.GetExtent(0) << ", "
+                       << A.GetExtent(1) << "), expected (" << rows << ", "
+                       << cols << ")");
+  }
+}
+
+template <DenseTensorLike Matrix>
+inline void EnsureBlasMatrixSize(Matrix& A, int rows, int cols,
+                                 const char* name) {
+  if constexpr (Matrix::GetRank() != 2) {
+    MDECPP_VERIFY(false, name << " must be a matrix");
+  } else if (A.GetExtent(0) != rows || A.GetExtent(1) != cols) {
+    if constexpr (kResizableDenseArray<Matrix>) {
+      A.SetShape(DShape<2>(rows, cols));
+    } else {
+      MDECPP_VERIFY(false,
+                    name << " has shape (" << A.GetExtent(0) << ", "
+                         << A.GetExtent(1) << "), expected (" << rows << ", "
+                         << cols << ")");
+    }
+  }
+}
+
+template <typename T, typename Map>
+inline T TriangularValue(const T* data, const Map& map, int row, int col,
+                         TriangleMode uplo, DiagonalMode diag) {
+  if (row == col && diag == DiagonalMode::kUnit) return T(1);
+  if (uplo == TriangleMode::kLower) {
+    return row >= col ? data[map(row, col)] : T(0);
+  }
+  return row <= col ? data[map(row, col)] : T(0);
+}
+
+template <typename T, typename Map>
+inline T TriangularOpValue(const T* data, const Map& map, int row, int col,
+                           TriangleMode uplo, TransposeMode trans,
+                           DiagonalMode diag) {
+  return trans == TransposeMode::kNoTranspose
+             ? TriangularValue(data, map, row, col, uplo, diag)
+             : TriangularValue(data, map, col, row, uplo, diag);
+}
+
+inline TransposeMode ToggleTranspose(TransposeMode trans) {
+  return trans == TransposeMode::kNoTranspose ? TransposeMode::kTranspose
+                                              : TransposeMode::kNoTranspose;
+}
+
+}  // namespace internal
 
 // ============================================================================
 // Category 1: Basic Math Operations
@@ -889,6 +979,141 @@ inline void IsFinite(const Tensor& x, Tensor& y) {
 // Category 11: Linear Algebra Operations
 // ============================================================================
 
+/// @brief Copy a dense vector: y = x.
+template <DenseTensorLike VectorX, DenseTensorLike VectorY>
+inline void Copy(const VectorX& x, VectorY& y) {
+  internal::VerifyBlasVectorSize(x, x.GetSize(), "x");
+  internal::EnsureBlasVectorSize(y, x.GetSize(), "y");
+
+  using YT = typename VectorY::ElementType;
+  const auto& x_map = x.GetMap();
+  const auto& y_map = y.GetMap();
+  const auto* x_data = x.HostRead();
+  auto* y_data = y.HostWrite();
+  for (int i = 0; i < x.GetSize(); ++i) {
+    y_data[y_map(i)] = static_cast<YT>(x_data[x_map(i)]);
+  }
+}
+
+/// @brief Swap two dense vectors in place.
+template <DenseTensorLike VectorX, DenseTensorLike VectorY>
+inline void Swap(VectorX& x, VectorY& y) {
+  internal::VerifyBlasVectorSize(x, x.GetSize(), "x");
+  internal::VerifyBlasVectorSize(y, x.GetSize(), "y");
+
+  using XT = typename VectorX::ElementType;
+  using YT = typename VectorY::ElementType;
+  const auto& x_map = x.GetMap();
+  const auto& y_map = y.GetMap();
+  auto* x_data = x.HostReadWrite();
+  auto* y_data = y.HostReadWrite();
+  for (int i = 0; i < x.GetSize(); ++i) {
+    const XT tmp = x_data[x_map(i)];
+    x_data[x_map(i)] = static_cast<XT>(y_data[y_map(i)]);
+    y_data[y_map(i)] = static_cast<YT>(tmp);
+  }
+}
+
+/// @brief Scale a dense vector in place: x = alpha * x.
+template <DenseTensorLike Vector>
+inline void Scal(typename Vector::ValueType alpha, Vector& x) {
+  internal::VerifyBlasVectorSize(x, x.GetSize(), "x");
+
+  using T = typename Vector::ElementType;
+  const auto& x_map = x.GetMap();
+  auto* x_data = x.HostReadWrite();
+  for (int i = 0; i < x.GetSize(); ++i) {
+    x_data[x_map(i)] = static_cast<T>(alpha * x_data[x_map(i)]);
+  }
+}
+
+/// @brief Add a scaled vector: y = alpha * x + y.
+template <DenseTensorLike VectorX, DenseTensorLike VectorY>
+inline void Axpy(typename VectorY::ValueType alpha, const VectorX& x,
+                 VectorY& y) {
+  internal::VerifyBlasVectorSize(x, x.GetSize(), "x");
+  internal::EnsureBlasVectorSize(y, x.GetSize(), "y");
+
+  using YT = typename VectorY::ElementType;
+  const auto& x_map = x.GetMap();
+  const auto& y_map = y.GetMap();
+  const auto* x_data = x.HostRead();
+  auto* y_data = y.HostReadWrite();
+  for (int i = 0; i < x.GetSize(); ++i) {
+    y_data[y_map(i)] =
+        static_cast<YT>(alpha * x_data[x_map(i)] + y_data[y_map(i)]);
+  }
+}
+
+/// @brief Affine vector update: y = alpha * x + beta * y.
+template <DenseTensorLike VectorX, DenseTensorLike VectorY>
+inline void Axpby(typename VectorY::ValueType alpha, const VectorX& x,
+                  typename VectorY::ValueType beta, VectorY& y) {
+  internal::VerifyBlasVectorSize(x, x.GetSize(), "x");
+  internal::EnsureBlasVectorSize(y, x.GetSize(), "y");
+
+  using YT = typename VectorY::ElementType;
+  const auto& x_map = x.GetMap();
+  const auto& y_map = y.GetMap();
+  const auto* x_data = x.HostRead();
+  auto* y_data = y.HostReadWrite();
+  for (int i = 0; i < x.GetSize(); ++i) {
+    y_data[y_map(i)] = static_cast<YT>(alpha * x_data[x_map(i)] +
+                                       beta * y_data[y_map(i)]);
+  }
+}
+
+/// @brief Euclidean vector norm.
+template <DenseTensorLike Vector>
+inline typename Vector::ValueType Nrm2(const Vector& x) {
+  internal::VerifyBlasVectorSize(x, x.GetSize(), "x");
+
+  using T = typename Vector::ValueType;
+  const auto& x_map = x.GetMap();
+  const auto* x_data = x.HostRead();
+  T sum = T(0);
+  for (int i = 0; i < x.GetSize(); ++i) {
+    const T value = x_data[x_map(i)];
+    sum += value * value;
+  }
+  return std::sqrt(sum);
+}
+
+/// @brief Sum of absolute values of a dense vector.
+template <DenseTensorLike Vector>
+inline typename Vector::ValueType Asum(const Vector& x) {
+  internal::VerifyBlasVectorSize(x, x.GetSize(), "x");
+
+  using T = typename Vector::ValueType;
+  const auto& x_map = x.GetMap();
+  const auto* x_data = x.HostRead();
+  T sum = T(0);
+  for (int i = 0; i < x.GetSize(); ++i) {
+    sum += std::abs(x_data[x_map(i)]);
+  }
+  return sum;
+}
+
+/// @brief Index of the entry with maximum absolute value.
+template <DenseTensorLike Vector>
+inline int Iamax(const Vector& x) {
+  internal::VerifyBlasVectorSize(x, x.GetSize(), "x");
+  if (x.GetSize() == 0) return -1;
+
+  const auto& x_map = x.GetMap();
+  const auto* x_data = x.HostRead();
+  int index = 0;
+  auto best = std::abs(x_data[x_map(0)]);
+  for (int i = 1; i < x.GetSize(); ++i) {
+    const auto value = std::abs(x_data[x_map(i)]);
+    if (value > best) {
+      best = value;
+      index = i;
+    }
+  }
+  return index;
+}
+
 /// @brief Inner product / dot product (free function wrapper)
 /// @param a First tensor (flattened for computation)
 /// @param b Second tensor (flattened for computation)
@@ -902,134 +1127,508 @@ inline T Dot(const Tensor& a, const Tensor& b) {
   return a.Dot(b);
 }
 
+/// @brief General matrix-vector multiply: y = alpha * op(A) * x + beta * y.
+template <DenseTensorLike Matrix, DenseTensorLike VectorX,
+          DenseTensorLike VectorY>
+inline void Gemv(
+    const Matrix& A, const VectorX& x, VectorY& y,
+    typename Matrix::ValueType alpha = typename Matrix::ValueType(1),
+    typename Matrix::ValueType beta = typename Matrix::ValueType(0),
+    TransposeMode trans = TransposeMode::kNoTranspose) {
+  if constexpr (Matrix::GetRank() != 2) {
+    MDECPP_VERIFY(false, "A must be a matrix");
+  } else {
+    const int rows = A.GetExtent(0);
+    const int cols = A.GetExtent(1);
+    const int y_size = trans == TransposeMode::kNoTranspose ? rows : cols;
+    const int x_size = trans == TransposeMode::kNoTranspose ? cols : rows;
+
+    internal::VerifyBlasVectorSize(x, x_size, "x");
+    internal::EnsureBlasVectorSize(y, y_size, "y");
+
+    using YT = typename VectorY::ElementType;
+    const auto& a_map = A.GetMap();
+    const auto& x_map = x.GetMap();
+    const auto& y_map = y.GetMap();
+    const auto* a_data = A.HostRead();
+    const auto* x_data = x.HostRead();
+    auto* y_data = y.HostReadWrite();
+
+    for (int i = 0; i < y_size; ++i) {
+      typename Matrix::ValueType sum = typename Matrix::ValueType(0);
+      for (int j = 0; j < x_size; ++j) {
+        const auto a_value =
+            trans == TransposeMode::kNoTranspose ? a_data[a_map(i, j)]
+                                                 : a_data[a_map(j, i)];
+        sum += a_value * x_data[x_map(j)];
+      }
+      const auto old_y =
+          beta == typename Matrix::ValueType(0) ? typename Matrix::ValueType(0)
+                                                : y_data[y_map(i)];
+      y_data[y_map(i)] = static_cast<YT>(alpha * sum + beta * old_y);
+    }
+  }
+}
+
+/// @brief Symmetric matrix-vector multiply.
+template <DenseTensorLike Matrix, DenseTensorLike VectorX,
+          DenseTensorLike VectorY>
+inline void Symv(
+    const Matrix& A, const VectorX& x, VectorY& y,
+    typename Matrix::ValueType alpha = typename Matrix::ValueType(1),
+    typename Matrix::ValueType beta = typename Matrix::ValueType(0),
+    TriangleMode uplo = TriangleMode::kLower) {
+  if constexpr (Matrix::GetRank() != 2) {
+    MDECPP_VERIFY(false, "A must be a matrix");
+  } else {
+    const int n = A.GetExtent(0);
+    internal::VerifyBlasMatrixSize(A, n, n, "A");
+    internal::VerifyBlasVectorSize(x, n, "x");
+    internal::EnsureBlasVectorSize(y, n, "y");
+
+    using YT = typename VectorY::ElementType;
+    const auto& a_map = A.GetMap();
+    const auto& x_map = x.GetMap();
+    const auto& y_map = y.GetMap();
+    const auto* a_data = A.HostRead();
+    const auto* x_data = x.HostRead();
+    auto* y_data = y.HostReadWrite();
+
+    for (int i = 0; i < n; ++i) {
+      typename Matrix::ValueType sum = typename Matrix::ValueType(0);
+      for (int j = 0; j < n; ++j) {
+        const auto a_value =
+            (uplo == TriangleMode::kLower)
+                ? (i >= j ? a_data[a_map(i, j)] : a_data[a_map(j, i)])
+                : (i <= j ? a_data[a_map(i, j)] : a_data[a_map(j, i)]);
+        sum += a_value * x_data[x_map(j)];
+      }
+      const auto old_y =
+          beta == typename Matrix::ValueType(0) ? typename Matrix::ValueType(0)
+                                                : y_data[y_map(i)];
+      y_data[y_map(i)] = static_cast<YT>(alpha * sum + beta * old_y);
+    }
+  }
+}
+
+/// @brief Rank-1 update: A = alpha * x * y^T + A.
+template <DenseTensorLike VectorX, DenseTensorLike VectorY,
+          DenseTensorLike Matrix>
+inline void Ger(typename Matrix::ValueType alpha, const VectorX& x,
+                const VectorY& y, Matrix& A) {
+  internal::VerifyBlasVectorSize(x, x.GetSize(), "x");
+  internal::VerifyBlasVectorSize(y, y.GetSize(), "y");
+  internal::EnsureBlasMatrixSize(A, x.GetSize(), y.GetSize(), "A");
+
+  using AT = typename Matrix::ElementType;
+  const auto& x_map = x.GetMap();
+  const auto& y_map = y.GetMap();
+  const auto& a_map = A.GetMap();
+  const auto* x_data = x.HostRead();
+  const auto* y_data = y.HostRead();
+  auto* a_data = A.HostReadWrite();
+  for (int j = 0; j < y.GetSize(); ++j) {
+    for (int i = 0; i < x.GetSize(); ++i) {
+      a_data[a_map(i, j)] = static_cast<AT>(
+          a_data[a_map(i, j)] + alpha * x_data[x_map(i)] * y_data[y_map(j)]);
+    }
+  }
+}
+
+/// @brief Triangular matrix-vector multiply in place: x = op(A) * x.
+template <DenseTensorLike Matrix, DenseTensorLike Vector>
+inline void Trmv(const Matrix& A, Vector& x,
+                 TriangleMode uplo = TriangleMode::kLower,
+                 TransposeMode trans = TransposeMode::kNoTranspose,
+                 DiagonalMode diag = DiagonalMode::kNonUnit) {
+  if constexpr (Matrix::GetRank() != 2) {
+    MDECPP_VERIFY(false, "A must be a matrix");
+  } else {
+    const int n = A.GetExtent(0);
+    internal::VerifyBlasMatrixSize(A, n, n, "A");
+    internal::VerifyBlasVectorSize(x, n, "x");
+
+    using T = typename Vector::ElementType;
+    DVector<T> result(n);
+    const auto& a_map = A.GetMap();
+    const auto& x_map = x.GetMap();
+    const auto* a_data = A.HostRead();
+    const auto* x_data = x.HostRead();
+    auto* result_data = result.HostWrite();
+
+    for (int i = 0; i < n; ++i) {
+      typename Matrix::ValueType sum = typename Matrix::ValueType(0);
+      for (int j = 0; j < n; ++j) {
+        sum += internal::TriangularOpValue(a_data, a_map, i, j, uplo, trans,
+                                           diag) *
+               x_data[x_map(j)];
+      }
+      result_data[i] = static_cast<T>(sum);
+    }
+
+    auto* x_write = x.HostWrite();
+    for (int i = 0; i < n; ++i) {
+      x_write[x_map(i)] = result_data[i];
+    }
+  }
+}
+
+/// @brief Solve a triangular system in place: op(A) * x = x.
+template <DenseTensorLike Matrix, DenseTensorLike Vector>
+inline void Trsv(const Matrix& A, Vector& x,
+                 TriangleMode uplo = TriangleMode::kLower,
+                 TransposeMode trans = TransposeMode::kNoTranspose,
+                 DiagonalMode diag = DiagonalMode::kNonUnit) {
+  if constexpr (Matrix::GetRank() != 2) {
+    MDECPP_VERIFY(false, "A must be a matrix");
+  } else {
+    const int n = A.GetExtent(0);
+    internal::VerifyBlasMatrixSize(A, n, n, "A");
+    internal::VerifyBlasVectorSize(x, n, "x");
+
+    const bool op_is_lower =
+        trans == TransposeMode::kNoTranspose ? uplo == TriangleMode::kLower
+                                             : uplo == TriangleMode::kUpper;
+    const auto& a_map = A.GetMap();
+    const auto& x_map = x.GetMap();
+    const auto* a_data = A.HostRead();
+    auto* x_data = x.HostReadWrite();
+
+    if (op_is_lower) {
+      for (int i = 0; i < n; ++i) {
+        typename Matrix::ValueType value = x_data[x_map(i)];
+        for (int j = 0; j < i; ++j) {
+          value -= internal::TriangularOpValue(a_data, a_map, i, j, uplo,
+                                               trans, diag) *
+                   x_data[x_map(j)];
+        }
+        const auto diag_value = internal::TriangularOpValue(
+            a_data, a_map, i, i, uplo, trans, diag);
+        MDECPP_VERIFY(diag_value != typename Matrix::ValueType(0),
+                      "Trsv: zero diagonal");
+        x_data[x_map(i)] = static_cast<typename Vector::ElementType>(
+            value / diag_value);
+      }
+    } else {
+      for (int i = n - 1; i >= 0; --i) {
+        typename Matrix::ValueType value = x_data[x_map(i)];
+        for (int j = i + 1; j < n; ++j) {
+          value -= internal::TriangularOpValue(a_data, a_map, i, j, uplo,
+                                               trans, diag) *
+                   x_data[x_map(j)];
+        }
+        const auto diag_value = internal::TriangularOpValue(
+            a_data, a_map, i, i, uplo, trans, diag);
+        MDECPP_VERIFY(diag_value != typename Matrix::ValueType(0),
+                      "Trsv: zero diagonal");
+        x_data[x_map(i)] = static_cast<typename Vector::ElementType>(
+            value / diag_value);
+      }
+    }
+  }
+}
+
+/// @brief General matrix multiply: C = alpha * op(A) * op(B) + beta * C.
+template <DenseTensorLike MatrixA, DenseTensorLike MatrixB,
+          DenseTensorLike MatrixC>
+inline void Gemm(
+    const MatrixA& A, const MatrixB& B, MatrixC& C,
+    typename MatrixC::ValueType alpha = typename MatrixC::ValueType(1),
+    typename MatrixC::ValueType beta = typename MatrixC::ValueType(0),
+    TransposeMode trans_a = TransposeMode::kNoTranspose,
+    TransposeMode trans_b = TransposeMode::kNoTranspose) {
+  if constexpr (MatrixA::GetRank() != 2 || MatrixB::GetRank() != 2) {
+    MDECPP_VERIFY(false, "A and B must be matrices");
+  } else {
+    const int a_rows = A.GetExtent(0);
+    const int a_cols = A.GetExtent(1);
+    const int b_rows = B.GetExtent(0);
+    const int b_cols = B.GetExtent(1);
+    const int m = trans_a == TransposeMode::kNoTranspose ? a_rows : a_cols;
+    const int k_a = trans_a == TransposeMode::kNoTranspose ? a_cols : a_rows;
+    const int k_b = trans_b == TransposeMode::kNoTranspose ? b_rows : b_cols;
+    const int n = trans_b == TransposeMode::kNoTranspose ? b_cols : b_rows;
+    MDECPP_VERIFY(k_a == k_b, "Gemm: inner dimensions mismatch");
+    internal::EnsureBlasMatrixSize(C, m, n, "C");
+
+    using CT = typename MatrixC::ElementType;
+    const auto& a_map = A.GetMap();
+    const auto& b_map = B.GetMap();
+    const auto& c_map = C.GetMap();
+    const auto* a_data = A.HostRead();
+    const auto* b_data = B.HostRead();
+    auto* c_data = C.HostReadWrite();
+
+    for (int j = 0; j < n; ++j) {
+      for (int i = 0; i < m; ++i) {
+        typename MatrixC::ValueType sum = typename MatrixC::ValueType(0);
+        for (int k = 0; k < k_a; ++k) {
+          const auto a_value =
+              trans_a == TransposeMode::kNoTranspose ? a_data[a_map(i, k)]
+                                                     : a_data[a_map(k, i)];
+          const auto b_value =
+              trans_b == TransposeMode::kNoTranspose ? b_data[b_map(k, j)]
+                                                     : b_data[b_map(j, k)];
+          sum += a_value * b_value;
+        }
+        const auto old_c =
+            beta == typename MatrixC::ValueType(0)
+                ? typename MatrixC::ValueType(0)
+                : c_data[c_map(i, j)];
+        c_data[c_map(i, j)] = static_cast<CT>(alpha * sum + beta * old_c);
+      }
+    }
+  }
+}
+
+/// @brief Symmetric matrix-matrix multiply.
+template <DenseTensorLike MatrixA, DenseTensorLike MatrixB,
+          DenseTensorLike MatrixC>
+inline void Symm(
+    const MatrixA& A, const MatrixB& B, MatrixC& C,
+    typename MatrixC::ValueType alpha = typename MatrixC::ValueType(1),
+    typename MatrixC::ValueType beta = typename MatrixC::ValueType(0),
+    SideMode side = SideMode::kLeft, TriangleMode uplo = TriangleMode::kLower) {
+  if constexpr (MatrixA::GetRank() != 2 || MatrixB::GetRank() != 2) {
+    MDECPP_VERIFY(false, "A and B must be matrices");
+  } else {
+    const int m = B.GetExtent(0);
+    const int n = B.GetExtent(1);
+    const int a_size = side == SideMode::kLeft ? m : n;
+    internal::VerifyBlasMatrixSize(A, a_size, a_size, "A");
+    internal::EnsureBlasMatrixSize(C, m, n, "C");
+
+    using CT = typename MatrixC::ElementType;
+    const auto& a_map = A.GetMap();
+    const auto& b_map = B.GetMap();
+    const auto& c_map = C.GetMap();
+    const auto* a_data = A.HostRead();
+    const auto* b_data = B.HostRead();
+    auto* c_data = C.HostReadWrite();
+
+    for (int j = 0; j < n; ++j) {
+      for (int i = 0; i < m; ++i) {
+        typename MatrixC::ValueType sum = typename MatrixC::ValueType(0);
+        if (side == SideMode::kLeft) {
+          for (int k = 0; k < m; ++k) {
+            const auto a_value =
+                (uplo == TriangleMode::kLower)
+                    ? (i >= k ? a_data[a_map(i, k)] : a_data[a_map(k, i)])
+                    : (i <= k ? a_data[a_map(i, k)] : a_data[a_map(k, i)]);
+            sum += a_value * b_data[b_map(k, j)];
+          }
+        } else {
+          for (int k = 0; k < n; ++k) {
+            const auto a_value =
+                (uplo == TriangleMode::kLower)
+                    ? (k >= j ? a_data[a_map(k, j)] : a_data[a_map(j, k)])
+                    : (k <= j ? a_data[a_map(k, j)] : a_data[a_map(j, k)]);
+            sum += b_data[b_map(i, k)] * a_value;
+          }
+        }
+        const auto old_c =
+            beta == typename MatrixC::ValueType(0)
+                ? typename MatrixC::ValueType(0)
+                : c_data[c_map(i, j)];
+        c_data[c_map(i, j)] = static_cast<CT>(alpha * sum + beta * old_c);
+      }
+    }
+  }
+}
+
+/// @brief Symmetric rank-k update: C = alpha * op(A) * op(A)^T + beta * C.
+template <DenseTensorLike MatrixA, DenseTensorLike MatrixC>
+inline void Syrk(
+    const MatrixA& A, MatrixC& C,
+    typename MatrixC::ValueType alpha = typename MatrixC::ValueType(1),
+    typename MatrixC::ValueType beta = typename MatrixC::ValueType(0),
+    TriangleMode uplo = TriangleMode::kLower,
+    TransposeMode trans = TransposeMode::kNoTranspose) {
+  if constexpr (MatrixA::GetRank() != 2) {
+    MDECPP_VERIFY(false, "A must be a matrix");
+  } else {
+    const int n = trans == TransposeMode::kNoTranspose ? A.GetExtent(0)
+                                                       : A.GetExtent(1);
+    const int k = trans == TransposeMode::kNoTranspose ? A.GetExtent(1)
+                                                       : A.GetExtent(0);
+    internal::EnsureBlasMatrixSize(C, n, n, "C");
+
+    using CT = typename MatrixC::ElementType;
+    const auto& a_map = A.GetMap();
+    const auto& c_map = C.GetMap();
+    const auto* a_data = A.HostRead();
+    auto* c_data = C.HostReadWrite();
+
+    for (int j = 0; j < n; ++j) {
+      for (int i = 0; i < n; ++i) {
+        if ((uplo == TriangleMode::kLower && i < j) ||
+            (uplo == TriangleMode::kUpper && i > j)) {
+          continue;
+        }
+        typename MatrixC::ValueType sum = typename MatrixC::ValueType(0);
+        for (int l = 0; l < k; ++l) {
+          const auto ai = trans == TransposeMode::kNoTranspose
+                              ? a_data[a_map(i, l)]
+                              : a_data[a_map(l, i)];
+          const auto aj = trans == TransposeMode::kNoTranspose
+                              ? a_data[a_map(j, l)]
+                              : a_data[a_map(l, j)];
+          sum += ai * aj;
+        }
+        const auto old_c =
+            beta == typename MatrixC::ValueType(0)
+                ? typename MatrixC::ValueType(0)
+                : c_data[c_map(i, j)];
+        const CT value = static_cast<CT>(alpha * sum + beta * old_c);
+        c_data[c_map(i, j)] = value;
+        if (i != j) c_data[c_map(j, i)] = value;
+      }
+    }
+  }
+}
+
+/// @brief Triangular matrix-matrix multiply in place.
+template <DenseTensorLike MatrixA, DenseTensorLike MatrixB>
+inline void Trmm(
+    const MatrixA& A, MatrixB& B,
+    typename MatrixB::ValueType alpha = typename MatrixB::ValueType(1),
+    SideMode side = SideMode::kLeft, TriangleMode uplo = TriangleMode::kLower,
+    TransposeMode trans = TransposeMode::kNoTranspose,
+    DiagonalMode diag = DiagonalMode::kNonUnit) {
+  if constexpr (MatrixA::GetRank() != 2 || MatrixB::GetRank() != 2) {
+    MDECPP_VERIFY(false, "A and B must be matrices");
+  } else {
+    const int m = B.GetExtent(0);
+    const int n = B.GetExtent(1);
+    const int a_size = side == SideMode::kLeft ? m : n;
+    internal::VerifyBlasMatrixSize(A, a_size, a_size, "A");
+
+    using T = typename MatrixB::ElementType;
+    DMatrix<T> result(m, n);
+    const auto& a_map = A.GetMap();
+    const auto& b_map = B.GetMap();
+    const auto& r_map = result.GetMap();
+    const auto* a_data = A.HostRead();
+    const auto* b_data = B.HostRead();
+    auto* r_data = result.HostWrite();
+
+    for (int j = 0; j < n; ++j) {
+      for (int i = 0; i < m; ++i) {
+        typename MatrixB::ValueType sum = typename MatrixB::ValueType(0);
+        if (side == SideMode::kLeft) {
+          for (int k = 0; k < m; ++k) {
+            sum += internal::TriangularOpValue(a_data, a_map, i, k, uplo,
+                                               trans, diag) *
+                   b_data[b_map(k, j)];
+          }
+        } else {
+          for (int k = 0; k < n; ++k) {
+            sum += b_data[b_map(i, k)] *
+                   internal::TriangularOpValue(a_data, a_map, k, j, uplo,
+                                               trans, diag);
+          }
+        }
+        r_data[r_map(i, j)] = static_cast<T>(alpha * sum);
+      }
+    }
+
+    auto* b_write = B.HostWrite();
+    for (int j = 0; j < n; ++j) {
+      for (int i = 0; i < m; ++i) {
+        b_write[b_map(i, j)] = r_data[r_map(i, j)];
+      }
+    }
+  }
+}
+
+/// @brief Triangular solve with multiple right-hand sides in place.
+template <DenseTensorLike MatrixA, DenseTensorLike MatrixB>
+inline void Trsm(
+    const MatrixA& A, MatrixB& B,
+    typename MatrixB::ValueType alpha = typename MatrixB::ValueType(1),
+    SideMode side = SideMode::kLeft, TriangleMode uplo = TriangleMode::kLower,
+    TransposeMode trans = TransposeMode::kNoTranspose,
+    DiagonalMode diag = DiagonalMode::kNonUnit) {
+  if constexpr (MatrixA::GetRank() != 2 || MatrixB::GetRank() != 2) {
+    MDECPP_VERIFY(false, "A and B must be matrices");
+  } else {
+    const int m = B.GetExtent(0);
+    const int n = B.GetExtent(1);
+    const int a_size = side == SideMode::kLeft ? m : n;
+    internal::VerifyBlasMatrixSize(A, a_size, a_size, "A");
+
+    using T = typename MatrixB::ElementType;
+    const auto& b_map = B.GetMap();
+    auto* b_data = B.HostReadWrite();
+
+    if (side == SideMode::kLeft) {
+      DVector<T> rhs(m);
+      for (int col = 0; col < n; ++col) {
+        auto* rhs_data = rhs.HostWrite();
+        for (int i = 0; i < m; ++i) {
+          rhs_data[i] = static_cast<T>(alpha * b_data[b_map(i, col)]);
+        }
+        Trsv(A, rhs, uplo, trans, diag);
+        rhs_data = rhs.HostReadWrite();
+        for (int i = 0; i < m; ++i) {
+          b_data[b_map(i, col)] = rhs_data[i];
+        }
+      }
+    } else {
+      DVector<T> rhs(n);
+      const TransposeMode row_trans = internal::ToggleTranspose(trans);
+      for (int row = 0; row < m; ++row) {
+        auto* rhs_data = rhs.HostWrite();
+        for (int j = 0; j < n; ++j) {
+          rhs_data[j] = static_cast<T>(alpha * b_data[b_map(row, j)]);
+        }
+        Trsv(A, rhs, uplo, row_trans, diag);
+        rhs_data = rhs.HostReadWrite();
+        for (int j = 0; j < n; ++j) {
+          b_data[b_map(row, j)] = rhs_data[j];
+        }
+      }
+    }
+  }
+}
+
 /// @brief Matrix multiplication: C = A @ B
 /// @param A Left matrix (M x K)
 /// @param B Right matrix (K x N)
 /// @param C Output matrix (M x N)
-template <MatrixLike Matrix>
+template <DenseMatrixLike Matrix>
 inline void MatMul(const Matrix& A, const Matrix& B, Matrix& C) {
-  MDECPP_ASSERT(A.GetRank() == 2 && B.GetRank() == 2 && C.GetRank() == 2,
-                "MatMul requires 2D matrices");
-
-  const int M = A.GetExtent(0);
-  const int K = A.GetExtent(1);
-  const int N = B.GetExtent(1);
-
-  MDECPP_ASSERT(B.GetExtent(0) == K, "matrix dimension mismatch");
-  MDECPP_ASSERT(C.GetExtent(0) == M && C.GetExtent(1) == N,
-                "output matrix has wrong dimensions");
-
-  using T = typename Matrix::ValueType;
-  const T* Adata = A.Read();
-  const T* Bdata = B.Read();
-  T* Cdata = C.ReadWrite();
-  const bool use_dev = A.UseDevice();
-  C.UseDevice(use_dev);
-
-  // Initialize C to zero
-  const int C_size = M * N;
-  MDECPP_FORALL_SWITCH(use_dev, i, C_size, Cdata[i] = T(0););
-
-  // Perform multiplication (layout-aware)
-  const int total = M * N * K;
-  if constexpr (std::is_same_v<DefaultLayout, LayoutLeft>) {
-    // Column-major
-    MDECPP_FORALL_SWITCH(use_dev, i, total, {
-      const int i0 = i % M;        // row
-      const int i1 = (i / M) % K;  // contraction index
-      const int i2 = i / (M * K);  // column
-      Cdata[i2 * M + i0] += Adata[i1 * M + i0] * Bdata[i2 * K + i1];
-    });
-  } else {
-    // Row-major
-    MDECPP_FORALL_SWITCH(use_dev, i, total, {
-      const int i0 = i / (N * K);  // row
-      const int i1 = (i / N) % K;  // contraction index
-      const int i2 = i % N;        // column
-      Cdata[i0 * N + i2] += Adata[i0 * K + i1] * Bdata[i1 * N + i2];
-    });
-  }
+  Gemm(A, B, C);
 }
 
 /// @brief Matrix-vector multiplication: y = A @ x
 /// @param A Matrix (M x N)
 /// @param x Vector (length N)
 /// @param y Output vector (length M)
-template <MatrixLike Matrix, VectorLike Vector>
+template <DenseMatrixLike Matrix, DenseVectorLike Vector>
 inline void MatMul(const Matrix& A, const Vector& x, Vector& y) {
-  MDECPP_ASSERT(A.GetRank() == 2, "A must be a 2D matrix");
-  MDECPP_ASSERT(x.GetRank() == 1 && y.GetRank() == 1,
-                "x and y must be 1D vectors");
-
-  const int M = A.GetExtent(0);
-  const int N = A.GetExtent(1);
-
-  MDECPP_ASSERT(x.GetSize() == N, "vector dimension mismatch");
-  MDECPP_ASSERT(y.GetSize() == M, "output vector has wrong dimension");
-
-  using T = typename Matrix::ValueType;
-  const T* Adata = A.Read();
-  const T* xdata = x.Read();
-  T* ydata = y.ReadWrite();
-  const bool use_dev = A.UseDevice();
-  y.UseDevice(use_dev);
-
-  // Initialize y to zero
-  MDECPP_FORALL_SWITCH(use_dev, i, M, ydata[i] = T(0););
-
-  // Perform multiplication
-  const int total = M * N;
-  if constexpr (std::is_same_v<DefaultLayout, LayoutLeft>) {
-    MDECPP_FORALL_SWITCH(use_dev, i, total, {
-      const int i0 = i % M;
-      const int i1 = i / M;
-      ydata[i0] += Adata[i1 * M + i0] * xdata[i1];
-    });
-  } else {
-    MDECPP_FORALL_SWITCH(use_dev, i, total, {
-      const int i0 = i / N;
-      const int i1 = i % N;
-      ydata[i0] += Adata[i0 * N + i1] * xdata[i1];
-    });
-  }
+  Gemv(A, x, y);
 }
 
 /// @brief Outer product of two vectors: C[i,j] = a[i] * b[j]
 /// @param a First vector (length M)
 /// @param b Second vector (length N)
 /// @param C Output matrix (M x N)
-template <VectorLike Vector, MatrixLike Matrix>
+template <DenseVectorLike Vector, DenseMatrixLike Matrix>
 inline void Outer(const Vector& a, const Vector& b, Matrix& C) {
-  MDECPP_ASSERT(a.GetRank() == 1 && b.GetRank() == 1, "inputs must be vectors");
-  MDECPP_ASSERT(C.GetRank() == 2, "output must be a matrix");
-
-  const int M = a.GetSize();
-  const int N = b.GetSize();
-
-  MDECPP_ASSERT(C.GetExtent(0) == M && C.GetExtent(1) == N,
-                "output matrix has wrong dimensions");
-
   using T = typename Vector::ValueType;
-  const T* adata = a.Read();
-  const T* bdata = b.Read();
-  T* Cdata = C.ReadWrite();
-  const bool use_dev = a.UseDevice();
-  C.UseDevice(use_dev);
+  internal::VerifyBlasVectorSize(a, a.GetSize(), "a");
+  internal::VerifyBlasVectorSize(b, b.GetSize(), "b");
+  internal::EnsureBlasMatrixSize(C, a.GetSize(), b.GetSize(), "C");
 
-  const int total = M * N;
-  if constexpr (std::is_same_v<DefaultLayout, LayoutLeft>) {
-    MDECPP_FORALL_SWITCH(use_dev, i, total, {
-      const int i0 = i % M;
-      const int i1 = i / M;
-      Cdata[i1 * M + i0] = adata[i0] * bdata[i1];
-    });
-  } else {
-    MDECPP_FORALL_SWITCH(use_dev, i, total, {
-      const int i0 = i / N;
-      const int i1 = i % N;
-      Cdata[i0 * N + i1] = adata[i0] * bdata[i1];
-    });
+  const auto& c_map = C.GetMap();
+  auto* c_data = C.HostWrite();
+  for (int j = 0; j < b.GetSize(); ++j) {
+    for (int i = 0; i < a.GetSize(); ++i) {
+      c_data[c_map(i, j)] = T(0);
+    }
   }
+  Ger(T(1), a, b, C);
 }
 
 // ============================================================================

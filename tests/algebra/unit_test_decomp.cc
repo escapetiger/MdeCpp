@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 #include <cmath>
 #include "common/common.h"
+#include "algebra/blas.h"
 #include "algebra/decomp.h"
 
 namespace mdecpp {
@@ -464,5 +465,341 @@ TYPED_TEST(LUPTest, DiagonalMatrix) {
 
   EXPECT_TRUE(MatrixEquals(PA, LU, 1e-10));
 }
+
+// ============================================================================
+// Cholesky Tests
+// ============================================================================
+
+template <typename MemType>
+using CholeskyTest = BaseTest<MemType>;
+TYPED_TEST_SUITE(CholeskyTest, AllMemoryTypes);
+
+TYPED_TEST(CholeskyTest, SPD3x3) {
+  // A = L * L^T where L = [[2,0,0],[3,1,0],[1,2,4]]
+  // A = [[4,6,2],[6,10,5],[2,5,21]]
+  const int N = 3;
+  DMatrix<real_t> A(this->kMemType, N, N);
+  DMatrix<real_t> L(this->kMemType, N, N);
+
+  // Column-major initialisation (column 0, column 1, column 2)
+  A << 4.0, 6.0, 2.0,
+       6.0, 10.0, 5.0,
+       2.0, 5.0, 21.0;
+
+  EXPECT_TRUE(Cholesky(A, L));
+
+  // L must be lower triangular
+  const real_t* L_data = L.HostRead();
+  const int Ns = N;
+  for (int i = 0; i < Ns; ++i)
+    for (int j = i + 1; j < Ns; ++j)
+      EXPECT_NEAR(L_data[j * N + i], 0.0, 1e-10);  // upper triangle zero
+
+  // Reconstruct: L * L^T == A
+  DMatrix<real_t> LLT(this->kMemType, N, N);
+  DMatrix<real_t> Lt(this->kMemType, N, N);
+  const real_t* A_data = A.HostRead();
+  real_t* Lt_data = Lt.HostWrite();
+  for (int j = 0; j < N; ++j)
+    for (int i = 0; i < N; ++i)
+      Lt_data[i * N + j] = L_data[j * N + i];  // Lt = L^T (column-major)
+  MatMul(L, Lt, LLT);
+  EXPECT_TRUE(MatrixEquals(A, LLT, 1e-10));
+}
+
+TYPED_TEST(CholeskyTest, NotSPD) {
+  const int N = 2;
+  DMatrix<real_t> A(this->kMemType, N, N);
+  DMatrix<real_t> L(this->kMemType, N, N);
+  A << 1.0, 2.0, 2.0, 1.0;  // not positive definite (det < 0)
+  EXPECT_FALSE(Cholesky(A, L));
+}
+
+TYPED_TEST(CholeskyTest, Solve3x3) {
+  const int N = 3;
+  DMatrix<real_t> A(this->kMemType, N, N);
+  DMatrix<real_t> L(this->kMemType, N, N);
+  DVector<real_t> b(this->kMemType, N);
+  DVector<real_t> x(this->kMemType, N);
+
+  A << 4.0, 6.0, 2.0,
+       6.0, 10.0, 5.0,
+       2.0, 5.0, 21.0;
+  b << 12.0, 21.0, 28.0;
+
+  ASSERT_TRUE(Cholesky(A, L));
+  CholeskySolve(L, b, x);
+
+  // Verify A * x == b  (use original A values)
+  DMatrix<real_t> A2(this->kMemType, N, N);
+  A2 << 4.0, 6.0, 2.0,
+        6.0, 10.0, 5.0,
+        2.0, 5.0, 21.0;
+  DVector<real_t> Ax(this->kMemType, N);
+  mdecpp::MatMul(A2, x, Ax);
+  const real_t* Ax_data = Ax.HostRead();
+  const real_t* b_data  = b.HostRead();
+  for (int i = 0; i < N; ++i)
+    EXPECT_NEAR(Ax_data[i], b_data[i], 1e-8);
+}
+
+// ============================================================================
+// QR Tests
+// ============================================================================
+
+template <typename MemType>
+using QRTest = BaseTest<MemType>;
+TYPED_TEST_SUITE(QRTest, AllMemoryTypes);
+
+TYPED_TEST(QRTest, Square3x3Reconstruction) {
+  const int M = 3, N = 3;
+  DMatrix<real_t> A(this->kMemType, M, N);
+  DMatrix<real_t> Q(this->kMemType, M, M);
+  DMatrix<real_t> R(this->kMemType, M, N);
+
+  A << 12.0, -51.0, 4.0,
+       6.0, 167.0, -68.0,
+      -4.0, 24.0, -41.0;
+  DMatrix<real_t> A_orig = A;
+
+  QR(A, Q, R);
+
+  // R must be upper triangular
+  const real_t* R_data = R.HostRead();
+  for (int i = 0; i < M; ++i)
+    for (int j = 0; j < i && j < N; ++j)
+      EXPECT_NEAR(R_data[j * M + i], 0.0, 1e-10);
+
+  // Q * R must equal A_orig
+  DMatrix<real_t> QR_prod(this->kMemType, M, N);
+  MatMul(Q, R, QR_prod);
+  EXPECT_TRUE(MatrixEquals(A_orig, QR_prod, 1e-8));
+}
+
+TYPED_TEST(QRTest, QOrthogonal) {
+  const int M = 4, N = 3;
+  DMatrix<real_t> A(this->kMemType, M, N);
+  DMatrix<real_t> Q(this->kMemType, M, M);
+  DMatrix<real_t> R(this->kMemType, M, N);
+
+  // Tall matrix
+  A << 1.0, 2.0, 3.0, 4.0,
+       5.0, 6.0, 7.0, 8.0,
+       9.0, 10.0, 11.0, 12.0;
+  QR(A, Q, R);
+
+  // Q must be orthogonal: Q^T * Q == I_M
+  DMatrix<real_t> Qt(this->kMemType, M, M);
+  const real_t* Q_data = Q.HostRead();
+  real_t* Qt_data = Qt.HostWrite();
+  for (int j = 0; j < M; ++j)
+    for (int i = 0; i < M; ++i)
+      Qt_data[i * M + j] = Q_data[j * M + i];
+
+  DMatrix<real_t> QtQ(this->kMemType, M, M);
+  MatMul(Qt, Q, QtQ);
+  const real_t* QtQ_data = QtQ.HostRead();
+  for (int j = 0; j < M; ++j)
+    for (int i = 0; i < M; ++i) {
+      real_t expected = (i == j) ? 1.0 : 0.0;
+      EXPECT_NEAR(QtQ_data[j * M + i], expected, 1e-10);
+    }
+}
+
+TYPED_TEST(QRTest, Solve3x3) {
+  const int N = 3;
+  DMatrix<real_t> A(this->kMemType, N, N);
+  DMatrix<real_t> Q(this->kMemType, N, N);
+  DMatrix<real_t> R(this->kMemType, N, N);
+  DVector<real_t> b(this->kMemType, N);
+  DVector<real_t> x(this->kMemType, N);
+
+  A << 2.0, 1.0, 1.0,
+       4.0, 3.0, 3.0,
+       8.0, 7.0, 9.0;
+  b << 1.0, 1.0, 1.0;
+  DMatrix<real_t> A_orig = A;
+
+  QR(A, Q, R);
+  QRSolve(Q, R, b, x);
+
+  // Verify A * x == b
+  DVector<real_t> Ax(this->kMemType, N);
+  mdecpp::MatMul(A_orig, x, Ax);
+  const real_t* Ax_data = Ax.HostRead();
+  const real_t* b_data  = b.HostRead();
+  for (int i = 0; i < N; ++i)
+    EXPECT_NEAR(Ax_data[i], b_data[i], 1e-8);
+}
+
+#ifdef MDECPP_USE_EIGEN
+
+// ============================================================================
+// SVD Tests
+// ============================================================================
+
+template <typename MemType>
+using SVDTest = BaseTest<MemType>;
+TYPED_TEST_SUITE(SVDTest, AllMemoryTypes);
+
+TYPED_TEST(SVDTest, Reconstruction3x3) {
+  const int M = 3, N = 3, K = 3;
+  DMatrix<real_t> A(this->kMemType, M, N);
+  DMatrix<real_t> U(this->kMemType, M, K);
+  DVector<real_t> s(this->kMemType, K);
+  DMatrix<real_t> Vt(this->kMemType, K, N);
+
+  A << 1.0, 0.0, 0.0,
+       0.0, 2.0, 0.0,
+       0.0, 0.0, 3.0;  // diagonal → singular values are 3, 2, 1
+
+  SVD(A, U, s, Vt);
+
+  // Singular values must be non-negative and descending
+  const real_t* s_data = s.HostRead();
+  for (int i = 0; i < K - 1; ++i)
+    EXPECT_GE(s_data[i], s_data[i + 1] - 1e-10);
+
+  // Reconstruct: U * diag(s) * Vt == A
+  DMatrix<real_t> US(this->kMemType, M, K);
+  real_t* US_data = US.HostWrite();
+  const real_t* U_data  = U.HostRead();
+  for (int j = 0; j < K; ++j)
+    for (int i = 0; i < M; ++i)
+      US_data[j * M + i] = U_data[j * M + i] * s_data[j];
+
+  DMatrix<real_t> A_rec(this->kMemType, M, N);
+  MatMul(US, Vt, A_rec);
+  EXPECT_TRUE(MatrixEquals(A, A_rec, 1e-8));
+}
+
+TYPED_TEST(SVDTest, TruncRank1) {
+  const int M = 3, N = 3, k = 1;
+  DMatrix<real_t> A(this->kMemType, M, N);
+  DMatrix<real_t> U(this->kMemType, M, k);
+  DVector<real_t> s(this->kMemType, k);
+  DMatrix<real_t> Vt(this->kMemType, k, N);
+
+  A << 1.0, 0.0, 0.0,
+       0.0, 2.0, 0.0,
+       0.0, 0.0, 3.0;
+
+  TruncSVD(A, k, U, s, Vt);
+
+  const real_t* s_data = s.HostRead();
+  EXPECT_NEAR(s_data[0], 3.0, 1e-8);  // largest singular value
+}
+
+// ============================================================================
+// Eigenvalue Tests
+// ============================================================================
+
+template <typename MemType>
+using EigenTest = BaseTest<MemType>;
+TYPED_TEST_SUITE(EigenTest, AllMemoryTypes);
+
+TYPED_TEST(EigenTest, EigH_3x3) {
+  const int N = 3;
+  DMatrix<real_t> A(this->kMemType, N, N);
+  DVector<real_t> vals(this->kMemType, N);
+  DMatrix<real_t> vecs(this->kMemType, N, N);
+
+  // Symmetric diagonal → eigenvalues are diagonal entries
+  A << 3.0, 0.0, 0.0,
+       0.0, 1.0, 0.0,
+       0.0, 0.0, 2.0;
+
+  EigH(A, vals, vecs);
+
+  // Eigenvalues must be sorted ascending
+  const real_t* v = vals.HostRead();
+  EXPECT_NEAR(v[0], 1.0, 1e-8);
+  EXPECT_NEAR(v[1], 2.0, 1e-8);
+  EXPECT_NEAR(v[2], 3.0, 1e-8);
+}
+
+TYPED_TEST(EigenTest, EigH_Reconstruction) {
+  const int N = 3;
+  DMatrix<real_t> A(this->kMemType, N, N);
+  DVector<real_t> vals(this->kMemType, N);
+  DMatrix<real_t> vecs(this->kMemType, N, N);
+
+  // Symmetric SPD matrix A = [[4,2,0],[2,3,0],[0,0,1]]
+  A << 4.0, 2.0, 0.0,
+       2.0, 3.0, 0.0,
+       0.0, 0.0, 1.0;
+
+  EigH(A, vals, vecs);
+
+  // A * v_i == λ_i * v_i  for each eigenvector column
+  const real_t* val_data  = vals.HostRead();
+  const real_t* vecs_data = vecs.HostRead();
+  DMatrix<real_t> A2(this->kMemType, N, N);
+  A2 << 4.0, 2.0, 0.0,
+        2.0, 3.0, 0.0,
+        0.0, 0.0, 1.0;
+
+  for (int col = 0; col < N; ++col) {
+    DVector<real_t> ev(this->kMemType, N);
+    real_t* ev_data = ev.HostWrite();
+    for (int i = 0; i < N; ++i) ev_data[i] = vecs_data[col * N + i];
+    DVector<real_t> Av(this->kMemType, N);
+    mdecpp::MatMul(A2, ev, Av);
+    const real_t* Av_data = Av.HostRead();
+    for (int i = 0; i < N; ++i)
+      EXPECT_NEAR(Av_data[i], val_data[col] * ev_data[i], 1e-8);
+  }
+}
+
+TYPED_TEST(EigenTest, Eig_RealEigenvalues) {
+  // Diagonal matrix → all eigenvalues real
+  const int N = 3;
+  DMatrix<real_t> A(this->kMemType, N, N);
+  DVector<real_t> vals_re(this->kMemType, N);
+  DVector<real_t> vals_im(this->kMemType, N);
+  DMatrix<real_t> vecs_re(this->kMemType, N, N);
+  DMatrix<real_t> vecs_im(this->kMemType, N, N);
+
+  A << 5.0, 0.0, 0.0,
+       0.0, 2.0, 0.0,
+       0.0, 0.0, 4.0;
+
+  Eig(A, vals_re, vals_im, vecs_re, vecs_im);
+
+  // Imaginary parts must all be zero (or negligible)
+  const real_t* im = vals_im.HostRead();
+  for (int i = 0; i < N; ++i)
+    EXPECT_NEAR(im[i], 0.0, 1e-8);
+
+  // The set of real parts must match {2, 4, 5}
+  const real_t* re = vals_re.HostRead();
+  real_t sum = 0.0;
+  for (int i = 0; i < N; ++i) sum += re[i];
+  EXPECT_NEAR(sum, 11.0, 1e-8);  // 2 + 4 + 5
+}
+
+TYPED_TEST(EigenTest, GeneralizedEigH) {
+  // Av = λBv, A = 2I, B = I → eigenvalues all equal 2
+  const int N = 3;
+  DMatrix<real_t> A(this->kMemType, N, N);
+  DMatrix<real_t> B(this->kMemType, N, N);
+  DVector<real_t> vals(this->kMemType, N);
+  DMatrix<real_t> vecs(this->kMemType, N, N);
+
+  A << 2.0, 0.0, 0.0,
+       0.0, 2.0, 0.0,
+       0.0, 0.0, 2.0;
+  B << 1.0, 0.0, 0.0,
+       0.0, 1.0, 0.0,
+       0.0, 0.0, 1.0;
+
+  GeneralizedEigH(A, B, vals, vecs);
+
+  const real_t* v = vals.HostRead();
+  for (int i = 0; i < N; ++i)
+    EXPECT_NEAR(v[i], 2.0, 1e-8);
+}
+
+#endif  // MDECPP_USE_EIGEN
 
 }  // namespace mdecpp

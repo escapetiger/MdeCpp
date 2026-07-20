@@ -10,11 +10,27 @@
 #ifndef MDECPP_MLAYOUT_H_
 #define MDECPP_MLAYOUT_H_
 
+#include <type_traits>
+
 #include "generic/core/error.h"
-#include "generic/core/typedefs.h"
-#include "generic/core/concepts.h"
+#include "generic/core/globals.h"
+#include "generic/array/mshape.h"
 
 namespace mdecpp {
+
+// ============================================================================
+// Layout padding policy
+// ============================================================================
+
+/// @brief Boundary treatment used by dense layout maps.
+enum class PaddingType {
+  kNone,       ///< No padding. Out-of-bounds indices are invalid.
+  kEmpty,      ///< Out-of-bounds indices map to -1.
+  kWrap,       ///< Periodic padding.
+  kEdge,       ///< Clamp out-of-bounds indices to the nearest edge.
+  kReflect,    ///< Reflect without repeating edge values.
+  kSymmetric,  ///< Reflect while repeating edge values.
+};
 
 /// @brief Base class for all layout mapping policies (CRTP)
 ///
@@ -27,47 +43,60 @@ namespace mdecpp {
 /// @tparam Derived The derived Map class (LayoutLeft::Map, LayoutRight::Map,
 /// etc.)
 /// @tparam Shape The shape type
-template <typename Shape, typename Derived>
+/// @tparam Padding Boundary padding policy
+template <typename Shape, PaddingType Padding, typename Derived>
 class LayoutMapBase {
  public:
+  MDECPP_STATIC_ASSERT(Shape::IsSupported(),
+                       "Layout maps support only fully static or fully dynamic "
+                       "MShape extents.");
+
   /// @brief Get the rank (number of dimensions)
   /// @return Rank
-  static constexpr int GetRank() { return Shape::GetRank(); }
+  static MDECPP_HOST_DEVICE constexpr int GetRank() { return Shape::GetRank(); }
 
   /// @brief Get the number of dimensions
   /// @return Number of dimensions
-  static constexpr int GetNDims() { return Shape::GetNDims(); }
+  static MDECPP_HOST_DEVICE constexpr int GetNDims() {
+    return Shape::GetNDims();
+  }
 
   // ========== Shape Accessors ==========
 
   /// @brief Get the shape object
   /// @return Shape object
-  constexpr const Shape& GetShape() const { return shape_; }
+  MDECPP_HOST_DEVICE constexpr const Shape& GetShape() const { return shape_; }
 
   /// @brief Get extent in dimension dim
   /// @param dim Dimension index (0 to GetRank()-1)
-  constexpr int GetExtent(int dim) const {
+  MDECPP_HOST_DEVICE constexpr int GetExtent(int dim) const {
+#if !defined(__CUDA_ARCH__)
     MDECPP_ASSERT(dim < GetRank(), "Dimension index out of bounds");
+#endif
     return shape_.GetExtent(dim);
   }
 
   /// @brief Get total size (product of all extents)
   /// @return Total size
-  constexpr int GetSize() const { return shape_.GetSize(); }
+  MDECPP_HOST_DEVICE constexpr int GetSize() const { return shape_.GetSize(); }
 
   // ========== Stride Accessors ==========
 
   /// @brief Get stride in dimension dim
   /// @param dim Dimension index (0 to GetRank()-1)
   /// @return Stride in dimension dim
-  constexpr int GetStride(int dim) const {
+  MDECPP_HOST_DEVICE constexpr int GetStride(int dim) const {
+#if !defined(__CUDA_ARCH__)
     MDECPP_ASSERT(dim < GetRank(), "Dimension index out of bounds");
+#endif
     return strides_[dim];
   }
 
   /// @brief Get all strides as array
   /// @return Stride array
-  constexpr const int* GetStrides() const { return strides_; }
+  MDECPP_HOST_DEVICE constexpr const int* GetStrides() const {
+    return strides_;
+  }
 
   // ========== Multi → Linear Mapping ==========
 
@@ -76,16 +105,35 @@ class LayoutMapBase {
   /// @param indices Integral indices
   /// @return Linear memory offset
   template <Integral... Indices>
-  constexpr int operator()(Indices... indices) const {
+  MDECPP_HOST_DEVICE constexpr int operator()(Indices... indices) const {
     MDECPP_STATIC_ASSERT(sizeof...(indices) == GetRank(),
                          "Index count mismatch");
-    return ComputeOffsetImpl(0, indices...);
+    int index[GetNDims()] = {static_cast<int>(indices)...};
+    return Fold(index);
   }
 
   /// @brief Fold multi-index to linear offset
   /// @param index Multi-dimensional index array
   /// @return Linear memory offset
-  constexpr int Fold(const int* index) const {
+  MDECPP_HOST_DEVICE constexpr int Fold(const int* index) const {
+    int bounded[GetNDims()];
+    for (int dim = 0; dim < GetRank(); ++dim) {
+      bounded[dim] = ApplyPadding(index[dim], GetExtent(dim));
+      if (bounded[dim] < 0) return -1;
+    }
+    return FoldImpl(std::make_index_sequence<GetRank()>{}, bounded);
+  }
+
+  /// @brief Fold in-bounds multi-index to linear offset without padding.
+  /// @param index Multi-dimensional index array
+  /// @return Linear memory offset
+  MDECPP_HOST_DEVICE constexpr int FoldInBounds(const int* index) const {
+#if !defined(__CUDA_ARCH__)
+    for (int dim = 0; dim < GetRank(); ++dim) {
+      MDECPP_ASSERT(index[dim] >= 0 && index[dim] < GetExtent(dim),
+                    "Index out of bounds");
+    }
+#endif
     return FoldImpl(std::make_index_sequence<GetRank()>{}, index);
   }
 
@@ -96,9 +144,11 @@ class LayoutMapBase {
   ///
   /// @param offset Memory offset in iteration order
   /// @param index Output array for multi-dimensional indices
-  constexpr void Unfold(int offset, int* index) const {
+  MDECPP_HOST_DEVICE constexpr void Unfold(int offset, int* index) const {
+#if !defined(__CUDA_ARCH__)
     MDECPP_ASSERT(offset >= 0 && offset <= GetSize(),
                   "Memory offset out of bounds");
+#endif
     if (offset < GetSize()) {
       static_cast<const Derived*>(this)->UnfoldImpl(offset, index);
     }
@@ -108,7 +158,7 @@ class LayoutMapBase {
 
   /// @brief Get required memory size for this layout
   /// @return Required memory size
-  constexpr int GetRequiredSize() const {
+  MDECPP_HOST_DEVICE constexpr int GetRequiredSize() const {
     return static_cast<const Derived*>(this)->GetRequiredSizeImpl();
   }
 
@@ -116,7 +166,7 @@ class LayoutMapBase {
 
   /// @brief Check if layout represents contiguous memory
   /// @return True if contiguous, false otherwise
-  constexpr bool IsContiguous() const {
+  MDECPP_HOST_DEVICE constexpr bool IsContiguous() const {
     return static_cast<const Derived*>(this)->IsContiguousImpl();
   }
 
@@ -126,31 +176,84 @@ class LayoutMapBase {
 
   // Allow derived classes to construct
   constexpr LayoutMapBase() = default;
-  constexpr explicit LayoutMapBase(const Shape& shape) : shape_(shape) {}
+  MDECPP_HOST_DEVICE constexpr explicit LayoutMapBase(const Shape& shape)
+      : shape_(shape) {}
 
  private:
   // Helper: Compute offset for single index
   template <typename Idx>
-  constexpr int ComputeOffsetImpl(int dim, Idx idx) const {
+  MDECPP_HOST_DEVICE constexpr int ComputeOffsetImpl(int dim, Idx idx) const {
+#if !defined(__CUDA_ARCH__)
     MDECPP_ASSERT(
         static_cast<int>(idx) >= 0 && static_cast<int>(idx) < GetExtent(dim),
         "Index out of bounds");
+#endif
     return static_cast<int>(idx) * strides_[dim];
   }
 
   // Helper: Compute offset recursively for multiple indices
   template <typename First, typename... Rest>
-  constexpr int ComputeOffsetImpl(int dim, First first, Rest... rest) const {
+  MDECPP_HOST_DEVICE constexpr int ComputeOffsetImpl(int dim, First first,
+                                                     Rest... rest) const {
+#if !defined(__CUDA_ARCH__)
     MDECPP_ASSERT(static_cast<int>(first) >= 0 &&
                       static_cast<int>(first) < GetExtent(dim),
                   "Index out of bounds");
+#endif
     return static_cast<int>(first) * strides_[dim] +
            ComputeOffsetImpl(dim + 1, rest...);
   }
 
+  MDECPP_HOST_DEVICE static constexpr int PositiveMod(int value, int modulus) {
+#if !defined(__CUDA_ARCH__)
+    MDECPP_ASSERT(modulus > 0, "Modulus must be positive");
+#endif
+    int result = value % modulus;
+    if (result < 0) result += modulus;
+    return result;
+  }
+
+  MDECPP_HOST_DEVICE static constexpr int ApplyPadding(int index, int extent) {
+#if !defined(__CUDA_ARCH__)
+    MDECPP_ASSERT(extent > 0, "Padding extent must be positive");
+#endif
+    if (index >= 0 && index < extent) return index;
+
+    if constexpr (Padding == PaddingType::kNone) {
+#if !defined(__CUDA_ARCH__)
+      MDECPP_ASSERT(index >= 0 && index < extent, "Index out of bounds");
+#endif
+      return index;
+    } else if constexpr (Padding == PaddingType::kEmpty) {
+      return -1;
+    } else if constexpr (Padding == PaddingType::kWrap) {
+      return PositiveMod(index, extent);
+    } else if constexpr (Padding == PaddingType::kEdge) {
+      return index < 0 ? 0 : extent - 1;
+    } else if constexpr (Padding == PaddingType::kReflect) {
+      if (extent == 1) return 0;
+      const int period = 2 * extent - 2;
+      int wrapped = PositiveMod(index, period);
+      if (wrapped >= extent) wrapped = period - wrapped;
+      return wrapped;
+    } else if constexpr (Padding == PaddingType::kSymmetric) {
+      if (extent == 1) return 0;
+      const int period = 2 * extent;
+      int wrapped = PositiveMod(index, period);
+      if (wrapped >= extent) wrapped = period - 1 - wrapped;
+      return wrapped;
+    } else {
+#if !defined(__CUDA_ARCH__)
+      MDECPP_ASSERT(false, "Unknown padding policy");
+#endif
+      return index;
+    }
+  }
+
   // Helper: Compute offset from array using fold expression
   template <std::size_t... Is>
-  constexpr int FoldImpl(std::index_sequence<Is...>, const int* indices) const {
+  MDECPP_HOST_DEVICE constexpr int FoldImpl(std::index_sequence<Is...>,
+                                            const int* indices) const {
     if constexpr (sizeof...(Is) == 0) {
       return 0;  // Rank-0 (scalar): always offset 0
     } else {
@@ -171,26 +274,28 @@ class LayoutMapBase {
 /// - stride[0] = 1
 /// - stride[i] = stride[i-1] * extent[i-1]
 struct LayoutLeft {
-  template <typename Shape>
-  class Map : public LayoutMapBase<Shape, Map<Shape>> {
+  template <typename Shape, PaddingType Padding = PaddingType::kNone>
+  class Map : public LayoutMapBase<Shape, Padding, Map<Shape, Padding>> {
    private:
-    using Base = LayoutMapBase<Shape, Map<Shape>>;
+    using Base = LayoutMapBase<Shape, Padding, Map<Shape, Padding>>;
     friend Base;
 
    public:
     /// @brief Default constructor
-    constexpr Map() : Base() { ComputeStrides(); }
+    MDECPP_HOST_DEVICE constexpr Map() : Base() { ComputeStrides(); }
 
     /// @brief Construct from shape
     /// @param shape Multi-dimensional shape
-    constexpr explicit Map(const Shape& shape) : Base(shape) {
+    MDECPP_HOST_DEVICE constexpr explicit Map(const Shape& shape)
+        : Base(shape) {
       ComputeStrides();
     }
 
     /// @brief Construct from shape and strides
     /// @param shape Multi-dimensional shape
     /// @param strides User-provided strides (ignored)
-    constexpr Map(const Shape& shape, const int* strides) : Base(shape) {
+    MDECPP_HOST_DEVICE constexpr Map(const Shape& shape, const int* strides)
+        : Base(shape) {
       ComputeStrides();
     }
 
@@ -199,7 +304,7 @@ struct LayoutLeft {
     using Base::strides_;
 
     /// @brief Compute column-major strides
-    constexpr void ComputeStrides() {
+    MDECPP_HOST_DEVICE constexpr void ComputeStrides() {
       if constexpr (Base::GetRank() > 0) {
         strides_[0] = 1;
         for (int i = 1; i < Base::GetRank(); ++i) {
@@ -209,7 +314,8 @@ struct LayoutLeft {
     }
 
     /// @brief Convert memory offset to multi-dimensional (column-major)
-    constexpr void UnfoldImpl(int offset, int* multi_idx) const {
+    MDECPP_HOST_DEVICE constexpr void UnfoldImpl(int offset,
+                                                 int* multi_idx) const {
       int tmp = offset;
       for (int i = 0; i < Base::GetRank(); ++i) {
         multi_idx[i] = tmp % shape_.GetExtent(i);
@@ -218,10 +324,12 @@ struct LayoutLeft {
     }
 
     /// @brief Get required memory size (contiguous)
-    constexpr int GetRequiredSizeImpl() const { return shape_.GetSize(); }
+    MDECPP_HOST_DEVICE constexpr int GetRequiredSizeImpl() const {
+      return shape_.GetSize();
+    }
 
     /// @brief Check if contiguous (always true for LayoutLeft)
-    constexpr bool IsContiguousImpl() const { return true; }
+    MDECPP_HOST_DEVICE constexpr bool IsContiguousImpl() const { return true; }
   };
 };
 
@@ -237,26 +345,28 @@ struct LayoutLeft {
 /// - stride[rank-1] = 1
 /// - stride[i] = stride[i+1] * extent[i+1]
 struct LayoutRight {
-  template <typename Shape>
-  class Map : public LayoutMapBase<Shape, Map<Shape>> {
+  template <typename Shape, PaddingType Padding = PaddingType::kNone>
+  class Map : public LayoutMapBase<Shape, Padding, Map<Shape, Padding>> {
    private:
-    using Base = LayoutMapBase<Shape, Map<Shape>>;
+    using Base = LayoutMapBase<Shape, Padding, Map<Shape, Padding>>;
     friend Base;
 
    public:
     /// @brief Default constructor
-    constexpr Map() : Base() { ComputeStrides(); }
+    MDECPP_HOST_DEVICE constexpr Map() : Base() { ComputeStrides(); }
 
     /// @brief Construct from shape
     /// @param shape Multi-dimensional shape
-    constexpr explicit Map(const Shape& shape) : Base(shape) {
+    MDECPP_HOST_DEVICE constexpr explicit Map(const Shape& shape)
+        : Base(shape) {
       ComputeStrides();
     }
 
     /// @brief Construct from shape and strides
     /// @param shape Multi-dimensional shape
     /// @param strides User-provided strides (ignored)
-    constexpr Map(const Shape& shape, const int* strides) : Base(shape) {
+    MDECPP_HOST_DEVICE constexpr Map(const Shape& shape, const int* strides)
+        : Base(shape) {
       ComputeStrides();
     }
 
@@ -265,7 +375,7 @@ struct LayoutRight {
     using Base::strides_;
 
     /// @brief Compute row-major strides
-    constexpr void ComputeStrides() {
+    MDECPP_HOST_DEVICE constexpr void ComputeStrides() {
       if constexpr (Base::GetRank() > 0) {
         const int rank = Base::GetRank();
         strides_[rank - 1] = 1;
@@ -276,7 +386,8 @@ struct LayoutRight {
     }
 
     /// @brief Convert memory offset to multi-dimensional (row-major)
-    constexpr void UnfoldImpl(int offset, int* multi_idx) const {
+    MDECPP_HOST_DEVICE constexpr void UnfoldImpl(int offset,
+                                                 int* multi_idx) const {
       int tmp = offset;
       for (int i = Base::GetRank() - 1; i >= 0; --i) {
         multi_idx[i] = tmp % shape_.GetExtent(i);
@@ -284,9 +395,11 @@ struct LayoutRight {
       }
     }
 
-    constexpr int GetRequiredSizeImpl() const { return shape_.GetSize(); }
+    MDECPP_HOST_DEVICE constexpr int GetRequiredSizeImpl() const {
+      return shape_.GetSize();
+    }
 
-    constexpr bool IsContiguousImpl() const { return true; }
+    MDECPP_HOST_DEVICE constexpr bool IsContiguousImpl() const { return true; }
   };
 };
 
@@ -298,20 +411,21 @@ struct LayoutRight {
 /// @par Usage:
 /// Requires explicit stride specification at construction.
 struct LayoutStride {
-  template <typename Shape>
-  class Map : public LayoutMapBase<Shape, Map<Shape>> {
+  template <typename Shape, PaddingType Padding = PaddingType::kNone>
+  class Map : public LayoutMapBase<Shape, Padding, Map<Shape, Padding>> {
    private:
-    using Base = LayoutMapBase<Shape, Map<Shape>>;
+    using Base = LayoutMapBase<Shape, Padding, Map<Shape, Padding>>;
     friend Base;
 
    public:
     /// @brief Default constructor
-    constexpr Map() : Base() {}
+    MDECPP_HOST_DEVICE constexpr Map() : Base() {}
 
     /// @brief Construct from shape and user-provided strides
     /// @param shape Multi-dimensional shape
     /// @param strides User-provided strides
-    constexpr Map(const Shape& shape, const int* strides) : Base(shape) {
+    MDECPP_HOST_DEVICE constexpr Map(const Shape& shape, const int* strides)
+        : Base(shape) {
       for (int i = 0; i < Base::GetRank(); ++i) {
         this->strides_[i] = strides[i];
       }
@@ -323,7 +437,7 @@ struct LayoutStride {
 
     /// @brief Convert memory offset to multi-dimensional (canonical
     /// column-major)
-    constexpr void UnfoldImpl(int offset, int* index) const {
+    MDECPP_HOST_DEVICE constexpr void UnfoldImpl(int offset, int* index) const {
       // Use canonical column-major iteration order
       int tmp = offset;
       for (int i = 0; i < Base::GetRank(); ++i) {
@@ -333,7 +447,7 @@ struct LayoutStride {
     }
 
     /// @brief Get required memory size (non-contiguous)
-    constexpr int GetRequiredSizeImpl() const {
+    MDECPP_HOST_DEVICE constexpr int GetRequiredSizeImpl() const {
       int max_offset = 0;
       for (int i = 0; i < Base::GetRank(); ++i) {
         if (shape_.GetExtent(i) > 1) {
@@ -345,7 +459,7 @@ struct LayoutStride {
     }
 
     /// @brief Check if contiguous
-    constexpr bool IsContiguousImpl() const {
+    MDECPP_HOST_DEVICE constexpr bool IsContiguousImpl() const {
       // Check column-major contiguous
       {
         int expected_stride = 1;
@@ -378,6 +492,37 @@ struct LayoutStride {
     }
   };
 };
+
+template <typename T>
+struct IsLayout : std::false_type {};
+
+template <>
+struct IsLayout<LayoutLeft> : std::true_type {};
+
+template <>
+struct IsLayout<LayoutRight> : std::true_type {};
+
+template <>
+struct IsLayout<LayoutStride> : std::true_type {};
+
+#ifdef MDECPP_USE_ROW_MAJOR
+using DefaultLayout = LayoutRight;
+#else
+using DefaultLayout = LayoutLeft;
+#endif
+
+template <typename L>
+concept NonStrideLayout =
+    std::is_same_v<L, LayoutLeft> || std::is_same_v<L, LayoutRight>;
+
+template <typename L>
+concept StrideLayout = std::is_same_v<L, LayoutStride>;
+
+template <typename L>
+concept ColumnMajorLayout = std::is_same_v<L, LayoutLeft>;
+
+template <typename L>
+concept RowMajorLayout = std::is_same_v<L, LayoutRight>;
 
 }  // namespace mdecpp
 

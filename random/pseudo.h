@@ -10,7 +10,7 @@
 #ifndef MDECPP_PSEUDO_H_
 #define MDECPP_PSEUDO_H_
 
-#include "generic/core/concepts.h"
+#include "generic/array/concepts.h"
 #include "random/generator.h"
 
 namespace mdecpp {
@@ -42,7 +42,7 @@ class PseudoSampler : public RandomSampler<T, Generator> {
   /// @brief Sample into a tensor-like buffer
   /// @tparam Buffer TensorLike type
   /// @param buffer Output buffer for samples
-  template <TensorLike Buffer>
+  template <DenseTensorLike Buffer>
   void Sample(Buffer& buffer) {
     const int m = buffer.GetSize();
     for (int i = 0; i < m; ++i) {

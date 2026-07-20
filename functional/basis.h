@@ -23,9 +23,9 @@ namespace mdecpp {
 /// functions using pure CRTP for zero-overhead static polymorphism.
 ///
 /// Derived classes should override EvalImpl and DiffImpl:
-/// - template<TensorLike Input, TensorLike Output>
+/// - template<DenseTensorLike Input, DenseTensorLike Output>
 ///   void EvalImpl(const Input& X, Output& Y) const
-/// - template<TensorLike Input, TensorLike Output>
+/// - template<DenseTensorLike Input, DenseTensorLike Output>
 ///   void DiffImpl(const Input& X, Output& dY, int dim) const
 ///
 /// This design is layout-agnostic: Input/Output can have LayoutLeft or
@@ -52,13 +52,13 @@ class Basis : public Operator<Basis<Derived>> {
 
  protected:
   /// @brief Forward EvalImpl to derived class via CRTP
-  template <TensorLike Input, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     static_cast<const Derived*>(this)->EvalImpl(X, Y);
   }
 
   /// @brief Forward DiffImpl to derived class via CRTP
-  template <TensorLike Input, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     static_cast<const Derived*>(this)->DiffImpl(X, dY, dim);
   }
@@ -86,11 +86,7 @@ class OrthogonalBasis : public Basis<Derived> {
   /// @param is_normalized Whether the basis is orthonormal (default: false)
   OrthogonalBasis(int n_dims, int n_codims, bool is_normalized = false)
       : Base(n_dims, n_codims), mass_(n_codims), is_normalized_(is_normalized) {
-    // Initialize mass matrix to ones
-    T* mass_data = mass_.Write();
-    for (int i = 0; i < n_codims; ++i) {
-      mass_data[i] = T(1);
-    }
+    mass_.SetOnes();
   }
 
   /// @brief Destructor
@@ -169,16 +165,17 @@ class OrthogonalPolynomialBasis : public OrthogonalBasis<T, Derived> {
   /// Evaluates the basis values via three-term recurrence formula.
   /// Uses raw pointers for now (layout-agnostic access with MIndex/MIterator
   /// can be added later).
-  template <TensorLike Input, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     const int batch_size = X.GetSize() / this->n_dims_;
+    const auto& x_map = X.GetMap();
+    const auto& y_map = Y.GetMap();
     const T* X_data = X.Read(X.UseDevice());
     T* Y_data = Y.Write(Y.UseDevice());
 
-    // TODO(generic/marray.h): subview support to avoid raw pointer arithmetic
     // First term: Y[0][:] = First(X[0][:])
     for (int i = 0; i < batch_size; ++i) {
-      Y_data[i * this->n_codims_] = First(X_data[i * this->n_dims_]);
+      Y_data[y_map(0, i)] = First(X_data[x_map(0, i)]);
     }
 
     if (this->n_codims_ == 1) return;
@@ -187,7 +184,7 @@ class OrthogonalPolynomialBasis : public OrthogonalBasis<T, Derived> {
     T a, b, c;
     CalcCoefs(0, a, b, c);
     for (int i = 0; i < batch_size; ++i) {
-      Y_data[1 + i * this->n_codims_] = a * X_data[i * this->n_dims_] + b;
+      Y_data[y_map(1, i)] = a * X_data[x_map(0, i)] + b;
     }
 
     if (this->n_codims_ == 2) return;
@@ -196,10 +193,9 @@ class OrthogonalPolynomialBasis : public OrthogonalBasis<T, Derived> {
     for (int k = 2; k <= max_degree_; ++k) {
       CalcCoefs(k - 1, a, b, c);
       for (int i = 0; i < batch_size; ++i) {
-        Y_data[k + i * this->n_codims_] =
-            (a * X_data[i * this->n_dims_] + b) *
-                Y_data[(k - 1) + i * this->n_codims_] +
-            c * Y_data[(k - 2) + i * this->n_codims_];
+        Y_data[y_map(k, i)] =
+            (a * X_data[x_map(0, i)] + b) * Y_data[y_map(k - 1, i)] +
+            c * Y_data[y_map(k - 2, i)];
       }
     }
   }
@@ -214,23 +210,24 @@ class OrthogonalPolynomialBasis : public OrthogonalBasis<T, Derived> {
   ///
   /// Computes the derivatives of the basis functions using the recurrence
   /// relation for derivatives: P'_n(x) can be computed from P_{n-1}(x).
-  template <TensorLike Input, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     const int batch_size = X.GetSize() / this->n_dims_;
-    const T* X_data = X.Read(X.UseDevice());
-    T* dY_data = dY.Write(dY.UseDevice());
 
     if (dim != 0) {
       // For 1D basis, derivatives with respect to other dimensions are zero
-      for (int i = 0; i < this->n_codims_ * batch_size; ++i) {
-        dY_data[i] = T(0);
-      }
+      dY.SetZeros();
       return;
     }
 
+    const T* X_data = X.Read(X.UseDevice());
+    T* dY_data = dY.Write(dY.UseDevice());
+    const auto& x_map = X.GetMap();
+    const auto& dy_map = dY.GetMap();
+
     // First derivative: dP_0/dx = 0
     for (int i = 0; i < batch_size; ++i) {
-      dY_data[i * this->n_codims_] = T(0);
+      dY_data[dy_map(0, i)] = T(0);
     }
 
     if (this->n_codims_ == 1) return;
@@ -239,32 +236,29 @@ class OrthogonalPolynomialBasis : public OrthogonalBasis<T, Derived> {
     // Allocate temporary storage for basis values
     DMatrix<T> Y_temp(this->n_codims_, batch_size);
     T* Y_data = Y_temp.Write(Y_temp.UseDevice());
+    const auto& y_map = Y_temp.GetMap();
     EvalImpl(X, Y_temp);
 
-    // Use derivative recurrence relation
-    // For most orthogonal polynomials: P'_n(x) = relation involving P_{n-1}(x)
-    // We'll compute using the formula derived from the recurrence relation
     T a, b, c;
     for (int k = 1; k <= this->max_degree_; ++k) {
-      CalcDiffCoefs(k, a, b, c, X_data, Y_data, batch_size, dY_data);
+      CalcDiffCoefs(k, a, b, c, X_data, x_map, Y_data, y_map, batch_size,
+                    dY_data, dy_map);
     }
   }
 
   /// @brief Compute derivative coefficients via static dispatch (CRTP)
-  ///
-  /// Default implementation uses finite differences
-  void CalcDiffCoefs(int n, T& a, T& b, T& c, const T* X_data, const T* Y_data,
-                     int batch_size, T* dY_data) const {
-    // Default: use relationship P'_n involves P_{n-1}
-    // For Legendre: P'_n(x) = n*P_{n-1}(x) + x*P'_{n-1}(x)
-    // Simplified computation for most cases
+  template <typename XMap, typename YMap, typename DYMap>
+  void CalcDiffCoefs(int n, T& a, T& b, T& c, const T* X_data,
+                     const XMap& x_map, const T* Y_data, const YMap& y_map,
+                     int batch_size, T* dY_data, const DYMap& dy_map) const {
+    (void)X_data;
+    (void)x_map;
     for (int i = 0; i < batch_size; ++i) {
       if (n == 1) {
         CalcCoefs(0, a, b, c);
-        dY_data[1 + i * this->n_codims_] = a;
+        dY_data[dy_map(1, i)] = a;
       } else {
-        dY_data[n + i * this->n_codims_] =
-            T(n) * Y_data[(n - 1) + i * this->n_codims_];
+        dY_data[dy_map(n, i)] = T(n) * Y_data[y_map(n - 1, i)];
       }
     }
   }
@@ -349,35 +343,27 @@ class LegendreBasis : public OrthogonalPolynomialBasis<T, LegendreBasis<T>> {
   ///
   /// For transformed interval [low, high], derivatives are scaled by
   /// (2/(high-low))^k
-  template <TensorLike Input, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void DiffK(const Input& X, Output& dY, int k) const {
     MDECPP_VERIFY(k >= 0, "Derivative order must be non-negative");
 
     const int batch_size = X.GetSize() / this->n_dims_;
-    T* dY_data = dY.Write(dY.UseDevice());
 
     if (k == 0) {
-      // Zero-th derivative is just evaluation
       this->EvalImpl(X, dY);
       return;
     }
 
-    // All derivatives of order k for polynomials of degree < k are zero
-    const int total_size = this->n_codims_ * batch_size;
-    for (int i = 0; i < total_size; ++i) {
-      dY_data[i] = T(0);
-    }
+    dY.SetZeros();
 
-    if (k > this->max_degree_) {
-      // All derivatives are zero
-      return;
-    }
+    if (k > this->max_degree_) return;
 
     const T* X_data = X.Read(X.UseDevice());
-    const T deriv_scale = std::pow(scale_, k);  // Scale factor for derivatives
+    T* dY_data = dY.Write(dY.UseDevice());
+    const auto& x_map = X.GetMap();
+    const auto& dy_map = dY.GetMap();
+    const T deriv_scale = std::pow(scale_, k);
 
-    // P^{(k)}_k(x) = (2k-1)!! * scale^k for standard polynomials
-    // For normalized: multiply by normalization constant
     T double_factorial = T(1);
     for (int i = 1; i <= k; ++i) {
       double_factorial *= T(2 * i - 1);
@@ -388,50 +374,38 @@ class LegendreBasis : public OrthogonalPolynomialBasis<T, LegendreBasis<T>> {
       pk_k_value *= std::sqrt(T(2 * k + 1) / T(2));
     }
 
-    // Set P^{(k)}_k = (2k-1)!! * scale^k for all points
     for (int i = 0; i < batch_size; ++i) {
-      dY_data[k + i * this->n_codims_] = pk_k_value;
+      dY_data[dy_map(k, i)] = pk_k_value;
     }
 
     if (k + 1 > this->max_degree_) return;
 
-    // P^{(k)}_{k+1}(x) using the recurrence or direct formula
-    // For k-th derivative: P^{(k)}_{k+1}(x) = (2k+1)*x*P^{(k)}_k
     for (int i = 0; i < batch_size; ++i) {
-      T x_transformed = scale_ * X_data[i * this->n_dims_] - shift_;
+      T x_transformed = scale_ * X_data[x_map(0, i)] - shift_;
       T pk_kp1_value = T(2 * k + 1) * x_transformed * pk_k_value;
-
       if (this->is_normalized_) {
         pk_kp1_value *= std::sqrt(T(2 * k + 3) / T(2 * k + 1));
       }
-
-      dY_data[(k + 1) + i * this->n_codims_] = pk_kp1_value;
+      dY_data[dy_map(k + 1, i)] = pk_kp1_value;
     }
 
     if (k + 2 > this->max_degree_) return;
 
-    // Use recurrence relation for n >= k+2:
     // (n-k)*P^{(k)}_n = (2n-1)*x*P^{(k)}_{n-1} - (n+k-1)*P^{(k)}_{n-2}
     for (int n = k + 2; n <= this->max_degree_; ++n) {
       for (int i = 0; i < batch_size; ++i) {
-        T x_transformed = scale_ * X_data[i * this->n_dims_] - shift_;
-
+        T x_transformed = scale_ * X_data[x_map(0, i)] - shift_;
         if (this->is_normalized_) {
-          // Normalized recurrence
           T factor1 = T(2 * n - 1) * std::sqrt(T(2 * n + 1) / T(2 * n - 1));
           T factor2 = std::sqrt(T(2 * n + 1) / T(2 * n - 3));
-          dY_data[n + i * this->n_codims_] =
-              (factor1 * x_transformed *
-                   dY_data[(n - 1) + i * this->n_codims_] -
-               T(n + k - 1) * factor2 *
-                   dY_data[(n - 2) + i * this->n_codims_]) /
+          dY_data[dy_map(n, i)] =
+              (factor1 * x_transformed * dY_data[dy_map(n - 1, i)] -
+               T(n + k - 1) * factor2 * dY_data[dy_map(n - 2, i)]) /
               T(n - k);
         } else {
-          // Standard recurrence
-          dY_data[n + i * this->n_codims_] =
-              (T(2 * n - 1) * x_transformed *
-                   dY_data[(n - 1) + i * this->n_codims_] -
-               T(n + k - 1) * dY_data[(n - 2) + i * this->n_codims_]) /
+          dY_data[dy_map(n, i)] =
+              (T(2 * n - 1) * x_transformed * dY_data[dy_map(n - 1, i)] -
+               T(n + k - 1) * dY_data[dy_map(n - 2, i)]) /
               T(n - k);
         }
       }
@@ -756,25 +730,25 @@ class FourierBasis : public OrthogonalBasis<T, FourierBasis<T>> {
   ///
   /// Evaluates: Y[0][i] = 1, Y[2k-1][i] = cos(kω(x-shift)), Y[2k][i] =
   /// sin(kω(x-shift))
-  template <TensorLike Input, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     const int batch_size = X.GetSize() / this->n_dims_;
+    const auto& x_map = X.GetMap();
+    const auto& y_map = Y.GetMap();
     const T* X_data = X.Read(X.UseDevice());
     T* Y_data = Y.Write(Y.UseDevice());
 
     // Constant term
     for (int i = 0; i < batch_size; ++i) {
-      Y_data[i * this->n_codims_] = T(1);
+      Y_data[y_map(0, i)] = T(1);
     }
 
     // Sine and cosine terms
     for (int k = 1; k <= max_freq_; ++k) {
       for (int i = 0; i < batch_size; ++i) {
-        T arg = T(k) * T(omega_) * (X_data[i * this->n_dims_] - T(shift_));
-        Y_data[(2 * k - 1) + i * this->n_codims_] =
-            std::cos(arg);  // cos(kω(x-shift))
-        Y_data[(2 * k) + i * this->n_codims_] =
-            std::sin(arg);  // sin(kω(x-shift))
+        T arg = T(k) * T(omega_) * (X_data[x_map(0, i)] - T(shift_));
+        Y_data[y_map(2 * k - 1, i)] = std::cos(arg);
+        Y_data[y_map(2 * k, i)]     = std::sin(arg);
       }
     }
   }
@@ -789,34 +763,32 @@ class FourierBasis : public OrthogonalBasis<T, FourierBasis<T>> {
   ///
   /// Computes derivatives: dY[0]/dx = 0, dY[2k-1]/dx = -kω*sin(kω(x-shift)),
   /// dY[2k]/dx = kω*cos(kω(x-shift))
-  template <TensorLike Input, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void DiffImpl(const Input& X, Output& dY, int dim) const {
     const int batch_size = X.GetSize() / this->n_dims_;
-    const T* X_data = X.Read(X.UseDevice());
-    T* dY_data = dY.Write(dY.UseDevice());
 
     if (dim != 0) {
-      // For 1D basis, derivatives with respect to other dimensions are zero
-      for (int i = 0; i < this->n_codims_ * batch_size; ++i) {
-        dY_data[i] = T(0);
-      }
+      dY.SetZeros();
       return;
     }
 
+    const auto& x_map = X.GetMap();
+    const auto& dy_map = dY.GetMap();
+    const T* X_data = X.Read(X.UseDevice());
+    T* dY_data = dY.Write(dY.UseDevice());
+
     // Constant term derivative is zero
     for (int i = 0; i < batch_size; ++i) {
-      dY_data[i * this->n_codims_] = T(0);
+      dY_data[dy_map(0, i)] = T(0);
     }
 
     // Derivatives of sine and cosine terms
     for (int k = 1; k <= max_freq_; ++k) {
+      const T k_omega = T(k) * T(omega_);
       for (int i = 0; i < batch_size; ++i) {
-        T arg = T(k) * T(omega_) * (X_data[i * this->n_dims_] - T(shift_));
-        T k_omega = T(k) * T(omega_);
-        dY_data[(2 * k - 1) + i * this->n_codims_] =
-            -k_omega * std::sin(arg);  // d(cos(kω(x-shift)))/dx
-        dY_data[(2 * k) + i * this->n_codims_] =
-            k_omega * std::cos(arg);  // d(sin(kω(x-shift)))/dx
+        T arg = T(k) * T(omega_) * (X_data[x_map(0, i)] - T(shift_));
+        dY_data[dy_map(2 * k - 1, i)] = -k_omega * std::sin(arg);
+        dY_data[dy_map(2 * k, i)]     =  k_omega * std::cos(arg);
       }
     }
   }
@@ -888,39 +860,32 @@ class SphericalHarmonicBasis
   /// @param Y Output data (n_codims × batch_size)
   ///
   /// Evaluates real spherical harmonics Y_l^m(θ, φ)
-  template <TensorLike Input, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     const int batch_size = X.GetSize() / this->n_dims_;
+    const auto& x_map = X.GetMap();
+    const auto& y_map = Y.GetMap();
     const T* X_data = X.Read(X.UseDevice());
     T* Y_data = Y.Write(Y.UseDevice());
 
+    DVector<T> P_lm(max_degree_ + 1);
     for (int i = 0; i < batch_size; ++i) {
-      T theta = X_data[0 + i * this->n_dims_];
-      T phi = X_data[1 + i * this->n_dims_];
+      T theta = X_data[x_map(0, i)];
+      T phi   = X_data[x_map(1, i)];
       T cos_theta = std::cos(theta);
 
       int idx = 0;
-
-      // Loop over degrees l = 0, 1, 2, ..., max_degree
-      DVector<T> P_lm(max_degree_ + 1);
       for (int l = 0; l <= max_degree_; ++l) {
-        // Compute associated Legendre polynomials P_l^m(cos(θ))
-        // for m = 0, 1, ..., l
         CalcAssociatedLegendre(l, cos_theta, P_lm.Write(P_lm.UseDevice()));
 
-        // m = 0 (zonal harmonics)
-        Y_data[idx + i * this->n_codims_] =
-            CalcNormalizationFactor(l, 0) * P_lm[0];
+        Y_data[y_map(idx, i)] = CalcNormalizationFactor(l, 0) * P_lm[0];
         idx++;
 
-        // m > 0 (tesseral and sectoral harmonics)
         for (int m = 1; m <= l; ++m) {
           T norm = CalcNormalizationFactor(l, m);
-          Y_data[idx + i * this->n_codims_] =
-              norm * P_lm[m] * std::cos(T(m) * phi);
+          Y_data[y_map(idx, i)] = norm * P_lm[m] * std::cos(T(m) * phi);
           idx++;
-          Y_data[idx + i * this->n_codims_] =
-              norm * P_lm[m] * std::sin(T(m) * phi);
+          Y_data[y_map(idx, i)] = norm * P_lm[m] * std::sin(T(m) * phi);
           idx++;
         }
       }
@@ -936,7 +901,7 @@ class SphericalHarmonicBasis
   // /// @param dim Dimension index for partial derivative (0 for θ, 1 for φ)
   // ///
   // /// Stub implementation - uses numerical differentiation
-  // template <TensorLike Input, TensorLike Output>
+  // template <DenseTensorLike Input, DenseTensorLike Output>
   // void DiffImpl(const Input& X, Output& dY, int dim) const {
   //   const int batch_size = X.GetSize() / this->n_dims_;
   //   T* dY_data = dY.Write(dY.UseDevice());
@@ -1026,13 +991,7 @@ class InterpolateBasis : public Basis<Derived> {
   explicit InterpolateBasis(const Matrix& nodes)
       : Base(nodes.GetExtent(0), nodes.GetExtent(1)),
         nodes_(nodes.GetExtent(0), nodes.GetExtent(1)) {
-    // Copy nodes
-    T* nodes_data = nodes_.Write();
-    const T* input_nodes = nodes.Read();
-    const int total_size = nodes.GetSize();
-    for (int i = 0; i < total_size; ++i) {
-      nodes_data[i] = input_nodes[i];
-    }
+    nodes_ = nodes;
   }
 
   /// @brief Destructor
@@ -1051,13 +1010,7 @@ class InterpolateBasis : public Basis<Derived> {
                   "Node dimension must match n_dims");
     MDECPP_VERIFY(nodes.GetExtent(1) == this->n_codims_,
                   "Number of nodes must match n_codims");
-
-    T* nodes_data = nodes_.Write();
-    const T* input_nodes = nodes.Read();
-    const int total_size = nodes.GetSize();
-    for (int i = 0; i < total_size; ++i) {
-      nodes_data[i] = input_nodes[i];
-    }
+    nodes_ = nodes;
   }
 
  protected:
@@ -1116,26 +1069,19 @@ class RadialBasis : public InterpolateBasis<T, RadialBasis<T>> {
   /// @param Y Output data (n_codims × batch_size)
   ///
   /// Evaluates RBF kernel φ(||x - c_i||) for each center c_i
-  template <TensorLike Input, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     const int batch_size = X.GetSize() / this->n_dims_;
-    const T* X_data = X.Read(X.UseDevice());
+    const auto& y_map = Y.GetMap();
     T* Y_data = Y.Write(Y.UseDevice());
-    const T* nodes_data = this->nodes_.Read();
 
+    DVector<T> diff(this->n_dims_);
     for (int i = 0; i < batch_size; ++i) {
+      auto xi = X.Slice(1, i);
       for (int j = 0; j < this->n_codims_; ++j) {
-        // Compute distance r = ||X[:][i] - nodes_[j]||
-        T r_sq = T(0);
-        for (int k = 0; k < this->n_dims_; ++k) {
-          T diff =
-              X_data[k + i * this->n_dims_] - nodes_data[k + j * this->n_dims_];
-          r_sq += diff * diff;
-        }
-        T r = std::sqrt(r_sq);
-
-        // Evaluate kernel
-        Y_data[j + i * this->n_codims_] = CalcKernel(r);
+        diff = xi - this->nodes_.Slice(1, j);
+        T r = std::sqrt(diff.Dot(diff));
+        Y_data[y_map(j, i)] = CalcKernel(r);
       }
     }
   }
@@ -1149,7 +1095,7 @@ class RadialBasis : public InterpolateBasis<T, RadialBasis<T>> {
   // /// @param dim Dimension index for partial derivative
   // ///
   // /// Stub implementation - sets derivatives to zero (should be implemented)
-  // template <TensorLike Input, TensorLike Output>
+  // template <DenseTensorLike Input, DenseTensorLike Output>
   // void DiffImpl(const Input& X, Output& dY, int dim) const {
   //   (void)X;
   //   (void)dim;
@@ -1257,52 +1203,42 @@ class CardinalBasis : public InterpolateBasis<T, CardinalBasis<T>> {
   /// Evaluates cardinal basis functions using barycentric formula:
   /// φ_i(x) = (w_i / ||x - x_i||) / Σ_j (w_j / ||x - x_j||)
   /// When x coincides with node i, φ_i(x) = 1 and all others are 0.
-  template <TensorLike Input, TensorLike Output>
+  template <DenseTensorLike Input, DenseTensorLike Output>
   void EvalImpl(const Input& X, Output& Y) const {
     const int batch_size = X.GetSize() / this->n_dims_;
-    const T* X_data = X.Read(X.UseDevice());
+    const auto& y_map = Y.GetMap();
     T* Y_data = Y.Write(Y.UseDevice());
-    const T* nodes_data = this->nodes_.Read(this->nodes_.UseDevice());
     const T* weights_data = weights_.Read(weights_.UseDevice());
 
-    // For each evaluation point
+    DVector<T> diff(this->n_dims_);
     for (int i = 0; i < batch_size; ++i) {
-      // Compute distances to all nodes and apply barycentric formula
+      auto xi = X.Slice(1, i);
       T sum_P = T(0);
       bool exact_match = false;
       int match_idx = -1;
 
-      // First pass: compute P_j = w_j / ||x - x_j|| and check for exact matches
       for (int j = 0; j < this->n_codims_; ++j) {
-        T dist_sq = T(0);
-        for (int k = 0; k < this->n_dims_; ++k) {
-          T diff =
-              X_data[k + i * this->n_dims_] - nodes_data[k + j * this->n_dims_];
-          dist_sq += diff * diff;
-        }
+        diff = xi - this->nodes_.Slice(1, j);
+        T dist_sq = diff.Dot(diff);
 
         if (dist_sq < T(1e-14)) {
-          // Exact match with node j
           exact_match = true;
           match_idx = j;
           break;
         }
 
-        T dist = std::sqrt(dist_sq);
-        T P_j = weights_data[j] / dist;
-        Y_data[j + i * this->n_codims_] = P_j;
+        T P_j = weights_data[j] / std::sqrt(dist_sq);
+        Y_data[y_map(j, i)] = P_j;
         sum_P += P_j;
       }
 
       if (exact_match) {
-        // Set basis function to 1 at matching node, 0 elsewhere
         for (int j = 0; j < this->n_codims_; ++j) {
-          Y_data[j + i * this->n_codims_] = (j == match_idx) ? T(1) : T(0);
+          Y_data[y_map(j, i)] = (j == match_idx) ? T(1) : T(0);
         }
       } else {
-        // Normalize: φ_j = P_j / Σ P_k
         for (int j = 0; j < this->n_codims_; ++j) {
-          Y_data[j + i * this->n_codims_] /= sum_P;
+          Y_data[y_map(j, i)] /= sum_P;
         }
       }
     }
@@ -1317,7 +1253,7 @@ class CardinalBasis : public InterpolateBasis<T, CardinalBasis<T>> {
   // /// @param dim Dimension index for partial derivative
   // ///
   // /// Stub implementation - sets derivatives to zero (should be implemented)
-  // template <TensorLike Input, TensorLike Output>
+  // template <DenseTensorLike Input, DenseTensorLike Output>
   // void DiffImpl(const Input& X, Output& dY, int dim) const {
   //   (void)X;
   //   (void)dim;
@@ -1340,24 +1276,17 @@ class CardinalBasis : public InterpolateBasis<T, CardinalBasis<T>> {
   ///
   /// This computation is O(n²) in the number of nodes.
   void UpdateWeights() {
-    const T* nodes_data = this->nodes_.Read(this->nodes_.UseDevice());
     T* weights_data = weights_.Write(this->weights_.UseDevice());
 
+    DVector<T> diff(this->n_dims_);
     for (int i = 0; i < this->n_codims_; ++i) {
       T weight_product = T(1);
+      auto ni = this->nodes_.Slice(1, i);
 
       for (int j = 0; j < this->n_codims_; ++j) {
         if (i == j) continue;
-
-        // Compute distance ||x_i - x_j||
-        T dist_sq = T(0);
-        for (int k = 0; k < this->n_dims_; ++k) {
-          T diff = nodes_data[k + i * this->n_dims_] -
-                   nodes_data[k + j * this->n_dims_];
-          dist_sq += diff * diff;
-        }
-
-        T dist = std::sqrt(dist_sq);
+        diff = ni - this->nodes_.Slice(1, j);
+        T dist = std::sqrt(diff.Dot(diff));
         MDECPP_VERIFY(dist > T(1e-14),
                       "Duplicate nodes detected - nodes must be distinct");
         weight_product *= dist;

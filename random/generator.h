@@ -15,7 +15,7 @@
 #include <limits>
 #include <random>
 
-#include "generic/core/concepts.h"
+#include "generic/core/globals.h"
 
 namespace mdecpp {
 
@@ -332,6 +332,7 @@ class Generator {
   explicit Generator(T min = T(0), T max = T(1))
       : seed_(), engine_(), distribution_(min, max) {}
   void Reset() { engine_.Seed(seed_()); }
+  void SetSeed(uint64_t sd) { engine_.Seed(sd); }
   T Next() { return distribution_(engine_); }
 
  private:

@@ -40,8 +40,7 @@
 #include <type_traits>
 
 #include "generic/core/error.h"
-#include "generic/core/typedefs.h"
-#include "generic/core/concepts.h"
+#include "generic/core/globals.h"
 #include "generic/array/mshape.h"
 #include "generic/array/spmlayout.h"
 

@@ -9,7 +9,7 @@
 #include <gtest/gtest.h>
 #include <cmath>
 #include "common/common.h"
-#include "generic/array/dsmarray.h"  // Must include before expr.h to get complete type
+#include "generic/array/marray.h"
 #include "generic/array/expr.h"
 // Note: algebra module removed, arithmetic operations now in MObject
 
@@ -58,6 +58,83 @@ TYPED_TEST(ExprTest, ScalarExpr) {
   for (int i = 0; i < 10; ++i) {
     EXPECT_REAL_EQ(expr[i], 3.14_r);
   }
+}
+
+TEST(ExprObjectTest, UArrayExpression) {
+  UArray<real_t> a(4);
+  UArray<real_t> b(4);
+  UArray<real_t> c(4);
+  for (int i = 0; i < 4; ++i) {
+    a[i] = static_cast<real_t>(i + 1);
+    b[i] = static_cast<real_t>(10 * (i + 1));
+  }
+
+  ObjectExpr<UArray<real_t>> object_expr(a);
+  EXPECT_EQ(object_expr.GetSize(), 4);
+  EXPECT_REAL_EQ(object_expr[2], 3.0);
+
+  auto expr = a + 2.0_r * b - 1.0_r;
+  static_assert(ExpressionLike<decltype(expr)>);
+  c <<= expr;
+
+  const real_t* c_ptr = c.HostRead();
+  EXPECT_REAL_EQ(c_ptr[0], 20.0);
+  EXPECT_REAL_EQ(c_ptr[1], 41.0);
+  EXPECT_REAL_EQ(c_ptr[2], 62.0);
+  EXPECT_REAL_EQ(c_ptr[3], 83.0);
+}
+
+TEST(ExprObjectTest, SparseExpressionReadsImplicitZeros) {
+  SpDMatrix<real_t, SparseLayoutStride> sparse(DShape<2>(2, 3));
+  sparse.Insert(1, 0, 4.0_r);
+  sparse.Insert(0, 2, 7.0_r);
+  sparse.Finalize();
+
+  ObjectExpr<SpDMatrix<real_t, SparseLayoutStride>> expr(sparse);
+  EXPECT_EQ(expr.GetSize(), 6);
+  EXPECT_FALSE(expr.UseDevice());
+  EXPECT_REAL_EQ(expr[0], 0.0_r);
+  EXPECT_REAL_EQ(expr[1], 4.0_r);
+  EXPECT_REAL_EQ(expr[2], 0.0_r);
+  EXPECT_REAL_EQ(expr[4], 7.0_r);
+}
+
+TEST(ExprObjectTest, SparseDenseExpressionEvaluatesToDense) {
+  SpDMatrix<real_t, SparseLayoutStride> coo(DShape<2>(2, 3));
+  coo.Insert(0, 1, 5.0_r);
+  coo.Insert(1, 2, -2.0_r);
+  coo.Finalize();
+  auto sparse = coo.ToLayout<SparseLayoutRight>();
+
+  DMatrix<real_t> dense(2, 3);
+  for (int i = 0; i < 2; ++i) {
+    for (int j = 0; j < 3; ++j) {
+      dense(i, j) = static_cast<real_t>(10 * i + j);
+    }
+  }
+
+  DMatrix<real_t> result(2, 3);
+  result <<= sparse + 2.0_r * dense;
+
+  for (int i = 0; i < 2; ++i) {
+    for (int j = 0; j < 3; ++j) {
+      real_t expected = 2.0_r * dense(i, j);
+      if (i == 0 && j == 1) expected += 5.0_r;
+      if (i == 1 && j == 2) expected -= 2.0_r;
+      EXPECT_REAL_EQ(result(i, j), expected);
+    }
+  }
+}
+
+TEST(ExprObjectTest, SparseCompressedTensorExpressionUsesLogicalIndex) {
+  SparseMArray<real_t, DShape<3>, SparseLayoutStride> coo(DShape<3>(2, 3, 4));
+  coo.Insert(UArray<int>{1, 2, 3}, 9.0_r);
+  coo.Finalize();
+  auto sparse = coo.ToLayout<SparseLayoutRight>();
+
+  ObjectExpr<SparseMArray<real_t, DShape<3>, SparseLayoutRight>> expr(sparse);
+  EXPECT_REAL_EQ(expr[23], 9.0_r);
+  EXPECT_REAL_EQ(expr[22], 0.0_r);
 }
 
 // ============================================================================
@@ -470,6 +547,62 @@ TYPED_TEST(ExprTest, Addition_TensorTensor) {
   EXPECT_REAL_EQ(c_ptr[1], 8.0);
   EXPECT_REAL_EQ(c_ptr[2], 10.0);
   EXPECT_REAL_EQ(c_ptr[3], 12.0);
+}
+
+TYPED_TEST(ExprTest, AdditionAcrossLayoutsUsesLogicalIndices) {
+  DMatrix<real_t, LayoutLeft> col_major(this->kMemType, 2, 3);
+  DMatrix<real_t, LayoutRight> row_major(this->kMemType, 2, 3);
+  DMatrix<real_t, LayoutRight> result(this->kMemType, 2, 3);
+
+  for (int i = 0; i < 2; ++i) {
+    for (int j = 0; j < 3; ++j) {
+      col_major(i, j) = static_cast<real_t>(10 * i + j);
+      row_major(i, j) = static_cast<real_t>(100 + 10 * i + j);
+    }
+  }
+
+  result <<= (col_major + row_major);
+
+  for (int i = 0; i < 2; ++i) {
+    for (int j = 0; j < 3; ++j) {
+      EXPECT_REAL_EQ(result(i, j),
+                     static_cast<real_t>(100 + 20 * i + 2 * j));
+    }
+  }
+}
+
+TYPED_TEST(ExprTest, MixedValueTypesPromoteExpressionResult) {
+  DVector<int> ints(this->kMemType, 3);
+  DVector<real_t> reals(this->kMemType, 3);
+  DVector<real_t> result(this->kMemType, 3);
+
+  ints << 1, 2, 3;
+  reals << 0.5_r, 1.5_r, 2.5_r;
+
+  result <<= (ints + reals);
+
+  EXPECT_REAL_EQ(result[0], 1.5_r);
+  EXPECT_REAL_EQ(result[1], 3.5_r);
+  EXPECT_REAL_EQ(result[2], 5.5_r);
+}
+
+TYPED_TEST(ExprTest, TransposedViewExpressionUsesLogicalIndices) {
+  DMatrix<real_t> mat(this->kMemType, 2, 3);
+  for (int i = 0; i < 2; ++i) {
+    for (int j = 0; j < 3; ++j) {
+      mat(i, j) = static_cast<real_t>(10 * i + j);
+    }
+  }
+
+  auto transposed = mat.Transpose();
+  DMatrix<real_t, LayoutRight> result(this->kMemType, 3, 2);
+  result <<= (transposed + 1.0_r);
+
+  for (int i = 0; i < 3; ++i) {
+    for (int j = 0; j < 2; ++j) {
+      EXPECT_REAL_EQ(result(i, j), mat(j, i) + 1.0_r);
+    }
+  }
 }
 
 TYPED_TEST(ExprTest, Addition_TensorScalar) {

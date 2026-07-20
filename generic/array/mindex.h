@@ -13,13 +13,15 @@
 #include <cstddef>
 #include <type_traits>
 #include <initializer_list>
+#include <limits>
 #include <utility>
 
 #include "generic/core/error.h"
-#include "generic/core/typedefs.h"
-#include "generic/core/concepts.h"
+#include "generic/core/globals.h"
+#include "generic/core/numeric.h"
 #include "generic/array/mshape.h"
 #include "generic/array/mlayout.h"
+#include "generic/array/uarray.h"
 
 namespace mdecpp {
 
@@ -43,9 +45,13 @@ namespace mdecpp {
 /// idx.SetOffset(5);
 /// int i = idx[0], j = idx[1];    // (2, 1)
 /// @endcode
-template <typename Shape, typename Layout>
+template <typename Shape, typename Layout = DefaultLayout>
 class MIndex {
  public:
+  MDECPP_STATIC_ASSERT(Shape::IsSupported(),
+                       "MIndex supports only fully static or fully dynamic "
+                       "MShape extents.");
+
   using MapType = typename Layout::template Map<Shape>;
 
   static constexpr int GetRank() { return Shape::GetRank(); }
@@ -191,6 +197,238 @@ class MIndex {
   template <std::size_t... Is>
   constexpr int VariadicFoldImpl(std::index_sequence<Is...>) const {
     return map_(multi_index_[Is]...);
+  }
+};
+
+template <int... Extents>
+using SIndex = MIndex<MShape<Extents...>>;
+
+template <int Rank>
+using DIndex = MIndex<DShape<Rank>>;
+
+template <typename Shape, typename Layout = DefaultLayout>
+class MIndexArray {
+ public:
+  MDECPP_STATIC_ASSERT(Shape::IsSupported(),
+                       "MIndexArray supports only fully static or fully "
+                       "dynamic MShape extents.");
+  static_assert(std::is_same_v<Layout, LayoutLeft> ||
+                    std::is_same_v<Layout, LayoutRight>,
+                "MIndexArray supports LayoutLeft or LayoutRight.");
+
+  using IndexType = MIndex<Shape, Layout>;
+  using MapType = typename Layout::template Map<Shape>;
+
+  MIndexArray() = default;
+
+  explicit MIndexArray(const UArray<IndexType>& indices) : indices_(indices) {}
+
+  static MIndexArray Box(const Shape& shape) {
+    MIndexArray result;
+    result.BuildBox(shape);
+    return result;
+  }
+
+  static MIndexArray Box(int max_index) {
+    MIndexArray result;
+    const Shape shape = MakeUniformShape(max_index + 1);
+    result.BuildBox(shape, max_index);
+    return result;
+  }
+
+  static MIndexArray TotalDegree(const Shape& shape, int max_sum,
+                                 int min_sum = 0) {
+    MIndexArray result;
+    result.BuildTotalDegree(shape, max_sum, min_sum);
+    return result;
+  }
+
+  static MIndexArray TotalDegree(int max_sum, int min_sum = 0) {
+    MIndexArray result;
+    const Shape shape = MakeUniformShape(max_sum + 1);
+    result.BuildTotalDegree(shape, max_sum, min_sum);
+    return result;
+  }
+
+  int GetSize() const { return indices_.GetSize(); }
+  int GetNIndices() const { return indices_.GetSize(); }
+  const UArray<IndexType>& GetIndices() const { return indices_; }
+
+  const IndexType& Get(int index) const {
+    MDECPP_VERIFY(index >= 0 && index < GetSize(),
+                  "MIndexArray index out of bounds");
+    return indices_.HostRead()[index];
+  }
+
+  IndexType& Get(int index) {
+    MDECPP_VERIFY(index >= 0 && index < GetSize(),
+                  "MIndexArray index out of bounds");
+    return indices_.HostReadWrite()[index];
+  }
+
+ private:
+  UArray<IndexType> indices_;
+
+  static Shape MakeUniformShape(int extent) {
+    MDECPP_VERIFY(extent > 0, "MIndexArray extent must be positive");
+    if constexpr (Shape::IsDynamic()) {
+      int extents[Shape::GetRank()];
+      for (int dim = 0; dim < Shape::GetRank(); ++dim) {
+        extents[dim] = extent;
+      }
+      return Shape(extents);
+    } else {
+      Shape shape;
+      for (int dim = 0; dim < Shape::GetRank(); ++dim) {
+        MDECPP_VERIFY(shape.GetExtent(dim) >= extent,
+                      "Static MIndexArray shape is too small");
+      }
+      return shape;
+    }
+  }
+
+  void BuildBox(const Shape& shape) {
+    ValidateShape(shape);
+    const MapType map(shape);
+    indices_.SetSize(shape.GetSize());
+    IndexType* data = indices_.HostWrite();
+    for (int offset = 0; offset < shape.GetSize(); ++offset) {
+      data[offset] = IndexType(map);
+      data[offset].SetOffset(offset);
+    }
+  }
+
+  void BuildBox(const Shape& shape, int max_index) {
+    ValidateShape(shape);
+    MDECPP_VERIFY(max_index >= 0, "Maximum index must be nonnegative");
+    for (int dim = 0; dim < Shape::GetRank(); ++dim) {
+      MDECPP_VERIFY(shape.GetExtent(dim) > max_index,
+                    "MIndexArray shape does not cover the box");
+    }
+
+    int n_indices = 1;
+    const int extent = max_index + 1;
+    for (int dim = 0; dim < Shape::GetRank(); ++dim) {
+      CheckProduct(n_indices, extent);
+      n_indices *= extent;
+    }
+
+    const MapType map(shape);
+    indices_.SetSize(n_indices);
+    UArray<int> values(Shape::GetNDims());
+    int* multi = values.HostWrite();
+    IndexType* data = indices_.HostWrite();
+    for (int index = 0; index < n_indices; ++index) {
+      UnfoldBox(index, extent, multi);
+      data[index] = IndexType(map);
+      data[index].SetMultiIndex(multi);
+    }
+  }
+
+  void BuildTotalDegree(const Shape& shape, int max_sum, int min_sum) {
+    ValidateShape(shape);
+    MDECPP_VERIFY(min_sum >= 0, "Minimum index sum must be nonnegative");
+    MDECPP_VERIFY(max_sum >= 0, "Maximum index sum must be nonnegative");
+    MDECPP_VERIFY(min_sum <= max_sum,
+                  "Minimum index sum must not exceed maximum index sum");
+    for (int dim = 0; dim < Shape::GetRank(); ++dim) {
+      MDECPP_VERIFY(shape.GetExtent(dim) > max_sum,
+                    "MIndexArray shape does not cover total degree indices");
+    }
+
+    int n_indices = 0;
+    for (int sum = min_sum; sum <= max_sum; ++sum) {
+      const int count = Binomial(sum + Shape::GetRank() - 1,
+                                 Shape::GetRank() - 1);
+      CheckSum(n_indices, count);
+      n_indices += count;
+    }
+
+    indices_.SetSize(n_indices);
+    UArray<int> values(Shape::GetNDims());
+    int* multi = values.HostWrite();
+    int index = 0;
+    const MapType map(shape);
+    for (int sum = min_sum; sum <= max_sum; ++sum) {
+      if constexpr (std::is_same_v<Layout, LayoutLeft>) {
+        FillLeft(map, Shape::GetRank() - 1, sum, multi, &index);
+      } else {
+        FillRight(map, 0, sum, multi, &index);
+      }
+    }
+    MDECPP_VERIFY(index == n_indices, "MIndexArray generation count mismatch");
+  }
+
+  static void ValidateShape(const Shape& shape) {
+    MDECPP_VERIFY(Shape::GetRank() > 0, "MIndexArray shape must be nonempty");
+    for (int dim = 0; dim < Shape::GetRank(); ++dim) {
+      MDECPP_VERIFY(shape.GetExtent(dim) > 0,
+                    "MIndexArray extents must be positive");
+    }
+  }
+
+  static void UnfoldBox(int linear, int extent, int* multi) {
+    int value = linear;
+    if constexpr (std::is_same_v<Layout, LayoutLeft>) {
+      for (int dim = 0; dim < Shape::GetRank(); ++dim) {
+        multi[dim] = value % extent;
+        value /= extent;
+      }
+    } else {
+      for (int dim = Shape::GetRank() - 1; dim >= 0; --dim) {
+        multi[dim] = value % extent;
+        value /= extent;
+      }
+    }
+  }
+
+  void FillLeft(const MapType& map, int dim, int remaining, int* multi,
+                int* index) {
+    if (dim == 0) {
+      multi[0] = remaining;
+      WriteIndex(map, multi, (*index)++);
+      return;
+    }
+
+    for (int value = 0; value <= remaining; ++value) {
+      multi[dim] = value;
+      FillLeft(map, dim - 1, remaining - value, multi, index);
+    }
+  }
+
+  void FillRight(const MapType& map, int dim, int remaining, int* multi,
+                 int* index) {
+    if (dim == Shape::GetRank() - 1) {
+      multi[dim] = remaining;
+      WriteIndex(map, multi, (*index)++);
+      return;
+    }
+
+    for (int value = 0; value <= remaining; ++value) {
+      multi[dim] = value;
+      FillRight(map, dim + 1, remaining - value, multi, index);
+    }
+  }
+
+  void WriteIndex(const MapType& map, const int* multi, int index) {
+    IndexType* data = indices_.HostReadWrite();
+    data[index] = IndexType(map);
+    data[index].SetMultiIndex(multi);
+  }
+
+  static void CheckProduct(int left, int right) {
+    MDECPP_VERIFY(left >= 0 && right >= 0,
+                  "MIndexArray product factors must be nonnegative");
+    if (left == 0 || right == 0) return;
+    MDECPP_VERIFY(left <= std::numeric_limits<int>::max() / right,
+                  "MIndexArray size overflows int");
+  }
+
+  static void CheckSum(int left, int right) {
+    MDECPP_VERIFY(left >= 0 && right >= 0,
+                  "MIndexArray sum terms must be nonnegative");
+    MDECPP_VERIFY(left <= std::numeric_limits<int>::max() - right,
+                  "MIndexArray size overflows int");
   }
 };
 

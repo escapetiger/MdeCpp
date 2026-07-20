@@ -76,6 +76,7 @@
         "pardisosupport": "cpp",
         "target": "cpp",
         "span": "cpp",
-        "*.inc": "cpp"
+        "*.inc": "cpp",
+        "iterativelinearsolvers": "cpp"
     }
 }

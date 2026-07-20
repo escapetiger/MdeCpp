@@ -10,9 +10,9 @@
 #ifndef MDECPP_SPHERICAL_H_
 #define MDECPP_SPHERICAL_H_
 
+#include <memory>
 #include <type_traits>
 
-#include "generic/core/concepts.h"
 #include "generic/core/error.h"
 #include "generic/array/marray.h"
 #include "generic/array/mlayout.h"
@@ -39,14 +39,13 @@ template <FloatingPoint T, typename Generator = NormalGenerator<T>>
 class SphericalSampler : public RandomSampler<T, Generator> {
  protected:
   using Base = RandomSampler<T, Generator>;
-  int n_dims_;                           ///< Dimension of the hypersphere
-  NormalSampler<T, Generator>* normal_;  ///< Internal normal sampler
+  int n_dims_;  ///< Dimension of the hypersphere
+  std::unique_ptr<NormalSampler<T, Generator>> normal_;
 
  public:
   /// @brief Constructor
   /// @param n_dims Dimension of the hypersphere (default: 3 for unit sphere)
-  explicit SphericalSampler(int n_dims = 3)
-      : Base(), normal_(nullptr), n_dims_(n_dims) {
+  explicit SphericalSampler(int n_dims = 3) : Base(), n_dims_(n_dims) {
     Initialize();
   }
 
@@ -54,18 +53,18 @@ class SphericalSampler : public RandomSampler<T, Generator> {
   /// @param generator Pointer to external generator
   /// @param n_dims Dimension of the hypersphere
   explicit SphericalSampler(Generator* generator, int n_dims = 3)
-      : Base(generator), normal_(nullptr), n_dims_(n_dims) {
+      : Base(generator), n_dims_(n_dims) {
     Initialize();
   }
 
   /// @brief Destructor
-  ~SphericalSampler() { delete normal_; }
+  ~SphericalSampler() override = default;
 
   /// @brief Sample into a 1D buffer (vector)
   /// @tparam Buffer TensorLike type (must be 1D)
   /// @param buffer Output buffer for samples
   /// @note For 1D, samples are ±1 (endpoints of unit circle)
-  template <TensorLike Buffer>
+  template <DenseTensorLike Buffer>
     requires(Buffer::GetRank() == 1)
   void Sample(Buffer& buffer) {
     const int m = buffer.GetSize();
@@ -79,7 +78,7 @@ class SphericalSampler : public RandomSampler<T, Generator> {
   /// @brief Sample into a 2D buffer (matrix)
   /// @tparam Buffer TensorLike type (must be 2D)
   /// @param buffer Output buffer for samples (matrix)
-  template <TensorLike Buffer>
+  template <DenseTensorLike Buffer>
     requires(Buffer::GetRank() == 2)
   void Sample(Buffer& buffer) {
     if constexpr (std::is_same_v<DefaultLayout, LayoutLeft>) {
@@ -123,8 +122,8 @@ class SphericalSampler : public RandomSampler<T, Generator> {
     DMatrix<T> covariance(n_dims_, n_dims_);
     mean.SetZeros();
     covariance.SetIdentity();
-    normal_ =
-        new NormalSampler<T, Generator>(this->generator_, mean, covariance);
+    normal_ = std::make_unique<NormalSampler<T, Generator>>(
+        this->generator_, mean, covariance);
   }
 };
 

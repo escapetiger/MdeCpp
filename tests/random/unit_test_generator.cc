@@ -165,6 +165,16 @@ TEST(UniformGeneratorTest, Reset) {
   EXPECT_LT(val, 1.0);
 }
 
+TEST(UniformGeneratorTest, ExplicitSeed) {
+  UniformGenerator<real_t> gen1(0.0, 1.0);
+  UniformGenerator<real_t> gen2(0.0, 1.0);
+  gen1.SetSeed(2025);
+  gen2.SetSeed(2025);
+
+  EXPECT_EQ(gen1.Next(), gen2.Next());
+  EXPECT_EQ(gen1.Next(), gen2.Next());
+}
+
 // ============================================================================
 // NormalGenerator Tests
 // ============================================================================

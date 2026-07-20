@@ -30,14 +30,16 @@ namespace mdecpp {
 
 template <Arithmetic U, typename Derived>
 inline auto operator-(U scalar, const MObject<Derived>& array) {
-  return BinaryExpr<SubOp<typename Derived::ValueType>, ScalarExpr<U>, Derived>(
-      ScalarExpr<U>(scalar), array.derived());
+  const Derived& derived = array.derived();
+  return ScalarExpr<U>(scalar, derived.GetSize(), derived.UseDevice()) -
+         ObjectExpr<Derived>(derived);
 }
 
 template <Arithmetic U, typename Derived>
 inline auto operator/(U scalar, const MObject<Derived>& array) {
-  return BinaryExpr<DivOp<typename Derived::ValueType>, ScalarExpr<U>, Derived>(
-      ScalarExpr<U>(scalar), array.derived());
+  const Derived& derived = array.derived();
+  return ScalarExpr<U>(scalar, derived.GetSize(), derived.UseDevice()) /
+         ObjectExpr<Derived>(derived);
 }
 
 }  // namespace mdecpp

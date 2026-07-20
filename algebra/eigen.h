@@ -20,6 +20,7 @@
 #include "generic/core/globals.h"
 #include "generic/core/error.h"
 #include "generic/array/marray.h"
+#include "generic/array/spmarray.h"
 
 #ifdef MDECPP_USE_MKL
 #define EIGEN_USE_MKL_ALL
@@ -187,23 +188,23 @@ template <typename T, int Rows, int Cols, int Options = kDefaultEigenOptions>
 using ESMatrix = Eigen::Matrix<T, Rows, Cols, Options>;
 
 template <typename T, int Options = kDefaultEigenOptions>
-using SpMatrix = Eigen::SparseMatrix<T, Options>;
+using ESpMatrix = Eigen::SparseMatrix<T, Options>;
 
 // sparse lapack
 template <typename T>
-using SpLU = Eigen::SparseLU<SpMatrix<T>>;
+using SpLU = Eigen::SparseLU<ESpMatrix<T>>;
 
 template <typename T>
-using SpLLT = Eigen::SimplicialLLT<SpMatrix<T>>;
+using SpLLT = Eigen::SimplicialLLT<ESpMatrix<T>>;
 
 template <typename T>
-using SpLDLT = Eigen::SimplicialLDLT<SpMatrix<T>>;
+using SpLDLT = Eigen::SimplicialLDLT<ESpMatrix<T>>;
 
 template <typename T>
-using SpCG = Eigen::ConjugateGradient<SpMatrix<T>, Eigen::Upper>;
+using SpCG = Eigen::ConjugateGradient<ESpMatrix<T>, Eigen::Upper>;
 
 template <typename T>
-using SpBiCGStab = Eigen::BiCGSTAB<SpMatrix<T>, Eigen::IdentityPreconditioner>;
+using SpBiCGStab = Eigen::BiCGSTAB<ESpMatrix<T>, Eigen::IdentityPreconditioner>;
 
 #ifdef MKL_USE_parallel
 
@@ -242,7 +243,7 @@ class SpLinearSolver {
  public:
   int type_;                  ///< solver type
   int status_;                ///< solver status
-  SpMatrix<T> lhs_;           ///< LHS matrix
+  ESpMatrix<T> lhs_;           ///< LHS matrix
   EDVector<T> rhs_;           ///< RHS vector
   EDVector<T> result_;        ///< result vector
   std::string lhs_tmp_file_;  ///< LHS temporary file
@@ -293,18 +294,13 @@ class SpLinearSolver {
 template <typename T>
 class SpDirect : public SpLinearSolver<T> {
  public:
-  SpLU<T>* lu_;
-  SpLLT<T>* llt_;
-  SpLDLT<T>* ldlt_;
+  std::unique_ptr<SpLU<T>> lu_;
+  std::unique_ptr<SpLLT<T>> llt_;
+  std::unique_ptr<SpLDLT<T>> ldlt_;
 
-  explicit SpDirect(const int size)
-      : SpLinearSolver<T>(size), lu_(nullptr), llt_(nullptr), ldlt_(nullptr) {}
+  explicit SpDirect(const int size) : SpLinearSolver<T>(size) {}
 
-  virtual ~SpDirect() {
-    delete lu_;
-    delete llt_;
-    delete ldlt_;
-  }
+  ~SpDirect() override = default;
 
   void SetType() override;
   void Init() override;
@@ -329,13 +325,13 @@ void SpDirect<T>::Init() {
 
   switch (this->type_) {
     case kLU:
-      lu_ = new SpLU<T>;
+      lu_ = std::make_unique<SpLU<T>>();
       break;
     case kLLT:
-      llt_ = new SpLLT<T>;
+      llt_ = std::make_unique<SpLLT<T>>();
       break;
     case kLDLT:
-      ldlt_ = new SpLDLT<T>;
+      ldlt_ = std::make_unique<SpLDLT<T>>();
       break;
     default:
       MDECPP_ABORT("invalid sparse linear solver type");
@@ -401,16 +397,12 @@ void SpDirect<T>::ComputeLDLT() {
 template <typename T>
 class SpKrylov : public SpLinearSolver<T> {
  public:
-  SpCG<T>* cg_;
-  SpBiCGStab<T>* bicg_;
+  std::unique_ptr<SpCG<T>> cg_;
+  std::unique_ptr<SpBiCGStab<T>> bicg_;
 
-  explicit SpKrylov(const int size)
-      : SpLinearSolver<T>(size), cg_(nullptr), bicg_(nullptr) {}
+  explicit SpKrylov(const int size) : SpLinearSolver<T>(size) {}
 
-  virtual ~SpKrylov() {
-    delete cg_;
-    delete bicg_;
-  }
+  ~SpKrylov() override = default;
 
   void SetType() override;
   void Init() override;
@@ -434,10 +426,10 @@ void SpKrylov<T>::Init() {
 
   switch (this->type_) {
     case kCG:
-      cg_ = new SpCG<T>;
+      cg_ = std::make_unique<SpCG<T>>();
       break;
     case kBiCGStab:
-      bicg_ = new SpBiCGStab<T>;
+      bicg_ = std::make_unique<SpBiCGStab<T>>();
       break;
     default:
       MDECPP_ABORT("invalid sparse linear solver type");
@@ -492,21 +484,13 @@ void SpKrylov<T>::ComputeBiCGStab() {
 template <typename T>
 class SpPardisoDirect : public SpLinearSolver<T> {
  public:
-  SpPardisoLU<T>* plu_;
-  SpPardisoLLT<T>* pllt_;
-  SpPardisoLDLT<T>* pldlt_;
+  std::unique_ptr<SpPardisoLU<T>> plu_;
+  std::unique_ptr<SpPardisoLLT<T>> pllt_;
+  std::unique_ptr<SpPardisoLDLT<T>> pldlt_;
 
-  explicit SpPardisoDirect(const int size)
-      : SparseLinearSolver<T>(size),
-        plu_(nullptr),
-        pllt_(nullptr),
-        pldlt_(nullptr) {}
+  explicit SpPardisoDirect(const int size) : SpLinearSolver<T>(size) {}
 
-  virtual ~SpPardisoDirect() {
-    delete plu_;
-    delete pllt_;
-    delete pldlt_;
-  }
+  ~SpPardisoDirect() override = default;
 
   void SetType() override;
   void Init() override;
@@ -532,13 +516,13 @@ void SpPardisoDirect<T>::Init() {
   this->status_ = 0;
   switch (this->type_) {
     case kPardisoLU:
-      plu_ = new SpPardisoLU<T>;
+      plu_ = std::make_unique<SpPardisoLU<T>>();
       break;
     case kPardisoLLT:
-      pllt_ = new SpPardisoLLT<T>;
+      pllt_ = std::make_unique<SpPardisoLLT<T>>();
       break;
     case kPardisoLDLT:
-      pldlt_ = new SpPardisoLDLT<T>;
+      pldlt_ = std::make_unique<SpPardisoLDLT<T>>();
       break;
     default:
       MDECPP_ABORT("invalid sparse linear solver type");
@@ -740,6 +724,190 @@ void SMatrixFromEigen(const ESMatrix<T, Rows, Cols>& src,
     for (int i = 0; i < Rows; ++i) {
       dest_ptr[i + j * Rows] = src(i, j);
     }
+  }
+}
+
+// ============================================================================
+// Sparse Matrix Conversion Functions (SpDMatrix/SpSMatrix <-> ESpMatrix)
+// ============================================================================
+
+// Note: ESpMatrix<T> uses kDefaultEigenOptions which matches MdeCpp's
+// DefaultSparseLayout (CSC when column-major, CSR when row-major).
+// This ensures zero-copy Eigen::Map is always possible.
+
+/// @brief Create a zero-copy Eigen Map view of MdeCpp SpDMatrix
+///
+/// Creates an Eigen::Map that directly references the underlying data of a
+/// MdeCpp sparse matrix without any data copy.
+///
+/// @warning The source SpDMatrix must outlive the returned Map.
+///
+/// @tparam T Element type
+/// @param src Source MdeCpp SpDMatrix (must remain valid)
+/// @return Eigen::Map wrapping the sparse matrix data (zero-copy)
+template <typename T>
+Eigen::Map<const ESpMatrix<T>> SpDMatrixMap(const SpDMatrix<T>& src) {
+  const int nrows = src.GetExtent(0);
+  const int ncols = src.GetExtent(1);
+  const int nnz = src.GetNNZ();
+
+  const auto& map = src.GetMap();
+  const int* outer_ptr = map.GetOuterPtr().HostRead();
+  const int* inner_indices = map.GetInnerIndices(0).HostRead();
+  const T* val_data = src.GetValues().HostRead();
+
+  return Eigen::Map<const ESpMatrix<T>>(nrows, ncols, nnz, outer_ptr,
+                                        inner_indices, val_data);
+}
+
+/// @brief Create a zero-copy Eigen Map view of MdeCpp SpSMatrix
+///
+/// @tparam T Element type
+/// @tparam M Number of rows
+/// @tparam N Number of columns
+/// @param src Source MdeCpp SpSMatrix (must remain valid)
+/// @return Eigen::Map wrapping the sparse matrix data (zero-copy)
+template <typename T, int M, int N>
+Eigen::Map<const ESpMatrix<T>> SpSMatrixMap(const SpSMatrix<T, M, N>& src) {
+  const int nnz = src.GetNNZ();
+
+  const auto& map = src.GetMap();
+  const int* outer_ptr = map.GetOuterPtr().HostRead();
+  const int* inner_indices = map.GetInnerIndices(0).HostRead();
+  const T* val_data = src.GetValues().HostRead();
+
+  return Eigen::Map<const ESpMatrix<T>>(M, N, nnz, outer_ptr, inner_indices,
+                                        val_data);
+}
+
+/// @brief Convert MdeCpp SpDMatrix to Eigen sparse matrix view (zero-copy)
+/// Returns a zero-copy Eigen::Map that directly references the underlying
+/// data of the MdeCpp sparse matrix. This is an alias for SpDMatrixMap().
+///
+/// @warning The source SpDMatrix must outlive the returned Map.
+///
+/// @tparam T Element type
+/// @param src Source MdeCpp SpDMatrix (must remain valid)
+/// @return Eigen::Map wrapping the sparse matrix data (zero-copy)
+template <typename T>
+Eigen::Map<const ESpMatrix<T>> SpDMatrixToEigen(const SpDMatrix<T>& src) {
+  return SpDMatrixMap(src);
+}
+
+/// @brief Convert MdeCpp SpSMatrix to Eigen sparse matrix view (zero-copy)
+///
+/// Returns a zero-copy Eigen::Map that directly references the underlying
+/// data of the MdeCpp sparse matrix. This is an alias for SpSMatrixMap().
+///
+/// @warning The source SpSMatrix must outlive the returned Map.
+///
+/// @tparam T Element type
+/// @tparam M Number of rows
+/// @tparam N Number of columns
+/// @param src Source MdeCpp SpSMatrix (must remain valid)
+/// @return Eigen::Map wrapping the sparse matrix data (zero-copy)
+template <typename T, int M, int N>
+Eigen::Map<const ESpMatrix<T>> SpSMatrixToEigen(const SpSMatrix<T, M, N>& src) {
+  return SpSMatrixMap(src);
+}
+
+/// @brief Convert Eigen ESpMatrix to MdeCpp SpDMatrix (single copy)
+///
+/// @tparam T Element type
+/// @param src Source Eigen sparse matrix (must be compressed)
+/// @param dest Destination MdeCpp SpDMatrix (will be resized)
+template <typename T>
+void SpDMatrixFromEigen(const ESpMatrix<T>& src, SpDMatrix<T>& dest) {
+  const int nrows = static_cast<int>(src.rows());
+  const int ncols = static_cast<int>(src.cols());
+  const int nnz = static_cast<int>(src.nonZeros());
+
+  dest = SpDMatrix<T>(DShape<2>(nrows, ncols));
+
+  if (nnz == 0) {
+    return;
+  }
+
+  MDECPP_VERIFY(src.isCompressed(),
+                "Source Eigen sparse matrix must be in compressed format");
+
+  const auto* outer_ptr = src.outerIndexPtr();
+  const auto* inner_ptr = src.innerIndexPtr();
+  const auto* val_ptr = src.valuePtr();
+
+  // Direct copy - formats match
+  auto& map = const_cast<typename SpDMatrix<T>::MapType&>(dest.GetMap());
+  auto& values = const_cast<UArray<T>&>(dest.GetValues());
+
+  map.InitializeStorage(nnz);
+  values.SetSize(nnz);
+
+  const int outer_size = (kDefaultEigenOptions == Eigen::ColMajor) ? ncols : nrows;
+
+  int* dest_outer = map.GetOuterPtr().HostWrite();
+  for (int i = 0; i <= outer_size; ++i) {
+    dest_outer[i] = static_cast<int>(outer_ptr[i]);
+  }
+
+  int* dest_inner = map.GetInnerIndices(0).HostWrite();
+  for (int k = 0; k < nnz; ++k) {
+    dest_inner[k] = static_cast<int>(inner_ptr[k]);
+  }
+
+  T* dest_values = values.HostWrite();
+  for (int k = 0; k < nnz; ++k) {
+    dest_values[k] = val_ptr[k];
+  }
+}
+
+/// @brief Convert Eigen ESpMatrix to MdeCpp SpSMatrix (single copy)
+///
+/// @tparam T Element type
+/// @tparam M Number of rows
+/// @tparam N Number of columns
+/// @param src Source Eigen sparse matrix (must be compressed)
+/// @param dest Destination MdeCpp SpSMatrix
+template <typename T, int M, int N>
+void SpSMatrixFromEigen(const ESpMatrix<T>& src, SpSMatrix<T, M, N>& dest) {
+  MDECPP_VERIFY(src.rows() == M && src.cols() == N,
+                "Eigen matrix dimensions must match SpSMatrix dimensions");
+
+  const int nnz = static_cast<int>(src.nonZeros());
+
+  dest = SpSMatrix<T, M, N>();
+
+  if (nnz == 0) {
+    return;
+  }
+
+  MDECPP_VERIFY(src.isCompressed(),
+                "Source Eigen sparse matrix must be in compressed format");
+
+  const auto* outer_ptr = src.outerIndexPtr();
+  const auto* inner_ptr = src.innerIndexPtr();
+  const auto* val_ptr = src.valuePtr();
+
+  auto& map = const_cast<typename SpSMatrix<T, M, N>::MapType&>(dest.GetMap());
+  auto& values = const_cast<UArray<T>&>(dest.GetValues());
+
+  map.InitializeStorage(nnz);
+  values.SetSize(nnz);
+
+  constexpr int outer_size = (kDefaultEigenOptions == Eigen::ColMajor) ? N : M;
+
+  int* dest_outer = map.GetOuterPtr().HostWrite();
+  for (int i = 0; i <= outer_size; ++i) {
+    dest_outer[i] = static_cast<int>(outer_ptr[i]);
+  }
+
+  int* dest_inner = map.GetInnerIndices(0).HostWrite();
+  for (int k = 0; k < nnz; ++k) {
+    dest_inner[k] = static_cast<int>(inner_ptr[k]);
+  }
+
+  T* dest_values = values.HostWrite();
+  for (int k = 0; k < nnz; ++k) {
+    dest_values[k] = val_ptr[k];
   }
 }
 

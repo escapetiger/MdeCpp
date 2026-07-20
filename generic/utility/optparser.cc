@@ -41,12 +41,11 @@ void OptionParser::Parse(int argc, const char* argv[]) {
 
 void OptionParser::Parse(const std::string& filename) {
   std::ifstream file(filename);
-  MDECPP_ASSERT(file.is_open(), "Unable to open INI file: " << filename);
+  MDECPP_VERIFY(file.is_open(), "Unable to open INI file: " << filename);
   std::string line;
   while (std::getline(file, line)) {
-    line = Trim(line);
-    if (line.empty() || (line.rfind(';', 0) == 0) ||
-        (line.rfind('#', 0) == 0)) {
+    line = Trim(RemoveComment(RemoveComment(line, ';')));
+    if (line.empty()) {
       continue;
     }
     auto pos = line.find('=');
@@ -80,31 +79,22 @@ std::shared_ptr<Option> OptionParser::FindOption(
 
 void OptionParser::SetOption(const char* short_name, const std::string& value) {
   auto option = FindOption(short_name);
-  MDECPP_ASSERT(option, "option not found: " << std::string(short_name));
+  MDECPP_VERIFY(option, "option not found: " << std::string(short_name));
   if (option) option->Parse(value);
 }
 
 void OptionParser::SetOption(const std::string& long_name,
                              const std::string& value) {
   auto option = FindOption(long_name);
-  MDECPP_ASSERT(option, "option not found: " << long_name);
+  MDECPP_VERIFY(option, "option not found: " << long_name);
   if (option) option->Parse(value);
 }
 
 void OptionParser::CheckRequiredOptions() const {
   for (const auto& option : options_) {
-    MDECPP_ASSERT(option->GetAttribute() != kRequired || option->IsSet(),
+    MDECPP_VERIFY(option->GetAttribute() != kRequired || option->IsSet(),
                   "required option not provided: " << option->GetLongName());
   }
-}
-
-std::string OptionParser::Trim(const std::string& str) const {
-  const char* whitespace = " \t\n\r\f\v";
-  size_t start = str.find_first_not_of(whitespace);
-  size_t end = str.find_last_not_of(whitespace);
-  return (start == std::string::npos || end == std::string::npos)
-             ? ""
-             : str.substr(start, end - start + 1);
 }
 
 std::string OptionParser::Message(int level) const {

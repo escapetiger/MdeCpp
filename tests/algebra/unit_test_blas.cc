@@ -1024,4 +1024,164 @@ TYPED_TEST(BlasTest, Cross_General) {
   EXPECT_REAL_EQ(c_ptr[2], -3.0);
 }
 
+TYPED_TEST(BlasTest, StandardLevel1Routines) {
+  DVector<real_t> x(this->kMemType, 4);
+  DVector<real_t> y(this->kMemType, 4);
+  x << 1.0, -2.0, 3.0, -4.0;
+  y << 4.0, 3.0, 2.0, 1.0;
+
+  DVector<real_t> z(this->kMemType);
+  Copy(x, z);
+  Scal(2.0_r, z);
+  Axpy(-0.5_r, x, z);
+  Axpby(2.0_r, x, 0.5_r, z);
+
+  const real_t* z_ptr = z.Read(false);
+  EXPECT_REAL_EQ(z_ptr[0], 2.75);
+  EXPECT_REAL_EQ(z_ptr[1], -5.5);
+  EXPECT_REAL_EQ(z_ptr[2], 8.25);
+  EXPECT_REAL_EQ(z_ptr[3], -11.0);
+
+  EXPECT_NEAR(Nrm2(x), std::sqrt(30.0), 1e-12);
+  EXPECT_REAL_EQ(Asum(x), 10.0);
+  EXPECT_EQ(Iamax(x), 3);
+
+  Swap(x, y);
+  const real_t* x_ptr = x.Read(false);
+  const real_t* y_ptr = y.Read(false);
+  EXPECT_REAL_EQ(x_ptr[0], 4.0);
+  EXPECT_REAL_EQ(x_ptr[1], 3.0);
+  EXPECT_REAL_EQ(x_ptr[2], 2.0);
+  EXPECT_REAL_EQ(x_ptr[3], 1.0);
+  EXPECT_REAL_EQ(y_ptr[0], 1.0);
+  EXPECT_REAL_EQ(y_ptr[1], -2.0);
+  EXPECT_REAL_EQ(y_ptr[2], 3.0);
+  EXPECT_REAL_EQ(y_ptr[3], -4.0);
+}
+
+TYPED_TEST(BlasTest, StandardLevel2Routines) {
+  DMatrix<real_t> A(this->kMemType, 2, 3);
+  A << 1.0, 2.0, 3.0, 4.0, 5.0, 6.0;
+  DVector<real_t> x(this->kMemType, 3);
+  x << 1.0, 2.0, 3.0;
+
+  DVector<real_t> y(this->kMemType);
+  Gemv(A, x, y);
+  const real_t* y_ptr = y.Read(false);
+  EXPECT_REAL_EQ(y_ptr[0], 22.0);
+  EXPECT_REAL_EQ(y_ptr[1], 28.0);
+
+  DVector<real_t> tx(this->kMemType, 2);
+  tx << 1.0, 2.0;
+  DVector<real_t> ty(this->kMemType);
+  Gemv(A, tx, ty, 1.0_r, 0.0_r, TransposeMode::kTranspose);
+  const real_t* ty_ptr = ty.Read(false);
+  EXPECT_REAL_EQ(ty_ptr[0], 5.0);
+  EXPECT_REAL_EQ(ty_ptr[1], 11.0);
+  EXPECT_REAL_EQ(ty_ptr[2], 17.0);
+
+  DVector<real_t> u(this->kMemType, 2);
+  DVector<real_t> v(this->kMemType, 3);
+  u << 1.0, 2.0;
+  v << 3.0, 4.0, 5.0;
+  DMatrix<real_t> G(this->kMemType, 2, 3);
+  G = 1.0_r;
+  Ger(2.0_r, u, v, G);
+  const real_t* g_ptr = G.Read(false);
+  EXPECT_REAL_EQ(g_ptr[0], 7.0);
+  EXPECT_REAL_EQ(g_ptr[1], 13.0);
+  EXPECT_REAL_EQ(g_ptr[2], 9.0);
+  EXPECT_REAL_EQ(g_ptr[3], 17.0);
+  EXPECT_REAL_EQ(g_ptr[4], 11.0);
+  EXPECT_REAL_EQ(g_ptr[5], 21.0);
+
+  DMatrix<real_t> S(this->kMemType, 3, 3);
+  S << 4.0, 1.0, 2.0, 0.0, 5.0, 3.0, 0.0, 0.0, 6.0;
+  DVector<real_t> sx(this->kMemType, 3);
+  sx << 1.0, 2.0, 3.0;
+  DVector<real_t> sy(this->kMemType);
+  Symv(S, sx, sy, 1.0_r, 0.0_r, TriangleMode::kLower);
+  const real_t* sy_ptr = sy.Read(false);
+  EXPECT_REAL_EQ(sy_ptr[0], 12.0);
+  EXPECT_REAL_EQ(sy_ptr[1], 20.0);
+  EXPECT_REAL_EQ(sy_ptr[2], 26.0);
+
+  DMatrix<real_t> L(this->kMemType, 3, 3);
+  L << 2.0, 1.0, 4.0, 0.0, 3.0, 5.0, 0.0, 0.0, 6.0;
+  DVector<real_t> rhs(this->kMemType, 3);
+  rhs << 2.0, 7.0, 32.0;
+  Trsv(L, rhs, TriangleMode::kLower);
+  const real_t* rhs_ptr = rhs.Read(false);
+  EXPECT_NEAR(rhs_ptr[0], 1.0, 1e-12);
+  EXPECT_NEAR(rhs_ptr[1], 2.0, 1e-12);
+  EXPECT_NEAR(rhs_ptr[2], 3.0, 1e-12);
+}
+
+TYPED_TEST(BlasTest, StandardLevel3Routines) {
+  DMatrix<real_t> A(this->kMemType, 2, 3);
+  DMatrix<real_t> B(this->kMemType, 3, 2);
+  A << 1.0, 2.0, 3.0, 4.0, 5.0, 6.0;
+  B << 1.0, 2.0, 3.0, 4.0, 5.0, 6.0;
+
+  DMatrix<real_t> C(this->kMemType);
+  Gemm(A, B, C);
+  const real_t* c_ptr = C.Read(false);
+  EXPECT_REAL_EQ(c_ptr[0], 22.0);
+  EXPECT_REAL_EQ(c_ptr[1], 28.0);
+  EXPECT_REAL_EQ(c_ptr[2], 49.0);
+  EXPECT_REAL_EQ(c_ptr[3], 64.0);
+
+  DMatrix<real_t> AtA(this->kMemType);
+  Gemm(A, A, AtA, 1.0_r, 0.0_r, TransposeMode::kTranspose,
+       TransposeMode::kNoTranspose);
+  const real_t* ata_ptr = AtA.Read(false);
+  EXPECT_REAL_EQ(ata_ptr[0], 5.0);
+  EXPECT_REAL_EQ(ata_ptr[1], 11.0);
+  EXPECT_REAL_EQ(ata_ptr[2], 17.0);
+  EXPECT_REAL_EQ(ata_ptr[3], 11.0);
+  EXPECT_REAL_EQ(ata_ptr[4], 25.0);
+  EXPECT_REAL_EQ(ata_ptr[5], 39.0);
+  EXPECT_REAL_EQ(ata_ptr[6], 17.0);
+  EXPECT_REAL_EQ(ata_ptr[7], 39.0);
+  EXPECT_REAL_EQ(ata_ptr[8], 61.0);
+
+  DMatrix<real_t> AAt(this->kMemType);
+  Syrk(A, AAt);
+  const real_t* aat_ptr = AAt.Read(false);
+  EXPECT_REAL_EQ(aat_ptr[0], 35.0);
+  EXPECT_REAL_EQ(aat_ptr[1], 44.0);
+  EXPECT_REAL_EQ(aat_ptr[2], 44.0);
+  EXPECT_REAL_EQ(aat_ptr[3], 56.0);
+
+  DMatrix<real_t> L(this->kMemType, 2, 2);
+  L << 2.0, 1.0, 0.0, 3.0;
+  DMatrix<real_t> TB(this->kMemType, 2, 2);
+  TB << 1.0, 2.0, 3.0, 4.0;
+  Trmm(L, TB);
+  const real_t* tb_ptr = TB.Read(false);
+  EXPECT_REAL_EQ(tb_ptr[0], 2.0);
+  EXPECT_REAL_EQ(tb_ptr[1], 7.0);
+  EXPECT_REAL_EQ(tb_ptr[2], 6.0);
+  EXPECT_REAL_EQ(tb_ptr[3], 15.0);
+
+  Trsm(L, TB);
+  tb_ptr = TB.Read(false);
+  EXPECT_NEAR(tb_ptr[0], 1.0, 1e-12);
+  EXPECT_NEAR(tb_ptr[1], 2.0, 1e-12);
+  EXPECT_NEAR(tb_ptr[2], 3.0, 1e-12);
+  EXPECT_NEAR(tb_ptr[3], 4.0, 1e-12);
+
+  DMatrix<real_t> S(this->kMemType, 2, 2);
+  S << 2.0, 1.0, 0.0, 3.0;
+  DMatrix<real_t> SB(this->kMemType, 2, 2);
+  DMatrix<real_t> SC(this->kMemType);
+  SB << 1.0, 2.0, 3.0, 4.0;
+  Symm(S, SB, SC);
+  const real_t* sc_ptr = SC.Read(false);
+  EXPECT_REAL_EQ(sc_ptr[0], 4.0);
+  EXPECT_REAL_EQ(sc_ptr[1], 7.0);
+  EXPECT_REAL_EQ(sc_ptr[2], 10.0);
+  EXPECT_REAL_EQ(sc_ptr[3], 15.0);
+}
+
 }  // namespace mdecpp

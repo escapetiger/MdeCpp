@@ -10,11 +10,11 @@
 #ifndef MDECPP_PERMUTATION_H_
 #define MDECPP_PERMUTATION_H_
 
-#include <algorithm>
-#include <cmath>
+#include <cstddef>
+#include <vector>
 
 #include "generic/core/error.h"
-#include "generic/core/concepts.h"
+#include "generic/core/globals.h"
 
 namespace mdecpp {
 
@@ -51,19 +51,19 @@ class Prime {
  public:
   /// @brief Get pointer to cached prime numbers (1-indexed array)
   /// @return Pointer to array of cached primes
-  int* GetData() noexcept { return data_; }
+  int* GetData() noexcept { return data_.data(); }
 
   /// @brief Get const pointer to cached prime numbers (1-indexed array)
   /// @return Const pointer to array of cached primes
-  const int* GetData() const noexcept { return data_; }
+  const int* GetData() const noexcept { return data_.data(); }
 
   /// @brief Get pointer to cumulative sum of cached primes (1-indexed array)
   /// @return Pointer to array of cumulative sums
-  int* GetCumsum() noexcept { return cumsum_; }
+  int* GetCumsum() noexcept { return cumsum_.data(); }
 
   /// @brief Get const pointer to cumulative sum of cached primes (1-indexed)
   /// @return Const pointer to array of cumulative sums
-  const int* GetCumsum() const noexcept { return cumsum_; }
+  const int* GetCumsum() const noexcept { return cumsum_.data(); }
 
   /// @brief Get number of primes currently cached
   /// @return Number of cached primes
@@ -71,16 +71,21 @@ class Prime {
 
   /// @brief Get current cache capacity
   /// @return Current capacity of cache arrays
-  int GetCapcity() const noexcept { return capacity_; }
+  int GetCapcity() const noexcept {
+    return static_cast<int>(data_.capacity());
+  }
+
+  /// @brief Get current cache capacity
+  /// @return Current capacity of cache arrays
+  int GetCapacity() const noexcept {
+    return static_cast<int>(data_.capacity());
+  }
 
   /**
    * @brief Access the singleton instance
    * @return Reference to the Prime singleton
    */
-  static Prime& Get() {
-    static Prime instance;
-    return instance;
-  }
+  static Prime& Get();
 
   /**
    * @brief Find the nth prime number
@@ -107,94 +112,7 @@ class Prime {
    * int p100 = Prime::Get().Find(100); // Returns 541
    * @endcode
    */
-  int Find(int n, bool enable_cache = true) {
-    // If cache is enabled and the prime is already cached, return it
-    // Cache uses 1-based indexing: cache_[n] stores the nth prime
-    if (enable_cache && n <= size_) {
-      return data_[n];
-    }
-
-    // Start with an estimated upper bound using the prime number theorem
-    int limit = EstimateUpperBound(n);
-
-    while (true) {
-      // Allocate sieve array dynamically
-      bool* sieve = new bool[limit + 1];
-      for (int i = 0; i <= limit; ++i) {
-        sieve[i] = true;
-      }
-      sieve[0] = sieve[1] = false;  // 0 and 1 are not prime
-
-      // Sieve of Eratosthenes
-      for (int i = 2; i * i <= limit; ++i) {
-        if (sieve[i]) {
-          for (int j = i * i; j <= limit; j += i) {
-            sieve[j] = false;
-          }
-        }
-      }
-
-      // Collect all primes
-      int* primes = new int[limit];  // max primes we can store
-      int prime_count = 0;
-
-      for (int i = 2; i <= limit; ++i) {
-        if (sieve[i]) {
-          if (prime_count < n) {
-            primes[prime_count++] = i;
-          }
-        }
-      }
-
-      // If we have enough primes, return the nth prime
-      if (prime_count >= n) {
-        int result = primes[n - 1];
-
-        // Cache primes if necessary
-        if (enable_cache && prime_count > size_) {
-          // Number of new primes to cache
-          int new_prime_count = prime_count - size_;
-
-          // Expand cache capacity if needed (add 1 for 1-based indexing)
-          while (size_ + new_prime_count >= capacity_) {
-            capacity_ *= 2;
-            int* new_cache = new int[capacity_];
-            int* new_cache_sum = new int[capacity_];
-            // Copy existing cached values (1-indexed)
-            for (int i = 0; i <= size_; ++i) {
-              new_cache[i] = data_[i];
-              new_cache_sum[i] = cumsum_[i];
-            }
-            delete[] data_;
-            delete[] cumsum_;
-            data_ = new_cache;
-            cumsum_ = new_cache_sum;
-          }
-
-          // Copy only the NEW primes to cache (1-indexed storage)
-          // Start from cache_size_ (already cached) and add new ones
-          for (int i = size_; i < prime_count; ++i) {
-            ++size_;
-            data_[size_] = primes[i];
-            cumsum_[size_] = cumsum_[size_ - 1] + primes[i];
-          }
-        }
-
-        // Cleanup memory before returning
-        delete[] sieve;
-        delete[] primes;
-
-        return result;
-      } else {
-        // Double the limit and try again if not enough primes were found
-        limit *= 2;
-
-        // Cleanup memory for next iteration
-        delete[] sieve;
-        delete[] primes;
-      }
-    }
-  }
+  int Find(int n, bool enable_cache = true);
 
  private:
   /**
@@ -203,15 +121,10 @@ class Prime {
    * Initializes cache arrays with capacity of 32 primes.
    * The cache is expanded dynamically as needed.
    */
-  Prime() : data_(new int[32]), cumsum_(new int[32]), size_(0), capacity_(32) {
-    cumsum_[0] = 0;
-  }
+  Prime();
 
   /// @brief Private destructor to clean up cache arrays
-  ~Prime() {
-    delete[] data_;
-    delete[] cumsum_;
-  }
+  ~Prime() = default;
 
   // Delete copy and move constructors/operators
   Prime(const Prime&) = delete;
@@ -219,10 +132,9 @@ class Prime {
   Prime(Prime&&) = delete;
   Prime& operator=(Prime&&) = delete;
 
-  int* data_;     ///< Cache to store found primes
-  int* cumsum_;   ///< Cache to store the cumulative sum of primes
-  int size_;      ///< Current number of cached primes
-  int capacity_;  ///< Current capacity of cache arrays
+  std::vector<int> data_;    ///< Cache to store found primes
+  std::vector<int> cumsum_;  ///< Cache to store cumulative sums
+  int size_;                 ///< Current number of cached primes
 
   /// @brief Estimate upper bound for nth prime using prime number theorem
   ///
@@ -231,12 +143,7 @@ class Prime {
   ///
   /// @param n The index of the prime
   /// @return Estimated upper bound for the nth prime
-  int EstimateUpperBound(int n) {
-    if (n < 6) {
-      return 15;
-    }
-    return n * (std::log(n) + std::log(std::log(n)));
-  }
+  static int EstimateUpperBound(int n);
 };
 
 // ============================================================================
@@ -359,7 +266,7 @@ T RadicalInverse(int dim, int base, const int* perm, int value) {
 ///       to access the instance.
 ///
 /// ## Implementation Details
-/// - Uses std::random_shuffle for permutation generation
+/// - Uses std::shuffle for permutation generation
 /// - Permutations are stored contiguously in memory
 /// - Cache is initialized lazily on first access
 ///
@@ -372,21 +279,23 @@ class LowDiscrepancyPermutation {
  public:
   /// @brief Get pointer to cached permutations
   /// @return Pointer to permutation cache
-  int* GetData() noexcept { return data_; }
+  int* GetData();
 
   /// @brief Get const pointer to cached permutations
   /// @return Const pointer to permutation cache
-  const int* GetData() const noexcept { return data_; }
+  const int* GetData() const noexcept { return data_.data(); }
+
+  /// @brief Ensure permutations are available for all cached primes up to n
+  /// @param prime_count Number of prime bases that must be represented
+  void EnsureSize(int prime_count);
 
   /// @brief Access the singleton instance
   /// @return Reference to the LowDiscrepancyPermutation singleton
-  static LowDiscrepancyPermutation& Get() {
-    static LowDiscrepancyPermutation instance;
-    return instance;
-  }
+  static LowDiscrepancyPermutation& Get();
 
  private:
-  int* data_;  ///< Flattened array of all permutations
+  std::vector<int> data_;  ///< Flattened array of all permutations
+  int prime_count_ = 0;    ///< Number of cached prime permutations
 
   /// @brief Private constructor for singleton pattern
   ///
@@ -403,31 +312,10 @@ class LowDiscrepancyPermutation {
   ///    - Store in contiguous memory
   ///
   /// @note Prime cache uses 1-based indexing: primes[i] is the ith prime
-  LowDiscrepancyPermutation() {
-    Prime& p = Prime::Get();
-    int* primes = p.GetData();
-    int* prime_sums = p.GetCumsum();
-    int prime_count = p.GetSize();
-
-    // Allocate memory for all permutations (using 1-indexed prime_sums)
-    data_ = new int[prime_sums[prime_count]];
-
-    int* offset = data_;
-    for (int i = 1; i <= prime_count; ++i) {
-      const int pi = primes[i];
-      for (int j = 0; j < pi; ++j) {
-        offset[j] = j;
-      }
-      // Don't scramble bases 2 and 3 (first two primes, i=1 and i=2)
-      if (i > 2) {
-        std::random_shuffle(offset + 1, offset + pi);
-      }
-      offset += pi;
-    }
-  }
+  LowDiscrepancyPermutation() = default;
 
   /// @brief Private destructor to clean up cache
-  ~LowDiscrepancyPermutation() { delete[] data_; }
+  ~LowDiscrepancyPermutation() = default;
 
   // Delete copy and move constructors/operators
   LowDiscrepancyPermutation(const LowDiscrepancyPermutation&) = delete;

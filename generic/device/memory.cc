@@ -1487,6 +1487,7 @@ void MemoryPrintFlags(unsigned flags) {
             << "\n   valid device  = " << bool(flags & Mem::kValidDevice)
             << "\n   device flag   = " << bool(flags & Mem::kUseDevice)
             << "\n   alias         = " << bool(flags & Mem::kAlias)
+            << "\n   device intent = " << bool(flags & Mem::kDeviceIntent)
             << std::endl;
 }
 
