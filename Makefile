@@ -247,13 +247,14 @@ git-sync:
 # Common workflows (compound operations)
 #-----------------------------------------------------------------------
 
-# Local to Web: Add all, commit, and push
+# Local to Web: Add all, commit, rebase onto remote, and push
 # Usage: make git-save MSG="your message"
 .PHONY: git-save
 git-save save:
 	@echo "==> Saving changes to remote..."
 	@git add .
 	@$(MAKE) git-commit MSG="$(MSG)"
+	@$(MAKE) git-pull-rebase
 	@$(MAKE) git-push
 	@echo "==> Changes saved to remote successfully"
 
